@@ -7,11 +7,14 @@ import { CheckoutConfirmation } from "@/components/cart/CheckoutConfirmation";
 import { CartQuantityForm } from "@/components/cart/CartQuantityForm";
 import { SavedCheckoutActions } from "@/components/cart/SavedCheckoutActions";
 import { Container } from "@/components/ui/Container";
+import { QuickShippingFields } from "@/components/orders/QuickShippingFields";
 import { requireProfile } from "@/lib/auth/session";
 import { createSupabaseAdminClient } from "@/lib/supabase/admin";
-import { availableEpsGateway, getRecoverableEpsCheckouts, hasEpsCheckoutExpired } from "@/lib/payments/eps-server";
+import { availableEpsGateway, getPendingEpsCheckoutChanges, getRecoverableEpsCheckouts, hasEpsCheckoutExpired } from "@/lib/payments/eps-server";
 import { money } from "@/lib/orders/types";
+import { shippingContact } from "@/lib/orders/quick-shipping";
 import { manageEpsCheckoutAction } from "@/app/account/orders/[id]/pay/actions";
+import { saveAddressAction } from "@/app/account/addresses/actions";
 
 import { checkoutAction, updateCartAction } from "./actions";
 
@@ -44,10 +47,12 @@ export default async function CartPage({
   const { profile } = await requireProfile(["customer", "admin"]);
   const notice = await searchParams;
   const db = createSupabaseAdminClient();
-  const [eps, savedCheckouts] = await Promise.all([
+  const [eps, savedCheckouts, { requests }] = await Promise.all([
     availableEpsGateway(),
     getRecoverableEpsCheckouts(profile.id),
+    getPendingEpsCheckoutChanges(profile.id),
   ]);
+  const removedCheckoutPending = requests.some(({ requested_change }) => requested_change === "remove");
   const { data: cart } = await db
     .from("shopping_carts")
     .select("id")
@@ -99,9 +104,9 @@ export default async function CartPage({
             <h1 className="text-4xl font-bold text-slate-950">Your cart</h1>
             <Link href="/account/orders#checkout-requests" className="text-sm font-bold text-blue-800">My Orders</Link>
           </div>
-          {notice.checkout === "removed-pending-review" ? (
+          {notice.checkout === "removed-pending-review" || removedCheckoutPending ? (
             <p role="status" className="mt-4 rounded-xl bg-blue-50 p-4 text-blue-950">
-              Checkout removed from your cart. SEN is checking the EPS payment.{" "}
+              SEN is reviewing the EPS payment status for a checkout you removed.{" "}
               <Link href="/account/orders#checkout-requests" className="font-bold underline">Track the request in My Orders</Link>
             </p>
           ) : null}
@@ -217,7 +222,7 @@ export default async function CartPage({
                   }).format(total)}
                 </b>
               </p>
-              <CheckoutConfirmation
+              {addresses?.length ? <CheckoutConfirmation
                   action={checkoutAction}
                   addresses={addresses ?? []}
                   email={profile.email ?? ""}
@@ -225,7 +230,13 @@ export default async function CartPage({
                   eps={eps ? { testMode: eps.test_mode } : null}
                   operationId={crypto.randomUUID()}
                   total={total}
-              />
+              /> : (
+                <form action={saveAddressAction.bind(null, "cart")} className="mt-5 space-y-3">
+                  <h3 className="font-bold">Shipping address</h3>
+                  <QuickShippingFields {...shippingContact(profile)} />
+                  <button className="w-full rounded-xl bg-slate-950 px-5 py-3 font-bold text-white">Save address</button>
+                </form>
+              )}
             </aside> : null}
           </div>
         </Container>

@@ -7,12 +7,13 @@ import { getCurrentProfile } from "@/lib/auth/session";
 import { isValidCheckoutPhone } from "@/lib/orders/checkout-contact";
 import { checkoutErrorMessage } from "@/lib/orders/checkout-errors";
 import { epsProductResumePath, readEpsProductSelection } from "@/lib/orders/eps-product-checkout";
-import { addressFromForm, uuid } from "@/lib/orders/validation";
+import { quickShippingAddress, shippingContact } from "@/lib/orders/quick-shipping";
+import { uuid } from "@/lib/orders/validation";
 import { bdtAmount } from "@/lib/payments/eps";
 import { availableEpsGateway, findOpenProductEpsCheckout, startEpsPayment } from "@/lib/payments/eps-server";
 import { createSupabaseAdminClient } from "@/lib/supabase/admin";
 
-export type EpsProductCheckoutState = { error?: string };
+export type EpsProductCheckoutState = { error?: string; checkoutUrl?: string };
 
 export async function checkoutProductWithEps(
   product: { id: string; slug: string },
@@ -33,29 +34,26 @@ export async function checkoutProductWithEps(
   if (!(await availableEpsGateway())) return { error: "Online payment is temporarily unavailable." };
 
   const email = String(form.get("billing_email") ?? "").trim().toLowerCase();
-  const phone = String(form.get("billing_phone") ?? "").trim();
-  if (email.length > 254 || !/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(email)) return { error: "Enter a valid billing email." };
-  if (phone.length > 40 || !isValidCheckoutPhone(phone)) return { error: "Enter a valid contact phone number with its country code if needed." };
+  let phone = String(form.get("billing_phone") ?? "").trim();
+  if (email.length > 254 || (email && !/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(email))) return { error: "Enter a valid billing email." };
 
   let operationId: string;
   let expectedTotal: string;
   let addressId: string | null = null;
-  let newAddress: ReturnType<typeof addressFromForm> | null = null;
+  let newAddress: ReturnType<typeof quickShippingAddress> | null = null;
   try {
     operationId = uuid(form.get("operation_id"), "Checkout request");
     expectedTotal = bdtAmount(form.get("expected_total"));
     if (form.get("address_id") === "new") {
-      form.set("phone", phone);
-      newAddress = addressFromForm(form);
-      if (!newAddress.postal_code || !/^[A-Z]{2}$/.test(newAddress.country_code)) {
-        return { error: "Enter a postcode and a two-letter country code." };
-      }
+      newAddress = quickShippingAddress(form, shippingContact(profile));
+      phone = newAddress.phone;
     } else {
       addressId = uuid(form.get("address_id"), "Shipping address");
     }
   } catch {
     return { error: "Review the amount and complete the delivery details before paying." };
   }
+  if (phone.length > 40 || !isValidCheckoutPhone(phone)) return { error: "Enter a valid contact phone number with its country code if needed." };
 
   const fingerprint = createHash("sha256").update(JSON.stringify([
     "product", profile.id, product.id, selection.variationId, selection.quantity, addressId, newAddress, email, phone, expectedTotal,
@@ -63,7 +61,7 @@ export async function checkoutProductWithEps(
   const { data: newOrderId, error } = await createSupabaseAdminClient().rpc("customer_checkout_product_eps", {
     actor_profile_id: profile.id,
     requested_address_id: addressId,
-    requested_email: email,
+    requested_email: email || null,
     requested_phone: phone,
     requested_operation_id: operationId,
     requested_fingerprint: fingerprint,
@@ -100,5 +98,6 @@ export async function checkoutProductWithEps(
   } catch {
     redirect(`/account/orders/${orderId}/pay?error=${encodeURIComponent("Could not open EPS. Check your payment status or return the item to your cart.")}`);
   }
+  if (form.get("show_gateway_progress") === "1") return { checkoutUrl };
   redirect(checkoutUrl);
 }

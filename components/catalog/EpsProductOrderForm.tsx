@@ -1,15 +1,19 @@
 "use client";
 
+import Image from "next/image";
 import { useActionState, useEffect, useRef, useState } from "react";
 import type { EpsProductCheckoutState } from "@/app/products/[slug]/eps-actions";
-import { isValidCheckoutPhone } from "@/lib/orders/checkout-contact";
+import { QuickShippingFields } from "@/components/orders/QuickShippingFields";
+import { hasEpsShippingLocation, isValidCheckoutPhone } from "@/lib/orders/checkout-contact";
 import type { EpsProductSelection, EpsShippingAddress } from "@/lib/orders/eps-product-checkout";
+import { EpsCheckoutProgress } from "./EpsCheckoutProgress";
 
 export type EpsProductOrderDetails = {
   operationId: string;
   signedIn: boolean;
   testMode: boolean;
   email: string;
+  name: string;
   phone: string;
   addresses: EpsShippingAddress[];
 };
@@ -30,30 +34,42 @@ export function EpsProductOrderForm({ details, selection, total, action, express
   express?: "auto" | "review";
 }) {
   const [operationId] = useState(details.operationId);
-  const usableAddresses = details.addresses.filter((address) => address.city?.trim() && address.postal_code?.trim());
+  const usableAddresses = details.addresses.filter(hasEpsShippingLocation);
   const [addressId, setAddressId] = useState(usableAddresses[0]?.id ?? "new");
   const address = usableAddresses.find((row) => row.id === addressId);
-  const [email, setEmail] = useState(details.email);
   const [phone, setPhone] = useState(() => (
     [address?.phone, details.phone].find((value) => value && isValidCheckoutPhone(value)) ?? ""
   ));
-  const [recipient, setRecipient] = useState("");
-  const [street, setStreet] = useState("");
-  const [city, setCity] = useState("");
-  const [postcode, setPostcode] = useState("");
-  const [country, setCountry] = useState("BD");
   const [state, submit, pending] = useActionState(action, {});
-  const hasEmail = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(details.email.trim());
+  const [returnedCheckout, setReturnedCheckout] = useState<EpsProductCheckoutState | null>(null);
+  const checkoutUrl = state === returnedCheckout ? undefined : state.checkoutUrl;
+  const busy = pending || Boolean(checkoutUrl);
+  const billingEmail = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(details.email.trim()) ? details.email.trim() : "";
   const needsPhone = ![address?.phone, details.phone].some((value) => value && isValidCheckoutPhone(value));
-  const needsDetails = details.signedIn && (!address || !hasEmail || needsPhone);
+  const needsDetails = details.signedIn && (!address || needsPhone);
   const formRef = useRef<HTMLFormElement>(null);
   const started = useRef(false);
+  useEffect(() => {
+    const form = formRef.current;
+    if (express || !form) return;
+    // A browser without the progress UI still receives the server redirect.
+    const requestGatewayUrl = ({ formData }: FormDataEvent) => formData.set("show_gateway_progress", "1");
+    form.addEventListener("formdata", requestGatewayUrl);
+    return () => form.removeEventListener("formdata", requestGatewayUrl);
+  }, [express]);
+  useEffect(() => {
+    if (!checkoutUrl) return;
+    const restoreForm = (event: PageTransitionEvent) => {
+      if (event.persisted) setReturnedCheckout(state);
+    };
+    window.addEventListener("pageshow", restoreForm);
+    return () => window.removeEventListener("pageshow", restoreForm);
+  }, [checkoutUrl, state]);
   useEffect(() => {
     if (express !== "auto" || !details.signedIn || needsDetails || started.current || !formRef.current) return;
     started.current = true;
     formRef.current.requestSubmit();
   }, [express, details.signedIn, needsDetails]);
-  const button = pending ? "Opening EPS…" : express || needsDetails ? "Continue to EPS" : "Order Now · Pay with EPS";
   const displayTotal = new Intl.NumberFormat("en-BD", { minimumFractionDigits: 2, maximumFractionDigits: 2 }).format(Number(total));
 
   return (
@@ -65,7 +81,7 @@ export function EpsProductOrderForm({ details, selection, total, action, express
         <strong className="text-lg">BDT {displayTotal}</strong>
       </div>
       {details.signedIn ? (
-        <fieldset className="space-y-3" disabled={pending}>
+        <fieldset className="space-y-3" disabled={busy}>
           {usableAddresses.length ? (
             <label className="block text-sm font-semibold">
               Delivery address
@@ -89,19 +105,9 @@ export function EpsProductOrderForm({ details, selection, total, action, express
               {[address.address_line_1, address.address_line_2, address.city, address.postal_code, address.country_code].filter(Boolean).join(", ")}
             </p>
           ) : null}
-          {!address ? (
-            <div className="grid gap-3 text-sm font-semibold sm:grid-cols-2">
-              <label>Recipient name<input className={fieldClass} name="recipient_name" autoComplete="shipping name" required maxLength={160} value={recipient} onChange={(event) => setRecipient(event.target.value)} /></label>
-              <label>Street address<input className={fieldClass} name="address_line_1" autoComplete="shipping address-line1" required maxLength={240} value={street} onChange={(event) => setStreet(event.target.value)} /></label>
-              <label>City<input className={fieldClass} name="city" autoComplete="shipping address-level2" required maxLength={120} value={city} onChange={(event) => setCity(event.target.value)} /></label>
-              <label>Postcode<input className={fieldClass} name="postal_code" autoComplete="shipping postal-code" required maxLength={30} value={postcode} onChange={(event) => setPostcode(event.target.value)} /></label>
-              <label>Country code<input className={fieldClass} name="country_code" autoComplete="shipping country" required pattern="[A-Za-z]{2}" maxLength={2} value={country} onChange={(event) => setCountry(event.target.value)} /></label>
-            </div>
-          ) : null}
-          {!hasEmail ? (
-            <label className="block text-sm font-semibold">Billing email<input className={fieldClass} name="billing_email" type="email" autoComplete="email" required maxLength={254} value={email} onChange={(event) => setEmail(event.target.value)} /></label>
-          ) : <input type="hidden" name="billing_email" value={email} />}
-          {!address || needsPhone ? (
+          {!address ? <QuickShippingFields name={details.name} phone={details.phone} /> : null}
+          <input type="hidden" name="billing_email" value={billingEmail} />
+          {address && needsPhone ? (
             <label className="block text-sm font-semibold">Contact phone<input className={fieldClass} name="billing_phone" type="tel" autoComplete="tel" required maxLength={40} value={phone} onChange={(event) => setPhone(event.target.value)} /></label>
           ) : <input type="hidden" name="billing_phone" value={phone} />}
         </fieldset>
@@ -112,9 +118,28 @@ export function EpsProductOrderForm({ details, selection, total, action, express
           {state.error.includes("saved checkout") ? <> <a href="/cart" className="underline">View saved checkouts</a></> : null}
         </p>
       ) : null}
-      <button type="submit" disabled={pending} className="sen-button-glow min-h-12 w-full rounded-xl px-5 font-semibold disabled:opacity-60">
-        {button}{details.testMode ? " · Sandbox" : ""}
-      </button>
+      {express ? (
+        <button type="submit" disabled={pending} className="sen-button-glow min-h-12 w-full rounded-xl px-5 font-semibold disabled:opacity-60">
+          {pending ? "Opening EPS…" : "Continue to EPS"}{details.testMode ? " · Sandbox" : ""}
+        </button>
+      ) : (
+        <button
+          type="submit"
+          disabled={busy}
+          aria-label="এখনই অর্ডার করুন"
+          className="flex w-full cursor-pointer flex-col items-center rounded-xl px-2 py-1 transition hover:brightness-105 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-700 disabled:cursor-wait disabled:opacity-60"
+        >
+          <Image
+            src="/payments/order-now-bn.webp"
+            alt=""
+            width={1500}
+            height={762}
+            unoptimized
+            className="h-auto w-full max-w-56"
+          />
+        </button>
+      )}
+      {!express && busy ? <EpsCheckoutProgress checkoutUrl={checkoutUrl} /> : null}
     </form>
   );
 }

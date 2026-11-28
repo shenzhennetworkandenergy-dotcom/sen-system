@@ -6,7 +6,7 @@ import { createSupabaseAdminClient } from "@/lib/supabase/admin";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
 import { wholeNumberFromForm } from "@/lib/validation/numbers";
 import { checkoutErrorMessage, isExpectedCheckoutRejection } from "@/lib/orders/checkout-errors";
-import { isValidCheckoutPhone } from "@/lib/orders/checkout-contact";
+import { hasEpsShippingLocation, isValidCheckoutPhone } from "@/lib/orders/checkout-contact";
 import { createHash } from "node:crypto";
 import { availableEpsGateway, startEpsPayment } from "@/lib/payments/eps-server";
 import { bdtAmount } from "@/lib/payments/eps";
@@ -80,26 +80,26 @@ export async function checkoutAction(form:FormData){
   const validPhone=isValidCheckoutPhone(phone);
   const paymentMethod=String(form.get("payment_method")??"");
   if(form.get("confirmed")!=="yes"||!["cash_on_delivery","eps"].includes(paymentMethod))redirect("/cart?error=Review%20and%20confirm%20your%20billing%20information.");
-  if(!validEmail)redirect("/cart?error=Enter%20a%20valid%20billing%20email.");
+  if(email&&!validEmail)redirect("/cart?error=Enter%20a%20valid%20billing%20email.");
   if(!validPhone)redirect("/cart?error=Enter%20a%20valid%20contact%20phone%20number.");
   if(paymentMethod==="eps"){
     const admin=createSupabaseAdminClient();
     const gateway=await availableEpsGateway();
     if(!gateway)redirect("/cart?error=Online%20payment%20is%20temporarily%20unavailable.");
-    const {data:address}=await admin.from("customer_addresses").select("postal_code,city").eq("id",addressId).eq("profile_id",profile.id).maybeSingle();
-    if(!address?.postal_code?.trim()||!address.city?.trim())redirect("/cart?error=Add%20a%20postcode%20and%20city%20to%20your%20shipping%20address%20for%20online%20payment.");
+    const {data:address}=await admin.from("customer_addresses").select("postal_code,city,country_code").eq("id",addressId).eq("profile_id",profile.id).maybeSingle();
+    if(!address||!hasEpsShippingLocation(address))redirect("/cart?error=Choose%20a%20valid%20shipping%20district%20for%20online%20payment.");
     const operationId=uuid(form.get("operation_id"));
     const notes=String(form.get("notes")??"").slice(0,4000);
     let expectedTotal:string;
     try{expectedTotal=bdtAmount(form.get("expected_total"));}catch{redirect("/cart?error=Review%20your%20current%20cart%20total%20before%20paying.");}
     const fingerprint=createHash("sha256").update(JSON.stringify([profile.id,addressId,email,phone,notes,expectedTotal])).digest("hex");
-    const {data:orderId,error}=await admin.rpc("customer_checkout_cart_eps",{actor_profile_id:profile.id,requested_address_id:addressId,requested_notes:notes,requested_email:email,requested_phone:phone,requested_operation_id:operationId,requested_fingerprint:fingerprint,requested_expected_total:expectedTotal});
+    const {data:orderId,error}=await admin.rpc("customer_checkout_cart_eps",{actor_profile_id:profile.id,requested_address_id:addressId,requested_notes:notes,requested_email:email||null,requested_phone:phone,requested_operation_id:operationId,requested_fingerprint:fingerprint,requested_expected_total:expectedTotal});
     if(error||!orderId)redirect(`/cart?error=${encodeURIComponent(checkoutErrorMessage(error))}`);
     revalidatePath("/cart");revalidatePath("/account/orders");
     try{await startEpsPayment(orderId,profile.id);}catch{redirect(`/account/orders/${orderId}/pay?error=Could%20not%20prepare%20EPS.%20Check%20the%20payment%20status%20or%20return%20to%20your%20cart.`);}
     redirect(`/account/orders/${orderId}/pay`);
   }
-  const {data:orderId,error}=await db.rpc("customer_checkout_cart_cod",{actor_profile_id:profile.id,requested_address_id:addressId,requested_notes:String(form.get("notes")??"").slice(0,4000),requested_email:email,requested_phone:phone});
+  const {data:orderId,error}=await db.rpc("customer_checkout_cart_cod",{actor_profile_id:profile.id,requested_address_id:addressId,requested_notes:String(form.get("notes")??"").slice(0,4000),requested_email:email||null,requested_phone:phone});
   if(error||!orderId){
     if(!isExpectedCheckoutRejection(error)){
       console.error("COD checkout failed",{code:error?.code,message:error?.message});

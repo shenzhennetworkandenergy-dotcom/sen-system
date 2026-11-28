@@ -16,6 +16,7 @@ import { addToCartAction, orderNowAction } from "@/app/cart/actions";
 import { startConversationAction } from "@/app/account/messages/actions";
 import { getCurrentProfile } from "@/lib/auth/session";
 import { readEpsProductSelection } from "@/lib/orders/eps-product-checkout";
+import { shippingContact } from "@/lib/orders/quick-shipping";
 import { availableEpsGateway } from "@/lib/payments/eps-server";
 import { createSupabaseAdminClient } from "@/lib/supabase/admin";
 import { checkoutProductWithEps } from "./eps-actions";
@@ -68,14 +69,14 @@ export default async function PublicProductDetailPage({ params, searchParams }: 
   if (product.currency === "BDT" && hasSellableStock) {
     const [gateway, { user, profile }] = await Promise.all([availableEpsGateway(), getCurrentProfile()]);
     if (gateway && !user) {
-      eps = { operationId: randomUUID(), signedIn: false, testMode: gateway.test_mode, email: "", phone: "", addresses: [] };
+      eps = { operationId: randomUUID(), signedIn: false, testMode: gateway.test_mode, email: "", name: "", phone: "", addresses: [] };
     } else if (gateway && profile?.status === "active" && !profile.archived_at && ["customer", "admin"].includes(profile.role)) {
       const { data: addresses, error } = await createSupabaseAdminClient().from("customer_addresses")
         .select("id,recipient_name,phone,address_line_1,address_line_2,city,postal_code,country_code,is_default_shipping")
         .eq("profile_id", profile.id).order("is_default_shipping", { ascending: false }).order("created_at");
       if (!error) eps = {
         operationId: randomUUID(), signedIn: true, testMode: gateway.test_mode, email: profile.email ?? user?.email ?? "",
-        phone: profile.phone ?? "", addresses: addresses ?? [],
+        ...shippingContact(profile), addresses: addresses ?? [],
       };
     }
   }

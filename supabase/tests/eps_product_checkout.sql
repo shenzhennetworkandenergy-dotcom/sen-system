@@ -9,6 +9,7 @@ declare
   warehouse_id uuid;
   product_id uuid := gen_random_uuid();
   other_product_id uuid := gen_random_uuid();
+  quick_shipping_product_id uuid := gen_random_uuid();
   active_cart_id uuid;
   selected_address_id uuid;
   order_id uuid;
@@ -226,15 +227,22 @@ begin
   attempt_id := (public.begin_eps_payment(order_id,buyer_id,merchant_id)->'attempt'->>'id')::uuid;
   update public.eps_payment_attempts set test_mode=false where id=attempt_id;
   perform public.apply_eps_verification(attempt_id,merchant_id,40,'pending',null,null,admin_id);
-  if public.manage_unpaid_eps_checkout(order_id,buyer_id,admin_id,'remove') <> 'queued'
-    or (select checkout.order_id from public.find_blocking_eps_product_checkout(buyer_id,other_product_id,null) checkout)
+  if (select checkout.order_id from public.find_blocking_eps_product_checkout(buyer_id,other_product_id,null) checkout)
       is distinct from order_id
   then raise exception 'A live payment window stopped blocking duplicate checkout'; end if;
 
-  update public.eps_checkout_requests set payment_expires_at=now()-interval '1 hour'
-  where eps_checkout_requests.order_id=eps_test.order_id;
-  if exists(select 1 from public.find_blocking_eps_product_checkout(buyer_id,other_product_id,null))
-  then raise exception 'An expired checkout queued for removal blocked a new order'; end if;
+  if public.manage_unpaid_eps_checkout(order_id,buyer_id,admin_id,'remove') <> 'queued'
+  then raise exception 'The open checkout removal request was not recorded'; end if;
+  if (select payment_expires_at from public.eps_checkout_requests where eps_checkout_requests.order_id=eps_test.order_id)<=now()
+    or exists(select 1 from public.find_blocking_eps_product_checkout(buyer_id,other_product_id,null))
+  then raise exception 'The still-open checkout queued for removal blocked a new order'; end if;
+  rejected := false;
+  begin
+    perform public.begin_eps_payment(order_id,buyer_id,merchant_id);
+  exception when raise_exception then
+    rejected := sqlerrm like '%checkout is being changed%';
+  end;
+  if not rejected then raise exception 'The removed checkout reopened before expiry'; end if;
   replacement_order_id := public.customer_checkout_product_eps(
     buyer_id,selected_address_id,'direct@example.test','01712345678',replacement_operation_id,repeat('9',64),120,
     other_product_id,null,3,null
@@ -258,6 +266,32 @@ begin
     or exists(select 1 from public.sale_payments where sale_payments.order_id=eps_test.order_id)
     or (select paid_amount from public.sales_orders where id=order_id) is distinct from 0
   then raise exception 'A late payment for the old order was applied automatically'; end if;
+  if public.manage_unpaid_eps_checkout(order_id,buyer_id,admin_id,null) <> 'blocked'
+  then raise exception 'The old checkout could be modified after its receipt arrived'; end if;
+  perform public.expire_eps_unpaid_orders(admin_id);
+  if not exists (
+    select 1 from public.eps_checkout_requests where eps_checkout_requests.order_id=eps_test.order_id
+      and requested_change='remove' and discarded_at is null
+  ) or (select reserved from public.inventory_balances where inventory_balances.product_id=other_product_id) is distinct from 4
+  then raise exception 'The received payment cleared the removal request or released stock'; end if;
+
+  insert into public.products(id,name,slug,sku,status,currency,regular_price,public_catalogue_visible)
+  values(quick_shipping_product_id,'Quick shipping test','eps-quick-'||quick_shipping_product_id,
+    'EPS-QUICK-'||quick_shipping_product_id,'active','BDT',40,true);
+  insert into public.inventory_balances(product_id,warehouse_id,on_hand,reserved)
+  values(quick_shipping_product_id,warehouse_id,6,0);
+  order_id := public.customer_checkout_product_eps(
+    buyer_id,null,null,'01712345678',gen_random_uuid(),repeat('a',64),40,quick_shipping_product_id,null,1,
+    '{"recipient_name":"Quick shipping test","address_line_1":"","city":"Dhaka","country_code":"BD","delivery_instructions":"Confirm the delivery address by phone before dispatch."}'
+  );
+  if not exists(
+    select 1 from public.sales_orders
+    where id=order_id and shipping_address_snapshot->>'city'='Dhaka'
+      and shipping_address_snapshot->>'address_line_1'=''
+      and shipping_address_snapshot->>'postal_code' is null
+      and billing_address_snapshot->>'email' is null
+      and shipping_address_snapshot->>'delivery_instructions'='Confirm the delivery address by phone before dispatch.'
+  ) then raise exception 'Direct checkout lost quick shipping details or required an email or postcode'; end if;
 
   if has_function_privilege('authenticated','public.manage_unpaid_eps_checkout(uuid,uuid,uuid,text)','execute')
     or has_function_privilege('authenticated','public.update_active_cart_item(uuid,uuid,integer)','execute')
