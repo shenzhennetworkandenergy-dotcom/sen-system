@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { customerPhoneAuthEnabled } from "@/lib/auth/customer-phone-access";
 import { getCurrentProfile, redirectAuthenticatedUser } from "@/lib/auth/session";
 import { redirect } from "next/navigation";
 import { safeEpsProductResume } from "@/lib/orders/eps-product-checkout";
@@ -11,7 +12,8 @@ export default async function LoginPage({
 }) {
   const params = await searchParams;
   const next = safeEpsProductResume(params.next);
-  const usePhone = params.method !== "email";
+  const phoneEnabled = customerPhoneAuthEnabled();
+  const usePhone = phoneEnabled && params.method !== "email";
   const alternateMethod = new URLSearchParams(next ? { next } : {});
   alternateMethod.set("method", usePhone ? "email" : "phone");
   if (next) {
@@ -55,10 +57,14 @@ export default async function LoginPage({
         </button>
       </form>
       <p className="mt-4 text-sm">
-        <Link href={`/login?${alternateMethod}`}>
-          {usePhone ? "ইমেইল দিয়ে লগইন" : "Sign in with phone"}
-        </Link>
-        {" · "}
+        {phoneEnabled ? (
+          <>
+            <Link href={`/login?${alternateMethod}`}>
+              {usePhone ? "ইমেইল দিয়ে লগইন" : "Sign in with phone"}
+            </Link>
+            {" · "}
+          </>
+        ) : null}
         <Link href="/forgot-password">Forgot password?</Link>
         {" · "}
         <Link href="/register">{usePhone ? "অ্যাকাউন্ট তৈরি" : "Create account"}</Link>
