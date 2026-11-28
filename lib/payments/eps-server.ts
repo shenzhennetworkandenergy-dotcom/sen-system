@@ -1,4 +1,5 @@
 import "server-only";
+import { hasEpsShippingLocation } from "@/lib/orders/checkout-contact";
 import { randomInt } from "node:crypto";
 import { createSupabaseAdminClient } from "@/lib/supabase/admin";
 import { EpsClient, EpsError, bdtAmount, epsCheckoutUrl } from "./eps";
@@ -216,7 +217,7 @@ export async function startEpsPayment(orderId: string, customerId: string) {
     if (!order || !products?.length || !profile) throw new EpsError("rejected");
     const address = order.shipping_address_snapshot as Record<string, string>;
     const billing = order.billing_address_snapshot as Record<string, string>;
-    if (!address.postal_code?.trim() || !address.city?.trim())
+    if (!hasEpsShippingLocation(address))
       throw new EpsError("rejected");
     const callback = `${origin}/api/payments/eps/return/${attempt.id}`;
     const checkout = await new EpsClient(
@@ -232,11 +233,11 @@ export async function startEpsPayment(orderId: string, customerId: string) {
         name: profile.full_name || address.recipient_name,
         email: billing.email || profile.email || "",
         phone: billing.contact_phone || address.phone || profile.phone || "",
-        address: address.address_line_1,
+        address: address.address_line_1?.trim() || address.city,
         address2: address.address_line_2 || "",
         city: address.city,
         state: address.region || address.city,
-        postcode: address.postal_code,
+        postcode: address.postal_code ?? "",
         country: address.country_code,
       },
       products: products.map((p) => ({

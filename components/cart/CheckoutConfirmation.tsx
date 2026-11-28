@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { useId, useMemo, useRef, useState } from "react";
 import { useFormStatus } from "react-dom";
-import { checkoutPhoneOptions, isValidCheckoutPhone, normalizeCheckoutPhone } from "@/lib/orders/checkout-contact";
+import { checkoutPhoneOptions, hasEpsShippingLocation, isValidCheckoutPhone, normalizeCheckoutPhone } from "@/lib/orders/checkout-contact";
 
 type Address = {
   id: string;
@@ -81,18 +81,15 @@ export function CheckoutConfirmation({
 
   const validateAddress = () => {
     if (!selectedAddress) return "Choose a saved shipping address.";
-    if (
-      online &&
-      (!selectedAddress.postal_code?.trim() || !selectedAddress.city?.trim())
-    )
-      return "Add a postcode and city to your shipping address for online payment.";
+    if (online && !hasEpsShippingLocation(selectedAddress))
+      return "Choose a shipping address with a valid location for online payment.";
     return "";
   };
 
   const validate = () => {
     const addressError = validateAddress();
     if (addressError) return addressError;
-    if (!emailPattern.test(email.trim())) return "Enter a valid email address.";
+    if (email.trim() && !emailPattern.test(email.trim())) return "Enter a valid email address.";
     if (!isValidCheckoutPhone(phone)) {
       return "Enter one valid contact phone number. For international numbers, include + and the country code.";
     }
@@ -238,7 +235,7 @@ export function CheckoutConfirmation({
             if (message) {
               event.preventDefault();
               setError(message);
-              const input = !emailPattern.test(email.trim())
+              const input = email.trim() && !emailPattern.test(email.trim())
                 ? emailInput.current
                 : !isValidCheckoutPhone(phone) ? phoneInput.current : null;
               input?.focus({ preventScroll: true });
@@ -287,13 +284,12 @@ export function CheckoutConfirmation({
                 }).format(total)}
               </span>
             </p>
-            <label className="text-sm font-semibold">
+            {initialEmail ? <label className="text-sm font-semibold">
               Billing email
               <input
                 ref={emailInput}
                 name="billing_email"
                 type="email"
-                required
                 value={email}
                 autoComplete="email"
                 aria-invalid={Boolean(error && !emailPattern.test(email.trim()))}
@@ -304,7 +300,7 @@ export function CheckoutConfirmation({
                 }}
                 className="mt-1 w-full rounded-xl border bg-white p-3 text-base text-slate-950"
               />
-            </label>
+            </label> : null}
             <label className="text-sm font-semibold">
               Contact phone
               <input

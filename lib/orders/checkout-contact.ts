@@ -16,3 +16,7 @@ export function checkoutPhoneOptions(values: readonly string[]) {
     .map(normalizeCheckoutPhone)
     .filter(isValidCheckoutPhone))];
 }
+
+export function hasEpsShippingLocation(address: { city?: string | null; postal_code?: string | null; country_code?: string | null }) {
+  return Boolean(address.city?.trim() && (address.country_code === "BD" || address.postal_code?.trim()));
+}

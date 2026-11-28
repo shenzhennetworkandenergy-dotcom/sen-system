@@ -108,7 +108,7 @@ export default async function PayPage({
         <Link href={`/account/orders/${id}`}>← Back to order</Link>
         {onlineOrder ? <Link href="/cart">Go to cart</Link> : null}
       </nav>
-      {onlineOrder && notice.from === "powersemi-selection" ? (
+      {onlineOrder && !onlineOrder.requested_change && notice.from === "powersemi-selection" ? (
         <p role="status" className="mt-4 rounded-xl bg-amber-50 p-4 text-amber-950">
           You already have an EPS checkout for this product. It has different order details. Review the saved items and amount below before paying.
         </p>
@@ -206,9 +206,14 @@ export default async function PayPage({
             </button>
           </form>
         ) : null}
-        {requestedChange && !expired && resumeUrl ? (
+        {requestedChange === "edit" && !expired && resumeUrl ? (
           <p className="mt-4 text-sm">
             If you have not paid and EPS is still open, <a href={resumeUrl} rel="noreferrer" className="font-bold underline">open EPS and cancel the payment</a>.
+          </p>
+        ) : null}
+        {requestedChange === "remove" && !expired ? (
+          <p className="mt-4 text-sm">
+            If you already tried to pay, check this payment’s status below before placing another order.
           </p>
         ) : null}
         {requestedChange && expired ? (
