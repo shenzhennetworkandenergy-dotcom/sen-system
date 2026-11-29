@@ -1,0 +1,111 @@
+.page {
+  box-sizing: border-box;
+  min-height: 100vh;
+  padding: 36px 16px;
+  background: #edf3f9;
+  color: #152c45;
+  font: 16px/1.55 system-ui, sans-serif;
+}
+
+.card {
+  box-sizing: border-box;
+  max-width: 620px;
+  margin: 0 auto;
+  padding: 24px;
+  border: 1px solid #c7d4e0;
+  border-top: 4px solid #bd9b55;
+  border-radius: 16px;
+  background: #fff;
+}
+
+.card p {
+  margin: 0 0 16px;
+}
+
+.brand {
+  color: #775a24;
+  font-size: 14px;
+  font-weight: 700;
+}
+
+.card h1 {
+  margin: 0 0 16px;
+  font-size: 30px;
+  line-height: 1.2;
+}
+
+.card a {
+  color: #164f84;
+  text-decoration: underline;
+}
+
+.card .button {
+  display: inline-block;
+  box-sizing: border-box;
+  padding: 12px 16px;
+  border: 0;
+  border-radius: 8px;
+  background: #173754;
+  color: #fff;
+  font: inherit;
+  font-weight: 700;
+  text-decoration: none;
+  cursor: pointer;
+}
+
+.button:hover {
+  background: #254f73;
+}
+
+.card a:focus-visible,
+.card button:focus-visible,
+.form input:focus-visible {
+  outline: 2px solid #164f84;
+  outline-offset: 4px;
+}
+
+.form {
+  padding-top: 16px;
+  border-top: 1px solid #c7d4e0;
+}
+
+.form label {
+  display: flex;
+  align-items: flex-start;
+  margin-bottom: 16px;
+  cursor: pointer;
+}
+
+.form input {
+  flex: 0 0 auto;
+  width: 20px;
+  height: 20px;
+  margin: 2px 10px 0 0;
+}
+
+.receipt {
+  padding: 16px;
+  border-radius: 8px;
+  background: #ecf9ef;
+  color: #183b23;
+  overflow-wrap: anywhere;
+}
+
+.receipt h2 {
+  margin: 0 0 6px;
+  font-size: 18px;
+}
+
+.receipt p {
+  margin-bottom: 4px;
+}
+
+.card [role="alert"] {
+  color: #8c1717;
+}
+
+.card .help {
+  margin: 20px 0 0;
+  color: #42556b;
+  font-size: 14px;
+}
