@@ -2,11 +2,13 @@ import { createHash, randomUUID } from "node:crypto";
 import { mkdir, open, readFile, rename } from "node:fs/promises";
 import path from "node:path";
 import { WhatsappFailure } from "./cloud.ts";
+import type { WhatsappDocument } from "./document-link.ts";
 import type { WhatsappMessage } from "./messages.ts";
 
 type RecordState = { fingerprint: string; state: "pending" | "accepted" | "rejected" | "unknown"; messageId?: string; updatedAt: string };
+type OutboxMessage = WhatsappMessage | { kind: "document"; to: string; document: WhatsappDocument; customerId: string };
 
-export async function sendOnce(directory: string, actorId: string, requestId: string, message: WhatsappMessage, send: () => Promise<string>) {
+export async function sendOnce(directory: string, actorId: string, requestId: string, message: OutboxMessage, send: () => Promise<string>) {
   if (!path.isAbsolute(directory)) throw new Error("WhatsApp outbox requires an absolute path.");
   if (!/^[0-9a-f-]{36}$/i.test(requestId)) throw new Error("Invalid request ID.");
   await mkdir(directory, { recursive: true, mode: 0o700 });

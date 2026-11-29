@@ -177,6 +177,52 @@ test("rejects mismatched sender before sending", async () => {
   await assert.rejects(cloud.verifySender(), (error: WhatsappFailure) => error.code === "account");
 });
 
+test("uploads the original PDF and sends only its media ID and filename as a document", async () => {
+  const pdf = Buffer.from("%PDF-1.7\nlocal fixture\n%%EOF");
+  const filename = "Customer - QT-123.pdf";
+  const requests: Request[] = [];
+  const cloud = createCloudClient(config, (async (url, init) => {
+    const request = new Request(url as string, init);
+    requests.push(request);
+    return requests.length === 1
+      ? Response.json({ id: "123456" })
+      : Response.json({ messages: [{ id: "wamid.pdf-accepted" }] });
+  }) as typeof fetch);
+  const mediaId = await cloud.uploadPdf(pdf, filename);
+  assert.equal(await cloud.send({ kind: "document", to: message.to, mediaId, filename }), "wamid.pdf-accepted");
+  assert.equal(requests[0].url, "https://graph.facebook.com/v27.0/123456789/media");
+  assert.equal(requests[0].headers.get("authorization"), `Bearer ${config.token}`);
+  const form = await requests[0].formData();
+  assert.equal(form.get("messaging_product"), "whatsapp");
+  assert.equal(form.get("type"), "application/pdf");
+  const file = form.get("file");
+  assert.ok(file instanceof File);
+  assert.equal(file.name, filename);
+  assert.equal(file.type, "application/pdf");
+  assert.deepEqual(Buffer.from(await file.arrayBuffer()), pdf);
+  const payload = await requests[1].json();
+  assert.equal(requests[1].url, "https://graph.facebook.com/v27.0/123456789/messages");
+  assert.equal(payload.to, message.to);
+  assert.equal(payload.type, "document");
+  assert.deepEqual(payload.document, { id: "123456", filename });
+  assert.equal(payload.text, undefined);
+  assert.equal(payload.template, undefined);
+});
+
+test("PDF upload rejects invalid bytes and a missing media ID without leaking provider data", async () => {
+  let requests = 0;
+  const cloud = createCloudClient(config, (async () => {
+    requests++;
+    return Response.json({ id: config.token });
+  }) as typeof fetch);
+  await assert.rejects(cloud.uploadPdf(Buffer.from("not a PDF"), "invoice.pdf"),
+    (error: WhatsappFailure) => error.code === "rejected");
+  assert.equal(requests, 0);
+  await assert.rejects(cloud.uploadPdf(Buffer.from("%PDF-1.7"), "invoice.pdf"),
+    (error: WhatsappFailure) => error.code === "unavailable" && !error.message.includes(config.token));
+  assert.equal(requests, 1);
+});
+
 test("requires Meta to confirm both the Business app and Cloud API for the configured number", async () => {
   for (const capabilities of [
     {},

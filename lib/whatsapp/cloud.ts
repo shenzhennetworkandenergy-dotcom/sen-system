@@ -9,6 +9,8 @@ export type CloudConfig = {
   accountId?: string;
 };
 
+type DocumentMessage = { kind: "document"; to: string; mediaId: string; filename: string };
+
 export class WhatsappFailure extends Error {
   code: "unavailable" | "account" | "billing" | "template" | "window" | "rejected" | "unknown";
   constructor(code: WhatsappFailure["code"], message: string) { super(message); this.code = code; }
@@ -54,8 +56,34 @@ export function createCloudClient(config: CloudConfig, send: typeof fetch = fetc
       const template = templates.find((item) => item.name === message.name && item.language === message.language);
       if (!template || template.parameterCount !== message.parameters.length) throw new WhatsappFailure("template", "This template is not available or its fields have changed. Reopen WhatsApp and choose it again.");
     },
-    async send(message: WhatsappMessage) {
-      const payload = message.kind === "text"
+    async uploadPdf(pdf: Buffer, filename: string) {
+      if (pdf.length > 100_000_000 || pdf.subarray(0, 5).toString("ascii") !== "%PDF-") {
+        throw new WhatsappFailure("rejected", "The ERP PDF is invalid or exceeds WhatsApp’s 100 MB limit.");
+      }
+      const form = new FormData();
+      form.append("messaging_product", "whatsapp");
+      form.append("type", "application/pdf");
+      form.append("file", new Blob([new Uint8Array(pdf)], { type: "application/pdf" }), filename);
+      let response: Response;
+      try {
+        response = await send(`${base}/${config.phoneId}/media`, {
+          method: "POST", headers: { Authorization: headers.Authorization }, body: form,
+          cache: "no-store", redirect: "error", signal: AbortSignal.timeout(30_000),
+        });
+      } catch {
+        throw new WhatsappFailure("unavailable", "Could not upload the PDF to WhatsApp. Reopen this document to try again.");
+      }
+      const data = await response.json().catch(() => null);
+      if (!response.ok && data?.error) throw providerFailure(Number(data.error.code));
+      if (!response.ok || typeof data?.id !== "string" || !/^\d+$/.test(data.id)) {
+        throw new WhatsappFailure("unavailable", "WhatsApp could not accept the PDF upload. Reopen this document to try again.");
+      }
+      return data.id as string;
+    },
+    async send(message: WhatsappMessage | DocumentMessage) {
+      const payload = message.kind === "document"
+        ? { type: "document", document: { id: message.mediaId, filename: message.filename } }
+        : message.kind === "text"
         ? { type: "text", text: { body: message.text, preview_url: false } }
         : { type: "template", template: { name: message.name, language: { code: message.language },
           ...(message.parameters.length ? { components: [{ type: "body", parameters: message.parameters.map((text) => ({ type: "text", text })) }] } : {}) } };

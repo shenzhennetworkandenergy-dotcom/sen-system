@@ -7,9 +7,8 @@ import styles from "./company-whatsapp.module.css";
 type Preview = {
   recipient: string;
   name: string;
-  greeting: string;
-  url: string;
-  expiryNotice: string;
+  reference: string;
+  draft: boolean;
   token: string;
   windowOpen: boolean;
   requestId: string;
@@ -98,23 +97,17 @@ export function WhatsappDocumentButton({ document }: { document: WhatsappDocumen
           </label></div>
           <p>{preview.name}</p>
           <div className={styles.preview}>
-            <b>Message preview</b>
-            <p>{preview.greeting}</p>
-            <a className="mt-2 inline-block font-semibold underline" href={preview.url} target="_blank" rel="noreferrer">Preview printable document</a>
-            <p>{preview.expiryNotice}</p>
+            <b>PDF attachment</b>
+            <p>{preview.draft ? "Draft · " : ""}{preview.reference}</p>
           </div>
-          {!preview.windowOpen && <p className={styles.note}>The 24-hour reply window is closed. Open the chat and send the prepared message from the SEN WhatsApp Business account.</p>}
+          {!preview.windowOpen && !status.error && <p className={styles.note}>Ask the customer to message SEN on WhatsApp to reopen the 24-hour reply window.</p>}
         </>}
         {status.error && <p className={styles.error} role="alert">{status.error}</p>}
-        {status.accepted && <p className={styles.success} role="status">Accepted by WhatsApp.</p>}
+        {status.accepted && <p className={styles.success} role="status">PDF accepted by WhatsApp.</p>}
         <div className={styles.actions}>
           <button type="button" className={styles.secondary} onClick={() => dialog.current?.close()} disabled={sending}>Close</button>
-          {preview && !preview.windowOpen
-            ? <a className={styles.primary + " " + styles.inlineAction}
-              href={`https://wa.me/${preview.recipient}?text=${encodeURIComponent([preview.greeting, preview.url, preview.expiryNotice].join("\n"))}`}
-              target="_blank" rel="noreferrer">Open WhatsApp</a>
-            : <button type="submit" className={styles.primary}
-              disabled={!preview?.windowOpen || sending || status.accepted || status.uncertain}>{sending ? "Sending…" : "Send now"}</button>}
+          <button type="submit" className={styles.primary}
+            disabled={!preview?.windowOpen || sending || status.accepted || status.uncertain}>{sending ? "Sending PDF…" : "Send PDF"}</button>
         </div>
       </form>
     </dialog>}
