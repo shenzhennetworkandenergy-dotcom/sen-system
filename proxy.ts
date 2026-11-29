@@ -2,6 +2,7 @@ import { NextResponse, type NextRequest } from "next/server";
 import { createServerClient } from "@supabase/ssr";
 import { ACCOUNTS_REQUEST_PATH, accountsHost, isAccountsRoute } from "@/lib/murshida-manzil/accounts-routing";
 import { propertiesCookieHeader } from "@/lib/murshida-manzil/properties-access";
+import { accountDeletionPath } from "@/lib/auth/account-deletion";
 
 async function refreshPowerSemiSession(request: NextRequest, incoming: Headers) {
   let response = NextResponse.next({ request: { headers: incoming } });
@@ -30,7 +31,8 @@ export async function proxy(request: NextRequest) {
   const incoming = new Headers(request.headers);
   incoming.delete(ACCOUNTS_REQUEST_PATH);
   if (!accountsHost(request.headers)) {
-    if (request.method === "GET" && request.nextUrl.pathname === "/checkout/powersemi" &&
+    if (request.method === "GET" &&
+        ["/checkout/powersemi", accountDeletionPath].includes(request.nextUrl.pathname) &&
         request.cookies.getAll().some(({ name }) => /^sb-[\w-]+-auth-token(?:\.\d+)?$/.test(name))) {
       return refreshPowerSemiSession(request, incoming);
     }

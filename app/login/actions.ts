@@ -14,9 +14,11 @@ import { createSupabaseServerClient } from "@/lib/supabase/server";
 import { dashboardPathForRole } from "@/lib/constants/routes";
 import { writeAuditLog } from "@/lib/audit/log";
 import { safeEpsProductResume } from "@/lib/orders/eps-product-checkout";
+import { accountDeletionPath } from "@/lib/auth/account-deletion";
 
 export async function loginAction(formData: FormData) {
-  const next = safeEpsProductResume(formData.get("next"));
+  const nextInput = formData.get("next");
+  const next = nextInput === accountDeletionPath ? accountDeletionPath : safeEpsProductResume(nextInput);
   const usernameInput = formData.get("username");
   const phoneInput = formData.get("phone");
   const method = usernameInput !== null ? "username" : phoneInput !== null ? "phone" : "email";

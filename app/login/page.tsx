@@ -4,6 +4,7 @@ import { lastCustomerLoginMethod } from "@/lib/auth/customer-login-method";
 import { customerPinEnabled } from "@/lib/auth/customer-pin";
 import { redirectAuthenticatedUser } from "@/lib/auth/session";
 import { safeEpsProductResume } from "@/lib/orders/eps-product-checkout";
+import { accountDeletionPath } from "@/lib/auth/account-deletion";
 import { loginAction } from "./actions";
 
 export default async function LoginPage({
@@ -12,12 +13,13 @@ export default async function LoginPage({
   searchParams: Promise<{ error?: string; message?: string; next?: string; method?: string }>;
 }) {
   const params = await searchParams;
-  const next = safeEpsProductResume(params.next);
+  const accountDeletion = params.next === accountDeletionPath;
+  const next = accountDeletion ? accountDeletionPath : safeEpsProductResume(params.next);
   const phoneEnabled = customerPhoneAuthEnabled();
   const requestedMethod = params.method === "email" || params.method === "phone" || params.method === "username" ? params.method : null;
   const powerSemiOrder = next?.startsWith("/checkout/powersemi?");
   const remembered = await lastCustomerLoginMethod();
-  const method = requestedMethod ?? (powerSemiOrder ? "username" : remembered ?? (phoneEnabled ? "phone" : "email"));
+  const method = requestedMethod ?? (powerSemiOrder || accountDeletion ? "username" : remembered ?? (phoneEnabled ? "phone" : "email"));
   const useUsername = method === "username";
   const usePhone = phoneEnabled && method === "phone";
   const bangla = usePhone || useUsername;
@@ -31,7 +33,9 @@ export default async function LoginPage({
   return (
     <main className="mx-auto max-w-md px-6 py-16">
       <h1 className="text-3xl font-bold">{bangla ? "লগইন" : "Login"}</h1>
-      {next ? <p className="mt-2 text-sm text-[var(--muted-text)]">লগইন করলে বেছে রাখা পণ্য ও পরিমাণ দিয়ে অর্ডার এগোবে।</p> : null}
+      {next ? <p className="mt-2 text-sm text-[var(--muted-text)]">{accountDeletion
+        ? (bangla ? "অ্যাকাউন্ট মুছে ফেলার অনুরোধ করতে লগইন করুন।" : "Sign in to request account deletion.")
+        : "লগইন করলে বেছে রাখা পণ্য ও পরিমাণ দিয়ে অর্ডার এগোবে।"}</p> : null}
       {params.error ? (
         <div role="alert" className="mt-6 rounded-xl border border-red-300 bg-red-50 p-4 text-sm font-semibold text-red-900">
           {params.error}
@@ -77,9 +81,9 @@ export default async function LoginPage({
           <Link href="/forgot-password">Forgot password?</Link>
         </div>
       )}
-      <Link href={registerHref} className="mt-5 block rounded-lg border px-4 py-3 text-center font-semibold">
+      {!accountDeletion ? <Link href={registerHref} className="mt-5 block rounded-lg border px-4 py-3 text-center font-semibold">
         {bangla ? "নতুন অ্যাকাউন্ট তৈরি করুন" : "Create account"}
-      </Link>
+      </Link> : null}
     </main>
   );
 }

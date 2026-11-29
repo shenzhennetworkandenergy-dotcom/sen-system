@@ -1,4 +1,5 @@
 import Image from "next/image";
+import Link from "next/link";
 import { connection } from "next/server";
 
 import {
@@ -77,6 +78,9 @@ export default async function SharedProfilePage({
     >
       {notice.success ? <p className="mb-4 rounded-xl bg-emerald-50 p-4 text-emerald-950">{notice.success}</p> : null}
       {notice.error ? <p className="mb-4 rounded-xl bg-red-50 p-4 text-red-950">{notice.error}</p> : null}
+      {profile.role === "customer" ? (
+        <Link href="/account-deletion" className="mb-4 inline-block font-semibold underline underline-offset-4">Delete account</Link>
+      ) : null}
 
       <section className="relative overflow-hidden rounded-3xl border bg-[var(--surface)] shadow-sm">
         <div className="relative h-40 bg-gradient-to-r from-[#07152f] via-[#0d4f78] to-[#2e75d4] sm:h-56">
