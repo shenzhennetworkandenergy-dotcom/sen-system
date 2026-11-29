@@ -2,13 +2,14 @@ import { createHmac, timingSafeEqual } from "node:crypto";
 
 const lifetimeSeconds = 7 * 24 * 60 * 60;
 const uuid = /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i;
-export type WhatsappDocument = { kind: "quotation" | "invoice"; id: string };
+export type WhatsappDocument = { kind: "quotation" | "invoice" | "draft_invoice"; id: string };
+export const shareableQuotationStatuses: readonly string[] = ["draft", "quoted", "accepted"];
 type DocumentLink = WhatsappDocument & { customerId: string; expiresAt: number };
 
 export function readDocumentReference(value: unknown): WhatsappDocument | null {
   if (!value || typeof value !== "object") return null;
   const { kind, id } = value as Record<string, unknown>;
-  return (kind === "quotation" || kind === "invoice") && typeof id === "string" && uuid.test(id)
+  return (kind === "quotation" || kind === "invoice" || kind === "draft_invoice") && typeof id === "string" && uuid.test(id)
     ? { kind, id } : null;
 }
 

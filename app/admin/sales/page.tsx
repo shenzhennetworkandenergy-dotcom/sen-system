@@ -19,7 +19,8 @@ export default async function SalesPage({searchParams}:{searchParams:Promise<{q?
   const data=await getSalesDashboard({...params,ownProfileId:own},profile);
   const invoiceIds = new Map<string, string>();
   const eligibleSales = data.sales.filter((sale) => sale.status !== "cancelled" && sale.customer_profile_id);
-  if (eligibleSales.length && canSendCompanyWhatsapp(profile, permissions)) {
+  const canSendWhatsapp = canSendCompanyWhatsapp(profile, permissions);
+  if (eligibleSales.length && canSendWhatsapp) {
     const { data: invoices } = await createSupabaseAdminClient().from("sale_documents")
       .select("id,order_id").in("order_id", eligibleSales.map((sale) => sale.id))
       .eq("document_type", "invoice").eq("status", "generated").order("created_at", { ascending: false }).order("id");
@@ -45,6 +46,8 @@ export default async function SalesPage({searchParams}:{searchParams:Promise<{q?
       <div className="flex flex-wrap items-center gap-2">
         <a href={`/admin/sales/${sale.id}`} className="rounded-lg border px-3 py-2 font-semibold">Open</a>
         {invoiceId && <WhatsappDocumentButton document={{ kind: "invoice", id: invoiceId }} />}
+        {canSendWhatsapp && sale.customer_profile_id && sale.status === "draft" &&
+          <WhatsappDocumentButton document={{ kind: "draft_invoice", id: sale.id }} />}
       </div>
     </td></tr>})}</tbody></table>{!data.sales.length?<p className="p-10 text-center text-[var(--muted-text)]">No sales match these filters.</p>:null}</div>
     <div className="mt-3 flex justify-between text-sm"><span>{data.count} sale(s)</span><div>{data.page>1?<a href={pageHref(data.page - 1)} className="rounded border px-3 py-1">Previous</a>:null}{data.page*data.size<data.count?<a href={pageHref(data.page + 1)} className="ml-2 rounded border px-3 py-1">Next</a>:null}</div></div>

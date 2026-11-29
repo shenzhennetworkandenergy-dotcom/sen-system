@@ -327,12 +327,12 @@ test("only scoped Drafts expose the full edit entry point and legacy commercial 
 
 test("existing quotation creation, printed-document, workflow, and Sale-conversion boundaries remain intact", () => {
   const createAction = source("app/admin/quotations/actions.ts");
-  const printRoute = source("app/admin/quotations/[id]/page.tsx");
+  const document = source("components/quotations/QuotationDocument.tsx");
   const saleAction = source("app/admin/sales/from-quotation/actions.ts");
 
   assert.match(createAction, /export async function createQuotationAction/);
   assert.match(createAction, /status:\s*"draft"/);
-  assert.match(printRoute, /requireQuotationView/);
-  assert.match(printRoute, /quotation_request_items/);
+  assert.match(document, /requireQuotationView/);
+  assert.match(document, /quotation_request_items/);
   assert.match(saleAction, /getEligibleQuotationOptions/);
 });

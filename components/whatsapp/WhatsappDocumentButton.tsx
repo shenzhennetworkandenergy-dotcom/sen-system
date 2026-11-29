@@ -15,7 +15,7 @@ type Preview = {
   requestId: string;
 };
 
-export function WhatsappDocumentButton({ document, issueFirst = false }: { document: WhatsappDocument; issueFirst?: boolean }) {
+export function WhatsappDocumentButton({ document }: { document: WhatsappDocument }) {
   const dialog = useRef<HTMLDialogElement>(null);
   const trigger = useRef<HTMLButtonElement>(null);
   const submitting = useRef(false);
@@ -25,7 +25,8 @@ export function WhatsappDocumentButton({ document, issueFirst = false }: { docum
   const [sending, setSending] = useState(false);
   const [preview, setPreview] = useState<Preview | null>(null);
   const [status, setStatus] = useState<{ accepted?: boolean; error?: string; uncertain?: boolean }>({});
-  const action = document.kind === "quotation" ? "Send quotation to WhatsApp" : "Send sales invoice to WhatsApp";
+  const action = document.kind === "quotation" ? "Send quotation to WhatsApp"
+    : document.kind === "draft_invoice" ? "Send draft invoice to WhatsApp" : "Send sales invoice to WhatsApp";
 
   useEffect(() => {
     if (!open) return;
@@ -36,7 +37,7 @@ export function WhatsappDocumentButton({ document, issueFirst = false }: { docum
 
   async function openPreview() {
     setOpen(true);
-    if (issueFirst || status.accepted || status.uncertain) return;
+    if (status.accepted || status.uncertain) return;
     setPreview(null);
     setStatus({});
     const controller = new AbortController();
@@ -67,6 +68,7 @@ export function WhatsappDocumentButton({ document, issueFirst = false }: { docum
         body: JSON.stringify({ mode: "send", document, requestId: preview.requestId, recipient: preview.recipient, token: preview.token }),
       });
       const data = await response.json();
+      if (data.code === "window") setPreview({ ...preview, windowOpen: false });
       setStatus(response.ok && data.accepted
         ? { accepted: true }
         : { error: data.error || "Could not confirm sending.", uncertain: !data.code || data.code === "unknown" });
@@ -89,8 +91,7 @@ export function WhatsappDocumentButton({ document, issueFirst = false }: { docum
         <button type="button" className={styles.close} onClick={() => dialog.current?.close()} disabled={sending} aria-label="Close WhatsApp">×</button>
       </div>
       <form className={styles.form} onSubmit={send}>
-        {issueFirst && <p>Issue this quotation from Manage quotation before sending it to the customer.</p>}
-        {!issueFirst && !preview && !status.error && <p role="status">Checking the document and customer…</p>}
+        {!preview && !status.error && <p role="status">Checking the document and customer…</p>}
         {preview && <>
           <div className={styles.fields}><label>Customer WhatsApp number
             <input type="tel" value={"+" + preview.recipient} readOnly />
@@ -102,14 +103,18 @@ export function WhatsappDocumentButton({ document, issueFirst = false }: { docum
             <a className="mt-2 inline-block font-semibold underline" href={preview.url} target="_blank" rel="noreferrer">Preview printable document</a>
             <p>{preview.expiryNotice}</p>
           </div>
-          {!preview.windowOpen && <p className={styles.note}>Ask the customer to message SEN to open the 24-hour reply window.</p>}
+          {!preview.windowOpen && <p className={styles.note}>The 24-hour reply window is closed. Open the chat and send the prepared message from the SEN WhatsApp Business account.</p>}
         </>}
         {status.error && <p className={styles.error} role="alert">{status.error}</p>}
         {status.accepted && <p className={styles.success} role="status">Accepted by WhatsApp.</p>}
         <div className={styles.actions}>
           <button type="button" className={styles.secondary} onClick={() => dialog.current?.close()} disabled={sending}>Close</button>
-          {!issueFirst && <button type="submit" className={styles.primary}
-            disabled={!preview?.windowOpen || sending || status.accepted || status.uncertain}>{sending ? "Sending…" : "Send now"}</button>}
+          {preview && !preview.windowOpen
+            ? <a className={styles.primary + " " + styles.inlineAction}
+              href={`https://wa.me/${preview.recipient}?text=${encodeURIComponent([preview.greeting, preview.url, preview.expiryNotice].join("\n"))}`}
+              target="_blank" rel="noreferrer">Open WhatsApp</a>
+            : <button type="submit" className={styles.primary}
+              disabled={!preview?.windowOpen || sending || status.accepted || status.uncertain}>{sending ? "Sending…" : "Send now"}</button>}
         </div>
       </form>
     </dialog>}

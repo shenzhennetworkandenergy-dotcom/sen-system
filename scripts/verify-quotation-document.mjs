@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 
 const quotation = await readFile(
-  "app/admin/quotations/[id]/page.tsx",
+  "components/quotations/QuotationDocument.tsx",
   "utf8",
 );
 const newQuotation = await readFile(

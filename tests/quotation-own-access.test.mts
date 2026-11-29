@@ -56,7 +56,7 @@ test("server routes and actions apply creator ownership consistently", () => {
     "app/admin/quotations/[id]/manage/page.tsx",
     "utf8",
   );
-  const document = readFileSync("app/admin/quotations/[id]/page.tsx", "utf8");
+  const document = readFileSync("components/quotations/QuotationDocument.tsx", "utf8");
   const actions = readFileSync("app/admin/quotations/actions.ts", "utf8");
   const workflow = readFileSync(
     "app/admin/quotations/workflow-actions.ts",

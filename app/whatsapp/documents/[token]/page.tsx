@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
-import QuotationDocumentPage from "@/app/admin/quotations/[id]/page";
-import SaleDocumentPage from "@/app/admin/sales/[saleId]/documents/[documentId]/page";
+import QuotationDocument from "@/components/quotations/QuotationDocument";
+import SaleDocument from "@/components/sales/SaleDocument";
 import { createSupabaseAdminClient } from "@/lib/supabase/admin";
 import { verifyWhatsappDocumentToken } from "@/lib/whatsapp/document-link";
 import { whatsappInboxConfiguration } from "@/lib/whatsapp/server";
@@ -20,11 +20,12 @@ export default async function SharedWhatsappDocumentPage({ params }: { params: P
     .eq("id", grant.customerId).eq("role", "customer").eq("status", "active").is("archived_at", null).maybeSingle();
   if (error || !customer) notFound();
 
-  if (grant.kind === "quotation") return <QuotationDocumentPage
-    params={Promise.resolve({ id: grant.id })} sharedCustomerId={grant.customerId} />;
+  if (grant.kind === "quotation") return <QuotationDocument id={grant.id} sharedCustomerId={grant.customerId} />;
+  if (grant.kind === "draft_invoice") return <SaleDocument
+    saleId={grant.id} documentId={grant.id} sharedCustomerId={grant.customerId} draftInvoice />;
 
   const { data: invoice, error: invoiceError } = await db.from("sale_documents").select("order_id")
     .eq("id", grant.id).eq("document_type", "invoice").eq("status", "generated").maybeSingle();
   if (invoiceError || !invoice) notFound();
-  return <SaleDocumentPage params={Promise.resolve({ saleId: invoice.order_id, documentId: grant.id })} sharedCustomerId={grant.customerId} />;
+  return <SaleDocument saleId={invoice.order_id} documentId={grant.id} sharedCustomerId={grant.customerId} />;
 }

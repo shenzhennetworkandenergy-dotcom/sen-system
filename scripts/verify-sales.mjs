@@ -33,7 +33,7 @@ for (const token of ["sales.create", "sales.reserve_stock", "sales.cancel", "sal
 }
 const navigation = read("lib/navigation/dashboard.ts");
 if (!/label:\s*"Sales"/.test(navigation) || !navigation.includes("routes.adminSales")) throw new Error("Sales navigation is not operational");
-const invoice = read("app/admin/sales/[saleId]/documents/[documentId]/page.tsx");
+const invoice = read("components/sales/SaleDocument.tsx");
 for (const token of ["Amount paid", "Remaining balance", "Payment method", "Date and time", "sale_payments", "downloadName"]) {
   if (!invoice.includes(token)) throw new Error(`Sales invoice is missing ${token}`);
 }
