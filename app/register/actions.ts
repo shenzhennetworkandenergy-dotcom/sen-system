@@ -1,24 +1,84 @@
 "use server";
 
+import { randomUUID } from "node:crypto";
 import { revalidatePath } from "next/cache";
+import { headers } from "next/headers";
 import { redirect } from "next/navigation";
 import { normalizeAccountPhone } from "@/lib/auth/customer-phone";
 import { customerPhoneAuthEnabled } from "@/lib/auth/customer-phone-access";
+import { rememberCustomerLoginMethod, type CustomerLoginMethod } from "@/lib/auth/customer-login-method";
+import { normalizePowerSemiUsername, powerSemiAuthDomain, powerSemiFullName, powerSemiPasswordHint, validPowerSemiPassword } from "@/lib/auth/powersemi-credentials";
+import { clientIpHash, rateLimit } from "@/lib/chatbot/security";
+import { createSupabaseAdminClient } from "@/lib/supabase/admin";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
+import { safeEpsProductResume } from "@/lib/orders/eps-product-checkout";
 
 export type RegistrationState = {
   error?: string;
   phoneToVerify?: string;
 };
 
-function finishRegistration(): never {
+async function finishRegistration(next: string | null, method: CustomerLoginMethod): Promise<never> {
+  await rememberCustomerLoginMethod(method);
   revalidatePath("/", "layout");
   revalidatePath("/account", "layout");
-  redirect("/account");
+  redirect(next ?? "/account");
+}
+
+export async function registerPowerSemiAccount(formData: FormData) {
+  const next = safeEpsProductResume(formData.get("next"));
+  const query = new URLSearchParams({ source: "powersemi" });
+  if (next) query.set("next", next);
+  function fail(message: string): never {
+    query.set("error", message);
+    redirect(`/register?${query}`);
+  }
+
+  const name = powerSemiFullName(formData.get("full_name"));
+  const username = normalizePowerSemiUsername(formData.get("username"));
+  const password = String(formData.get("password") ?? "");
+  if (!name) return fail("আপনার পুরো নাম লিখুন।");
+  if (!username) return fail("৩ থেকে ৩২ অক্ষরের একটি ইউজারনেম দিন। ইংরেজি অক্ষর দিয়ে শুরু করুন।");
+  if (!validPowerSemiPassword(password)) fail(powerSemiPasswordHint);
+
+  const ip = clientIpHash({ headers: await headers() });
+  if (!rateLimit([`powersemi:register:${ip}`], 8, 600_000)) {
+    fail("অনেকবার চেষ্টা করা হয়েছে। কিছুক্ষণ পরে আবার চেষ্টা করুন।");
+  }
+
+  const db = createSupabaseAdminClient();
+  const existing = () => db.from("powersemi_customer_logins").select("profile_id").eq("username", username).maybeSingle();
+  const lookup = await existing();
+  if (lookup.error) fail("এখন অ্যাকাউন্ট তৈরি করা যাচ্ছে না। একটু পরে আবার চেষ্টা করুন।");
+  if (lookup.data) fail("এই ইউজারনেমটি ব্যবহৃত হচ্ছে। অন্য একটি বেছে নিন।");
+
+  const email = `${randomUUID()}${powerSemiAuthDomain}`;
+  const { error } = await db.auth.admin.createUser({
+    email,
+    email_confirm: true,
+    password,
+    app_metadata: { powersemi_username: username, powersemi_owner_name: name },
+  });
+  if (error) {
+    if ((await existing()).data) fail("এই ইউজারনেমটি ব্যবহৃত হচ্ছে। অন্য একটি বেছে নিন।");
+    console.error("PowerSemi account creation failed", { code: error.code, status: error.status });
+    fail("অ্যাকাউন্ট তৈরি করা যায়নি। একটু পরে আবার চেষ্টা করুন।");
+  }
+
+  const supabase = await createSupabaseServerClient();
+  const signIn = await supabase.auth.signInWithPassword({ email, password });
+  if (signIn.error || !signIn.data.session) {
+    query.set("method", "username");
+    query.set("message", "অ্যাকাউন্ট তৈরি হয়েছে। ইউজারনেম ও পাসওয়ার্ড দিয়ে লগইন করুন।");
+    redirect(`/login?${query}`);
+  }
+  return finishRegistration(next, "username");
 }
 
 export async function registerWithEmail(formData: FormData) {
-  if (customerPhoneAuthEnabled()) redirect("/register");
+  const next = safeEpsProductResume(formData.get("next"));
+  const query = new URLSearchParams(next ? { next } : {});
+  if (customerPhoneAuthEnabled()) redirect(query.size ? `/register?${query}` : "/register");
   const supabase = await createSupabaseServerClient();
   const email = String(formData.get("email") ?? "");
   const password = String(formData.get("password") ?? "");
@@ -29,13 +89,20 @@ export async function registerWithEmail(formData: FormData) {
     customer_type: formData.get("customer_type"),
     company_name: formData.get("company_name"),
   };
-  const { error } = await supabase.auth.signUp({ email, password, options: { data: metadata } });
-  if (error) redirect(`/register?error=${encodeURIComponent(error.message)}`);
-  finishRegistration();
+  const { data, error } = await supabase.auth.signUp({ email, password, options: { data: metadata } });
+  if (error) {
+    query.set("error", error.message);
+    redirect(`/register?${query}`);
+  }
+  if (data.session) return finishRegistration(next, "email");
+  query.set("method", "email");
+  query.set("message", "Check your email to verify your account, then sign in.");
+  redirect(`/login?${query}`);
 }
 
 export async function registerAction(_previous: RegistrationState, formData: FormData): Promise<RegistrationState> {
-  if (!customerPhoneAuthEnabled()) redirect("/register");
+  const next = safeEpsProductResume(formData.get("next"));
+  if (!customerPhoneAuthEnabled()) redirect(next ? `/register?${new URLSearchParams({ next })}` : "/register");
   const phone = normalizeAccountPhone(formData.get("phone"));
   if (!phone) return { error: "সঠিক মোবাইল নম্বর লিখুন।" };
 
@@ -68,19 +135,20 @@ export async function registerAction(_previous: RegistrationState, formData: For
     }
     return { error: "অ্যাকাউন্ট তৈরি করা যায়নি। একটু পরে আবার চেষ্টা করুন।" };
   }
-  if (data.session) finishRegistration();
+  if (data.session) return finishRegistration(next, "phone");
   return { phoneToVerify: phone };
 }
 
 export async function verifyRegistrationAction(_previous: RegistrationState, formData: FormData): Promise<RegistrationState> {
-  if (!customerPhoneAuthEnabled()) redirect("/register");
+  const next = safeEpsProductResume(formData.get("next"));
+  if (!customerPhoneAuthEnabled()) redirect(next ? `/register?${new URLSearchParams({ next })}` : "/register");
   const phone = normalizeAccountPhone(formData.get("phone"));
   if (!phone) return { error: "সঠিক মোবাইল নম্বর দিয়ে আবার শুরু করুন।" };
   const token = String(formData.get("token") ?? "").trim();
   if (!/^\d{6}$/.test(token)) return { error: "ফোনে পাঠানো ছয় সংখ্যার কোড লিখুন।" };
 
   const supabase = await createSupabaseServerClient();
-  const { error } = await supabase.auth.verifyOtp({ phone, token, type: "sms" });
-  if (error) return { error: "কোডটি ভুল অথবা মেয়াদ শেষ হয়েছে। কোড দেখে আবার চেষ্টা করুন।" };
-  return finishRegistration();
+  const { data, error } = await supabase.auth.verifyOtp({ phone, token, type: "sms" });
+  if (error || !data.session) return { error: "কোডটি ভুল অথবা মেয়াদ শেষ হয়েছে। কোড দেখে আবার চেষ্টা করুন।" };
+  return finishRegistration(next, "phone");
 }

@@ -39,7 +39,7 @@ export async function readSmallJson(request: Request) {
   return JSON.parse(text) as unknown;
 }
 
-export function clientIpHash(request: Request) {
+export function clientIpHash(request: Pick<Request, "headers">) {
   const forwarded = request.headers.get("x-forwarded-for")?.split(",")[0]?.trim();
   const direct = request.headers.get("x-real-ip")?.trim();
   const value = forwarded || direct || "unknown";

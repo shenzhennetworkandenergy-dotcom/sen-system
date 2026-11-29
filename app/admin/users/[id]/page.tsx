@@ -7,13 +7,14 @@ import { EmployeeBusinessAccessEditor } from "@/components/customers/EmployeeBus
 import { PermissionChecklist } from "@/components/permissions/PermissionChecklist";
 import { ConfirmSubmitButton } from "@/components/ui/ConfirmSubmitButton";
 import { getPermissionCatalogue, getPermissionMatrix, getPermissionTemplates } from "@/lib/auth/permissions";
+import { normalizePowerSemiUsername, powerSemiUsernamePattern } from "@/lib/auth/powersemi-credentials";
 import { requireProfile } from "@/lib/auth/session";
 import { getCustomerClassification, getCustomerClassificationOptions } from "@/lib/customers/classification-server";
 import { getEmployeeBusinessAccess, getEmployeeBusinessAccessOptions } from "@/lib/customers/employee-business-access";
 import { createSupabaseAdminClient } from "@/lib/supabase/admin";
 import { deletionActionCopy } from "@/lib/deletion/policy";
 import { getDeletionMode } from "@/lib/deletion/settings";
-import { deleteUserAction, resetUserPasswordAction, savePermissionsAction, updateUserAction } from "./actions";
+import { deleteUserAction, resetUserPasswordAction, savePermissionsAction, updatePowerSemiCustomerAction, updateUserAction } from "./actions";
 
 export const dynamic = "force-dynamic";
 
@@ -34,6 +35,7 @@ export default async function AdminUserDetailPage({ params, searchParams }: { pa
   const [modules, templates, matrix, authResult] = await Promise.all([getPermissionCatalogue(), getPermissionTemplates(), getPermissionMatrix(id), supabase.auth.admin.getUserById(id)]);
   if (authResult.error) console.error("Admin auth account detail query failed", { message: authResult.error.message, status: authResult.error.status });
   const authUser = authResult.data.user;
+  const powerSemiUsername = normalizePowerSemiUsername(authUser?.app_metadata.powersemi_username);
   const defaultTemplate = templates.find((template) => template.is_default) ?? templates[0] ?? null;
   const selectedTemplate = matrix.template ?? defaultTemplate;
   const isEmployee = userRole === "employee";
@@ -48,7 +50,8 @@ export default async function AdminUserDetailPage({ params, searchParams }: { pa
     ["Created", user.created_at ? new Date(user.created_at).toLocaleString() : null], ["Last updated", user.updated_at ? new Date(user.updated_at).toLocaleString() : null],
   ];
   const authValues = [
-    ["Authentication ID", authUser?.id], ["Authentication email", authUser?.email], ["Authentication phone", authUser?.phone],
+    ["Authentication ID", authUser?.id], ["PowerSemi username", powerSemiUsername],
+    ["Authentication email", powerSemiUsername ? null : authUser?.email], ["Authentication phone", authUser?.phone],
     ["Email confirmed", authUser?.email_confirmed_at ? new Date(authUser.email_confirmed_at).toLocaleString() : "Not confirmed"],
     ["Phone confirmed", authUser?.phone_confirmed_at ? new Date(authUser.phone_confirmed_at).toLocaleString() : "Not confirmed"],
     ["Last sign-in", authUser?.last_sign_in_at ? new Date(authUser.last_sign_in_at).toLocaleString() : "Never"],
@@ -76,6 +79,24 @@ export default async function AdminUserDetailPage({ params, searchParams }: { pa
     {isEmployee ? <EmployeeBusinessAccessEditor employeeId={id} categories={employeeBusinessAccessOptions} selectedCategorySlugs={employeeBusinessAccess.map((category) => category.slug)} error={message.businessAccessError} success={message.businessAccessSuccess} /> : null}
     <form action={accountAction} className="mt-6 rounded-2xl border bg-[var(--surface)] p-6"><h2 className="text-xl font-semibold">Role and account status</h2><p className="mt-2 text-sm text-[var(--muted-text)]">An administrator can change any account role. Employee permissions are managed separately and are never shown for customers.</p><div className={`mt-4 grid gap-4 ${isEmployee ? "md:grid-cols-3" : "md:grid-cols-2"}`}><label>Role<select name="role" defaultValue={user.role} className="mt-1 w-full rounded border p-3"><option value="customer">Customer</option><option value="employee">Employee</option><option value="admin">Administrator</option></select></label><label>Status<select name="status" defaultValue={user.status} className="mt-1 w-full rounded border p-3"><option value="active">Active</option><option value="suspended">Suspended</option><option value="disabled">Disabled</option></select></label>{isEmployee ? <label>Employee baseline<select name="templateId" defaultValue={selectedTemplate?.id} className="mt-1 w-full rounded border p-3" disabled={!templates.length}>{templates.map((template) => <option key={template.id} value={template.id}>{template.name}{template.is_default ? " (Default)" : ""}</option>)}</select></label> : <input type="hidden" name="templateId" value=""/>}</div><p className="mt-3 text-sm text-[var(--muted-text)]">The final active administrator cannot be downgraded or suspended.</p>{isEmployee && selectedTemplate ? <div className="mt-6"><h3 className="mb-4 text-lg font-semibold">Employee baseline preview</h3><PermissionChecklist modules={modules} initialSelected={selectedKeys} templateKeys={selectedTemplate.permissionKeys} allowKeys={matrix.allowKeys} denyKeys={matrix.denyKeys}/></div> : user.role === "admin" ? <p className="mt-6 rounded border bg-[var(--muted-surface)] p-4 font-semibold">Administrators have unrestricted access.</p> : <p className="mt-6 rounded border bg-[var(--muted-surface)] p-4 text-sm">Customer accounts have no staff-permission controls. Choose Employee and save to assign the default staff template.</p>}<button className="mt-5 rounded bg-[var(--primary)] px-4 py-3 font-semibold text-[var(--primary-foreground)]">Save account access</button></form>
     {isEmployee ? <section className="mt-6 rounded-2xl border bg-[var(--surface)] p-6"><div className="flex flex-wrap items-center justify-between gap-3"><div><h2 className="text-xl font-semibold">Specific employee permissions</h2><p className="mt-1 text-sm text-[var(--muted-text)]">These settings apply only to this employee.</p></div><a href={`/admin/permissions?employee=${id}`} className="rounded border px-4 py-2 text-sm font-semibold">Open focused permission editor</a></div>{selectedTemplate ? <form action={permissionAction} className="mt-5"><label className="mb-5 block">Baseline template<select name="templateId" defaultValue={selectedTemplate.id} className="mt-1 w-full rounded border p-3 md:max-w-md">{templates.map((template) => <option key={template.id} value={template.id}>{template.name}{template.is_default ? " (Default)" : ""}</option>)}</select></label><p className="mb-4 text-sm"><b>Effective:</b> {matrix.effectiveKeys.length} · Template: {matrix.templateKeys.length} · Additional grants: {matrix.allowKeys.length} · Removed: {matrix.denyKeys.length}</p><PermissionChecklist modules={modules} initialSelected={matrix.effectiveKeys} templateKeys={selectedTemplate.permissionKeys} allowKeys={matrix.allowKeys} denyKeys={matrix.denyKeys}/><button className="mt-5 rounded bg-[var(--primary)] px-4 py-3 font-semibold text-[var(--primary-foreground)]">Save this employee’s permissions</button></form> : <p className="mt-3 text-red-800">No active employee template is available.</p>}</section> : null}
+    {isCustomer && powerSemiUsername && !user.archived_at ? (
+      <section className="mt-6 rounded-2xl border bg-[var(--surface)] p-6">
+        <h2 className="text-xl font-semibold">PowerSemi account</h2>
+        <p className="mt-2 text-sm">Username <strong>{powerSemiUsername}</strong></p>
+        <form action={updatePowerSemiCustomerAction.bind(null, id, "edit")} className="mt-4 flex max-w-xl flex-wrap items-end gap-3">
+          <label className="flex-1">Full name<input name="full_name" defaultValue={user.full_name ?? ""} maxLength={200} required className="mt-1 w-full rounded border p-3" /></label>
+          <button className="rounded border px-4 py-3 font-semibold">Save name</button>
+        </form>
+        <form action={updatePowerSemiCustomerAction.bind(null, id, "transfer")} className="mt-6 grid max-w-xl gap-3 border-t pt-5">
+          <h3 className="font-semibold">Transfer account</h3>
+          <p className="text-sm text-[var(--muted-text)]">The account keeps its existing order history. The old sign-in is revoked and the new owner receives the new username and temporary password.</p>
+          <label>New owner’s full name<input name="full_name" maxLength={200} required className="mt-1 w-full rounded border p-3" /></label>
+          <label>New username<input name="username" autoComplete="off" pattern={powerSemiUsernamePattern} maxLength={32} required className="mt-1 w-full rounded border p-3" /></label>
+          <label>New temporary password<input name="temporaryPassword" type="password" autoComplete="new-password" minLength={12} maxLength={72} required className="mt-1 w-full rounded border p-3" /></label>
+          <ConfirmSubmitButton confirmation="Transfer this PowerSemi account and its order history to the new owner?" className="justify-self-start rounded border px-4 py-3 font-semibold">Transfer account</ConfirmSubmitButton>
+        </form>
+      </section>
+    ) : null}
     <section className="mt-6 rounded-2xl border bg-[var(--surface)] p-6"><h2 className="text-xl font-semibold">Activity and sales history</h2><p className="mt-2 text-[var(--muted-text)]">Review this account’s safe activity timeline and customer purchase history.</p><div className="mt-4 flex flex-wrap gap-3"><a href={`/admin/activity/${id}`} className="inline-block rounded border px-4 py-2 font-semibold">Open activity timeline</a>{user.role==="customer"?<a href={`/admin/users/${id}/sales`} className="inline-block rounded border px-4 py-2 font-semibold">Open sales history</a>:null}</div></section>
     <section className="mt-6 rounded-2xl border bg-[var(--surface)] p-6"><h2 className="text-xl font-semibold">Credential security</h2><p className="mt-2 text-sm text-[var(--muted-text)]">The current password cannot be displayed. Set a temporary password only when the account owner requests recovery, then share it through a private channel.</p><form action={resetUserPasswordAction.bind(null, id)} className="mt-4 flex max-w-xl flex-col gap-3 sm:flex-row"><label className="flex-1">Temporary password<input type="password" name="temporaryPassword" minLength={12} maxLength={72} required autoComplete="new-password" className="mt-1 w-full rounded border p-3" /></label><button className="self-end rounded bg-[var(--primary)] px-4 py-3 font-semibold text-[var(--primary-foreground)]">Set temporary password</button></form></section>
     <section className="mt-6 rounded-2xl border border-red-300 bg-red-50 p-6 text-red-950"><h2 className="text-xl font-semibold">Remove user account</h2><p className="mt-2 text-sm">{deletionMode.permanentEnabled ? "Permanent Deletion Mode is enabled. An unused account will be removed permanently; accounts owning protected business records cannot be purged." : "Archive protection is enabled. The account will be disabled, hidden from the main user list, and moved to the recoverable Archive."}</p><form action={deleteUserAction.bind(null, id)}><ConfirmSubmitButton confirmation={`${deletionActionCopy(deletionMode.permanentEnabled).confirmation} User: ${user.full_name ?? user.email ?? "this user"}`} className="mt-4 rounded border border-red-700 bg-white px-4 py-3 font-semibold text-red-800">{deletionActionCopy(deletionMode.permanentEnabled).button}</ConfirmSubmitButton></form></section>

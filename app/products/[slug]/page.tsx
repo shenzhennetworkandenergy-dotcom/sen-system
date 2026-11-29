@@ -15,6 +15,7 @@ import { catalogueTheme, categoryStyle } from "@/lib/catalog/themes";
 import { addToCartAction, orderNowAction } from "@/app/cart/actions";
 import { startConversationAction } from "@/app/account/messages/actions";
 import { getCurrentProfile } from "@/lib/auth/session";
+import { customerContactEmail } from "@/lib/auth/powersemi-credentials";
 import { readEpsProductSelection } from "@/lib/orders/eps-product-checkout";
 import { shippingContact } from "@/lib/orders/quick-shipping";
 import { availableEpsGateway } from "@/lib/payments/eps-server";
@@ -75,7 +76,7 @@ export default async function PublicProductDetailPage({ params, searchParams }: 
         .select("id,recipient_name,phone,address_line_1,address_line_2,city,postal_code,country_code,is_default_shipping")
         .eq("profile_id", profile.id).order("is_default_shipping", { ascending: false }).order("created_at");
       if (!error) eps = {
-        operationId: randomUUID(), signedIn: true, testMode: gateway.test_mode, email: profile.email ?? user?.email ?? "",
+        operationId: randomUUID(), signedIn: true, testMode: gateway.test_mode, email: customerContactEmail(profile.email, user?.email),
         ...shippingContact(profile), addresses: addresses ?? [],
       };
     }

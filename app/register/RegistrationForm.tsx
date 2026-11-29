@@ -16,7 +16,7 @@ function suggestPassword(phone: string) {
   return String(random[0] % 1_000_000).padStart(6, "0");
 }
 
-export function RegistrationForm() {
+export function RegistrationForm({ next }: { next: string | null }) {
   const [state, register, registering] = useActionState(registerAction, {});
   const [verification, verify, verifying] = useActionState(verifyRegistrationAction, {});
   const [fullName, setFullName] = useState("");
@@ -25,8 +25,10 @@ export function RegistrationForm() {
   const [suggested, setSuggested] = useState(false);
 
   if (state.phoneToVerify) {
+    const restart = next ? `/register?${new URLSearchParams({ next })}` : "/register";
     return (
       <form action={verify} className="mt-8 grid gap-4">
+        {next ? <input name="next" type="hidden" value={next} /> : null}
         <input name="phone" type="hidden" value={state.phoneToVerify} />
         <label className="font-semibold">
           যাচাই কোড
@@ -35,13 +37,14 @@ export function RegistrationForm() {
         <p className="text-sm text-[var(--muted-text)]">{accountPhoneInputValue(state.phoneToVerify)} নম্বরে পাঠানো ছয় সংখ্যার কোড লিখুন।</p>
         {verification.error ? <p role="alert" className="text-sm text-red-800">{verification.error}</p> : null}
         <button disabled={verifying} className={button}>{verifying ? "যাচাই হচ্ছে…" : "ফোন নম্বর যাচাই করুন"}</button>
-        <a href="/register" className="text-sm text-[var(--primary)]">অন্য ফোন নম্বর ব্যবহার করুন</a>
+        <a href={restart} className="text-sm text-[var(--primary)]">অন্য ফোন নম্বর ব্যবহার করুন</a>
       </form>
     );
   }
 
   return (
     <form action={register} className="mt-8 grid gap-4">
+      {next ? <input name="next" type="hidden" value={next} /> : null}
       <label className="font-semibold">
         পুরো নাম
         <input name="full_name" autoComplete="name" maxLength={200} required className={field} value={fullName} onChange={(event) => setFullName(event.target.value)} />

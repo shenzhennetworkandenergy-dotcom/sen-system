@@ -1,11 +1,41 @@
 import { NextResponse, type NextRequest } from "next/server";
+import { createServerClient } from "@supabase/ssr";
 import { ACCOUNTS_REQUEST_PATH, accountsHost, isAccountsRoute } from "@/lib/murshida-manzil/accounts-routing";
 import { propertiesCookieHeader } from "@/lib/murshida-manzil/properties-access";
 
-export function proxy(request: NextRequest) {
+async function refreshPowerSemiSession(request: NextRequest, incoming: Headers) {
+  let response = NextResponse.next({ request: { headers: incoming } });
+  const supabase = createServerClient(
+    process.env.NEXT_PUBLIC_SUPABASE_URL!,
+    process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY!,
+    {
+      cookies: {
+        getAll: () => request.cookies.getAll(),
+        setAll(cookiesToSet, cacheHeaders) {
+          for (const { name, value } of cookiesToSet) request.cookies.set(name, value);
+          incoming.set("cookie", request.cookies.toString());
+          response = NextResponse.next({ request: { headers: incoming } });
+          for (const { name, value, options } of cookiesToSet) response.cookies.set(name, value, options);
+          for (const [name, value] of Object.entries(cacheHeaders)) response.headers.set(name, value);
+        },
+      },
+    },
+  );
+  await supabase.auth.getClaims();
+  response.headers.set("Cache-Control", "private, no-store");
+  return response;
+}
+
+export async function proxy(request: NextRequest) {
   const incoming = new Headers(request.headers);
   incoming.delete(ACCOUNTS_REQUEST_PATH);
-  if (!accountsHost(request.headers)) return NextResponse.next({ request: { headers: incoming } });
+  if (!accountsHost(request.headers)) {
+    if (request.method === "GET" && request.nextUrl.pathname === "/checkout/powersemi" &&
+        request.cookies.getAll().some(({ name }) => /^sb-[\w-]+-auth-token(?:\.\d+)?$/.test(name))) {
+      return refreshPowerSemiSession(request, incoming);
+    }
+    return NextResponse.next({ request: { headers: incoming } });
+  }
   if (!isAccountsRoute(request.nextUrl.pathname)) return new NextResponse("Not found", { status: 404 });
   incoming.set(ACCOUNTS_REQUEST_PATH, request.nextUrl.pathname + request.nextUrl.search);
   incoming.delete("authorization");

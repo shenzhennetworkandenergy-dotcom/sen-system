@@ -3,6 +3,8 @@ import { redirect } from "next/navigation";
 import { EpsProductOrderForm, epsProductFormId } from "@/components/catalog/EpsProductOrderForm";
 import { checkoutProductWithEps, type EpsProductCheckoutState } from "@/app/products/[slug]/eps-actions";
 import { getCurrentProfile } from "@/lib/auth/session";
+import { lastCustomerLoginMethod } from "@/lib/auth/customer-login-method";
+import { customerContactEmail } from "@/lib/auth/powersemi-credentials";
 import { getPublicProduct } from "@/lib/catalog/products";
 import { epsProductTotal } from "@/lib/orders/eps-product-checkout";
 import { shippingContact } from "@/lib/orders/quick-shipping";
@@ -46,7 +48,10 @@ export default async function PowerSemiCheckout({searchParams}: {searchParams: P
   const intent = await readIntent(request);
   if (!intent) return <Message>This checkout has expired. Choose your product again on PowerSemi.</Message>;
   const { user, profile } = await getCurrentProfile();
-  if (!user) redirect(`/login?${new URLSearchParams({ next: powerSemiResumePath(intent.id)! })}`);
+  if (!user) {
+    const firstPage = await lastCustomerLoginMethod() ? "/login" : "/register";
+    redirect(`${firstPage}?${new URLSearchParams({ next: powerSemiResumePath(intent.id)! })}`);
+  }
   if (profile?.status !== "active" || profile.archived_at || !["customer", "admin"].includes(profile.role)) {
     return <Message>An active SEN customer account is required to order.</Message>;
   }
@@ -74,7 +79,7 @@ export default async function PowerSemiCheckout({searchParams}: {searchParams: P
     {priceChanged ? <p role="status" className="mt-3">The price changed. Review the updated total before continuing to EPS.</p> : null}
     <input type="hidden" form={epsProductFormId} name="quantity" value={intent.quantity} />
     <EpsProductOrderForm
-      details={{ operationId: intent.id, signedIn: true, testMode: gateway.test_mode, email: profile.email ?? user.email ?? "", ...shippingContact(profile), addresses: addresses ?? [] }}
+      details={{ operationId: intent.id, signedIn: true, testMode: gateway.test_mode, email: customerContactEmail(profile.email, user.email), ...shippingContact(profile), addresses: addresses ?? [] }}
       selection={{ quantity: intent.quantity, variationId: null }}
       total={currentTotal}
       action={continuePowerSemiCheckout.bind(null, intent.id, currentTotal)}
