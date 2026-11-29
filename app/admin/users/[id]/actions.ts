@@ -3,6 +3,7 @@
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { requireProfile } from "@/lib/auth/session";
+import { customerLoginEmail, generateCustomerPassword } from "@/lib/auth/customer-login-credentials";
 import { getPermissionCatalogue, getPermissionTemplates, updateAccountAccess, updatePermissionOverrides } from "@/lib/auth/permissions";
 import { isAccountRole, isAccountStatus, uniqueStrings } from "@/lib/auth/access-validation";
 import { normalizePowerSemiUsername, powerSemiFullName, validPowerSemiPassword } from "@/lib/auth/powersemi-credentials";
@@ -62,6 +63,47 @@ export async function savePermissionsAction(userId: string, formData: FormData) 
   revalidatePath(`/admin/users/${userId}`);
   revalidatePath("/employee");
   redirect(destination(userId, "success", "Employee permissions saved."));
+}
+
+export type CustomerCredentialsState = {
+  credentials?: { username: string; password: string };
+  error?: string;
+};
+
+export async function generateCustomerCredentialsAction(
+  userId: string,
+): Promise<CustomerCredentialsState> {
+  const { profile } = await requireProfile(["admin"]);
+  if (profile.archived_at || !/^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(userId)) {
+    return { error: "Unable to validate the customer account." };
+  }
+
+  const db = createSupabaseAdminClient();
+  const [{ data: target, error: lookupError }, account] = await Promise.all([
+    db.from("profiles").select("email,role,status,archived_at").eq("id", userId).maybeSingle(),
+    db.auth.admin.getUserById(userId),
+  ]);
+  if (lookupError || account.error || target?.role !== "customer" || target.status !== "active" || target.archived_at) {
+    return { error: "An active customer account is required." };
+  }
+  const username = customerLoginEmail(target.email, account.data.user);
+  if (!username) return { error: "The customer needs a verified login email matching the profile." };
+
+  const password = generateCustomerPassword();
+  const { error } = await db.auth.admin.updateUserById(userId, { password });
+  if (error) return { error: "Unable to set the customer’s password. Please try again." };
+
+  await writeAuditLog({
+    actorId: profile.id,
+    actorRole: profile.role,
+    targetProfileId: userId,
+    action: "account.password_reset_by_admin",
+    module: "users",
+    entityType: "profile",
+    entityId: userId,
+    description: "Administrator generated a new password for the customer’s email login.",
+  });
+  return { credentials: { username, password } };
 }
 
 export async function resetUserPasswordAction(userId: string, formData: FormData) {
