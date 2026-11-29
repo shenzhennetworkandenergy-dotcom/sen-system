@@ -1,5 +1,7 @@
 import Link from "next/link";
 import { customerPhoneAuthEnabled } from "@/lib/auth/customer-phone-access";
+import { customerPinEnabled } from "@/lib/auth/customer-pin";
+import { customerPinHelp, customerPinHelpBn, customerPinPattern } from "@/lib/auth/customer-pin-format";
 import { powerSemiPasswordHint, powerSemiUsernamePattern } from "@/lib/auth/powersemi-credentials";
 import { redirectAuthenticatedUser } from "@/lib/auth/session";
 import { safeEpsProductResume } from "@/lib/orders/eps-product-checkout";
@@ -11,6 +13,8 @@ const field = "mt-1 w-full rounded border p-3";
 export default async function RegisterPage({ searchParams }: { searchParams: Promise<{ error?: string; next?: string; source?: string }> }) {
   const params = await searchParams;
   const next = safeEpsProductResume(params.next);
+  const pinEnabled = customerPinEnabled();
+  const pinInput = pinEnabled ? { inputMode: "numeric" as const, minLength: 4, maxLength: 6, pattern: customerPinPattern } : {};
   await redirectAuthenticatedUser(next);
   const loginQuery = new URLSearchParams(next ? { next } : {});
   if (params.source === "powersemi" || next?.startsWith("/checkout/powersemi?")) {
@@ -30,10 +34,10 @@ export default async function RegisterPage({ searchParams }: { searchParams: Pro
           </label>
           <p id="username-help" className="-mt-3 text-sm text-[var(--muted-text)]">৩ থেকে ৩২ অক্ষর। ইংরেজি অক্ষর দিয়ে শুরু করুন। সংখ্যা, হাইফেন ও আন্ডারস্কোর ব্যবহার করতে পারবেন।</p>
           <label>
-            পাসওয়ার্ড
-            <input name="password" type="password" autoComplete="new-password" minLength={12} maxLength={72} required className={field} aria-describedby="password-help" />
+            {pinEnabled ? "PIN" : "পাসওয়ার্ড"}
+            <input name="password" type="password" autoComplete="new-password" {...(pinEnabled ? pinInput : { minLength: 12, maxLength: 72 })} required className={field} aria-describedby="password-help" />
           </label>
-          <p id="password-help" className="-mt-3 text-sm text-[var(--muted-text)]">{powerSemiPasswordHint}</p>
+          <p id="password-help" className="-mt-3 text-sm text-[var(--muted-text)]">{pinEnabled ? customerPinHelpBn : powerSemiPasswordHint}</p>
           <button className="rounded bg-[var(--primary)] px-4 py-3 font-semibold text-[var(--primary-foreground)]">অ্যাকাউন্ট তৈরি করুন</button>
         </form>
       </main>
@@ -51,7 +55,11 @@ export default async function RegisterPage({ searchParams }: { searchParams: Pro
           {next ? <input type="hidden" name="next" value={next} /> : null}
           <label>Full name<input name="full_name" autoComplete="name" required className={field} /></label>
           <label>Email<input name="email" type="email" autoComplete="email" required className={field} /></label>
-          <label>Password<input name="password" type="password" autoComplete="new-password" required className={field} /></label>
+          <label>
+            {pinEnabled ? "PIN" : "Password"}
+            <input name="password" type="password" autoComplete="new-password" {...pinInput} required className={field} />
+            {pinEnabled ? <span className="mt-1 block text-sm text-[var(--muted-text)]">{customerPinHelp}</span> : null}
+          </label>
           <label>Phone<input name="phone" type="tel" autoComplete="tel" className={field} /></label>
           <label>
             Country
@@ -82,7 +90,7 @@ export default async function RegisterPage({ searchParams }: { searchParams: Pro
       <h1 className="text-3xl font-bold">অ্যাকাউন্ট তৈরি</h1>
       {next ? <p className="mt-2 text-sm text-[var(--muted-text)]">অ্যাকাউন্ট তৈরি করে বেছে রাখা অর্ডারটি চালিয়ে যান।</p> : null}
       <Link href={loginHref} className="mt-4 inline-block font-semibold text-[var(--primary)]">অ্যাকাউন্ট আছে? লগইন করুন</Link>
-      <RegistrationForm next={next} />
+      <RegistrationForm next={next} pinEnabled={pinEnabled} />
     </main>
   );
 }

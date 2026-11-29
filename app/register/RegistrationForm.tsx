@@ -2,6 +2,7 @@
 
 import { useActionState, useState } from "react";
 import { accountPhoneInputValue, normalizeAccountPhone } from "@/lib/auth/customer-phone";
+import { customerPinHelpBn, customerPinPattern } from "@/lib/auth/customer-pin-format";
 import { registerAction, verifyRegistrationAction } from "./actions";
 
 const field = "mt-1 w-full rounded-lg border p-3 font-normal";
@@ -16,7 +17,7 @@ function suggestPassword(phone: string) {
   return String(random[0] % 1_000_000).padStart(6, "0");
 }
 
-export function RegistrationForm({ next }: { next: string | null }) {
+export function RegistrationForm({ next, pinEnabled }: { next: string | null; pinEnabled: boolean }) {
   const [state, register, registering] = useActionState(registerAction, {});
   const [verification, verify, verifying] = useActionState(verifyRegistrationAction, {});
   const [fullName, setFullName] = useState("");
@@ -76,26 +77,27 @@ export function RegistrationForm({ next }: { next: string | null }) {
         />
       </label>
       <label className="font-semibold">
-        পাসওয়ার্ড
+        {pinEnabled ? "PIN" : "পাসওয়ার্ড"}
         <input
           name="password"
           type={suggested ? "text" : "password"}
           autoComplete="new-password"
           inputMode="numeric"
-          pattern="[0-9]{6}"
+          pattern={pinEnabled ? customerPinPattern : "[0-9]{6}"}
+          minLength={pinEnabled ? 4 : 6}
           maxLength={6}
           required
           className={field}
           value={password}
           aria-describedby="password-help"
           onChange={(event) => {
-            setPassword(event.target.value.replace(/\D/g, ""));
+            setPassword(event.target.value.replace(pinEnabled ? /[^0-9০-৯]/g : /\D/g, ""));
             setSuggested(false);
           }}
         />
       </label>
       <p id="password-help" className="text-sm text-[var(--muted-text)]">
-        {suggested ? "প্রস্তাবিত ছয় সংখ্যার পাসওয়ার্ড। চাইলে বদলে নিন।" : "ছয়টি সংখ্যা লিখুন।"}
+        {suggested ? "প্রস্তাবিত ছয় সংখ্যা। চাইলে বদলে নিন।" : pinEnabled ? customerPinHelpBn : "ছয়টি সংখ্যা লিখুন।"}
       </p>
       {state.error ? <p role="alert" className="text-sm text-red-800">{state.error}</p> : null}
       <button disabled={registering} className={button}>{registering ? "অ্যাকাউন্ট তৈরি হচ্ছে…" : "অ্যাকাউন্ট তৈরি করুন"}</button>

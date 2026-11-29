@@ -4,6 +4,8 @@ import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { requireProfile } from "@/lib/auth/session";
 import { customerLoginEmail, generateCustomerPassword } from "@/lib/auth/customer-login-credentials";
+import { clearCustomerPinAttempts, customerPinEnabled, customerPinIdentity, customerPinPassword, generateCustomerPin } from "@/lib/auth/customer-pin";
+import { customerPinHelp, matchesPhoneEnding, normalizeCustomerPin } from "@/lib/auth/customer-pin-format";
 import { getPermissionCatalogue, getPermissionTemplates, updateAccountAccess, updatePermissionOverrides } from "@/lib/auth/permissions";
 import { isAccountRole, isAccountStatus, uniqueStrings } from "@/lib/auth/access-validation";
 import { normalizePowerSemiUsername, powerSemiFullName, validPowerSemiPassword } from "@/lib/auth/powersemi-credentials";
@@ -80,7 +82,7 @@ export async function generateCustomerCredentialsAction(
 
   const db = createSupabaseAdminClient();
   const [{ data: target, error: lookupError }, account] = await Promise.all([
-    db.from("profiles").select("email,role,status,archived_at").eq("id", userId).maybeSingle(),
+    db.from("profiles").select("email,phone,role,status,archived_at").eq("id", userId).maybeSingle(),
     db.auth.admin.getUserById(userId),
   ]);
   if (lookupError || account.error || target?.role !== "customer" || target.status !== "active" || target.archived_at) {
@@ -89,9 +91,13 @@ export async function generateCustomerCredentialsAction(
   const username = customerLoginEmail(target.email, account.data.user);
   if (!username) return { error: "The customer needs a verified login email matching the profile." };
 
-  const password = generateCustomerPassword();
-  const { error } = await db.auth.admin.updateUserById(userId, { password });
+  const pinIdentity = customerPinEnabled() ? customerPinIdentity({ email: username }) : null;
+  const password = pinIdentity ? generateCustomerPin(target.phone) : generateCustomerPassword();
+  const { error } = await db.auth.admin.updateUserById(userId, {
+    password: pinIdentity ? customerPinPassword(pinIdentity, password) : password,
+  });
   if (error) return { error: "Unable to set the customer’s password. Please try again." };
+  if (pinIdentity) await clearCustomerPinAttempts(pinIdentity);
 
   await writeAuditLog({
     actorId: profile.id,
@@ -110,18 +116,32 @@ export async function resetUserPasswordAction(userId: string, formData: FormData
   const { profile } = await requireProfile(["admin"]);
   const temporaryPassword = String(formData.get("temporaryPassword") ?? "");
   if (!/^[0-9a-f-]{36}$/i.test(userId)) redirect(destination(userId, "error", "Invalid account."));
-  if (temporaryPassword.length < 12 || temporaryPassword.length > 72 || !/[a-z]/.test(temporaryPassword) || !/[A-Z]/.test(temporaryPassword) || !/[0-9]/.test(temporaryPassword)) redirect(destination(userId, "error", "Temporary password must be 12-72 characters and include uppercase, lowercase and a number."));
   const supabase = createSupabaseAdminClient();
-  const { data: target, error: lookupError } = await supabase.from("profiles").select("id,email").eq("id", userId).maybeSingle();
+  const { data: target, error: lookupError } = await supabase.from("profiles").select("role,phone,archived_at").eq("id", userId).maybeSingle();
   if (lookupError || !target) redirect(destination(userId, "error", "Unable to validate this account."));
-  const { error } = await supabase.auth.admin.updateUserById(userId, { password: temporaryPassword });
+  let password = temporaryPassword;
+  let pinIdentity: string | null = null;
+  if (target.role === "customer" && customerPinEnabled()) {
+    const pin = normalizeCustomerPin(temporaryPassword);
+    if (!pin) redirect(destination(userId, "error", customerPinHelp));
+    if (matchesPhoneEnding(pin, target.phone)) redirect(destination(userId, "error", "Choose a PIN different from the end of the customer’s phone number."));
+    const account = await supabase.auth.admin.getUserById(userId);
+    if (account.error || !account.data.user || target.archived_at) redirect(destination(userId, "error", "Unable to validate this customer account."));
+    pinIdentity = customerPinIdentity(account.data.user);
+    if (!pinIdentity) redirect(destination(userId, "error", "This customer needs a login email or phone number."));
+    password = customerPinPassword(pinIdentity, pin);
+  } else if (temporaryPassword.length < 12 || temporaryPassword.length > 72 || !/[a-z]/.test(temporaryPassword) || !/[A-Z]/.test(temporaryPassword) || !/[0-9]/.test(temporaryPassword)) {
+    redirect(destination(userId, "error", "Temporary password must be 12-72 characters and include uppercase, lowercase and a number."));
+  }
+  const { error } = await supabase.auth.admin.updateUserById(userId, { password });
   if (error) {
     console.error("Admin password reset failed", { message: error.message, status: error.status });
     redirect(destination(userId, "error", "Unable to set the temporary password."));
   }
+  if (pinIdentity) await clearCustomerPinAttempts(pinIdentity);
   await writeAuditLog({ actorId: profile.id, actorRole: profile.role, targetProfileId: userId, action: "account.password_reset_by_admin", module: "users", entityType: "profile", entityId: userId, description: "Administrator set a temporary password. The password value was not recorded." });
   revalidatePath(`/admin/users/${userId}`);
-  redirect(destination(userId, "success", "Temporary password set securely. Share it privately and ask the user to change it."));
+  redirect(destination(userId, "success", pinIdentity ? "Customer PIN set. Share it privately." : "Temporary password set securely. Share it privately and ask the user to change it."));
 }
 
 export async function updatePowerSemiCustomerAction(userId: string, operation: "edit" | "transfer", formData: FormData) {
@@ -133,8 +153,8 @@ export async function updatePowerSemiCustomerAction(userId: string, operation: "
 
   const db = createSupabaseAdminClient();
   const [{ data: target, error: profileError }, { data: login, error: loginError }] = await Promise.all([
-    db.from("profiles").select("full_name,role,archived_at").eq("id", userId).maybeSingle(),
-    db.from("powersemi_customer_logins").select("username").eq("profile_id", userId).maybeSingle(),
+    db.from("profiles").select("full_name,phone,role,archived_at").eq("id", userId).maybeSingle(),
+    db.from("powersemi_customer_logins").select("username,auth_email").eq("profile_id", userId).maybeSingle(),
   ]);
   if (profileError || loginError || !target || target.role !== "customer" || target.archived_at || !login) {
     return fail("An unarchived PowerSemi customer account is required.");
@@ -142,12 +162,20 @@ export async function updatePowerSemiCustomerAction(userId: string, operation: "
 
   const transfer = operation === "transfer";
   const username = transfer ? normalizePowerSemiUsername(formData.get("username")) : login.username;
-  const password = String(formData.get("temporaryPassword") ?? "");
+  let password = String(formData.get("temporaryPassword") ?? "");
+  let pinIdentity: string | null = null;
   if (!username || (transfer && username === login.username)) return fail("Enter a different, valid username for the new owner.");
-  if (transfer && !validPowerSemiPassword(password)) {
-    return fail("Use 12–72 characters with uppercase and lowercase English letters and a number.");
-  }
   if (transfer) {
+    if (customerPinEnabled()) {
+      const pin = normalizeCustomerPin(password);
+      if (!pin) return fail(customerPinHelp);
+      if (matchesPhoneEnding(pin, target.phone)) return fail("Choose a PIN different from the end of the customer’s phone number.");
+      pinIdentity = customerPinIdentity({ email: login.auth_email });
+      if (!pinIdentity) return fail("Unable to verify the login identity.");
+      password = customerPinPassword(pinIdentity, pin);
+    } else if (!validPowerSemiPassword(password)) {
+      return fail("Use 12–72 characters with uppercase and lowercase English letters and a number.");
+    }
     const { data: taken, error } = await db.from("powersemi_customer_logins")
       .select("profile_id").eq("username", username).maybeSingle();
     if (error) return fail("Unable to check the new username.");
@@ -162,6 +190,7 @@ export async function updatePowerSemiCustomerAction(userId: string, operation: "
     console.error("PowerSemi account change failed", { code: error.code, status: error.status });
     return fail("Unable to update the PowerSemi account.");
   }
+  if (pinIdentity) await clearCustomerPinAttempts(pinIdentity);
 
   await writeAuditLog({
     actorId: profile.id,
