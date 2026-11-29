@@ -21,6 +21,10 @@ export async function getCurrentProfile() {
   }
 
   if (!user) return { user: null, profile: null, supabase };
+  if (user.app_metadata.powersemi_username) {
+    const { data: active } = await supabase.rpc("current_powersemi_session_active");
+    if (!active) return { user: null, profile: null, supabase };
+  }
 
   const { data, error: profileError } = await supabase.from("profiles").select("*").eq("id", user.id).maybeSingle();
 
@@ -40,7 +44,9 @@ export async function requireProfile(roles?: AccountRole[]) {
   return ctx as typeof ctx & { user: NonNullable<typeof ctx.user>; profile: Profile };
 }
 
-export async function redirectAuthenticatedUser() {
+export async function redirectAuthenticatedUser(checkoutPath?: string | null) {
   const { user, profile } = await getCurrentProfile();
+  if (user && checkoutPath && profile?.status === "active" && !profile.archived_at &&
+      ["customer", "admin"].includes(profile.role)) redirect(checkoutPath);
   if (user) redirect(dashboardPathForRole(profile?.role));
 }

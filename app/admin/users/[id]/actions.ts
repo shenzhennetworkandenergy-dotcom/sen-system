@@ -5,6 +5,7 @@ import { redirect } from "next/navigation";
 import { requireProfile } from "@/lib/auth/session";
 import { getPermissionCatalogue, getPermissionTemplates, updateAccountAccess, updatePermissionOverrides } from "@/lib/auth/permissions";
 import { isAccountRole, isAccountStatus, uniqueStrings } from "@/lib/auth/access-validation";
+import { normalizePowerSemiUsername, powerSemiFullName, validPowerSemiPassword } from "@/lib/auth/powersemi-credentials";
 import { writeAuditLog } from "@/lib/audit/log";
 import { createSupabaseAdminClient } from "@/lib/supabase/admin";
 import { registerArchiveEntry, removeArchiveEntry } from "@/lib/deletion/archive";
@@ -79,6 +80,62 @@ export async function resetUserPasswordAction(userId: string, formData: FormData
   await writeAuditLog({ actorId: profile.id, actorRole: profile.role, targetProfileId: userId, action: "account.password_reset_by_admin", module: "users", entityType: "profile", entityId: userId, description: "Administrator set a temporary password. The password value was not recorded." });
   revalidatePath(`/admin/users/${userId}`);
   redirect(destination(userId, "success", "Temporary password set securely. Share it privately and ask the user to change it."));
+}
+
+export async function updatePowerSemiCustomerAction(userId: string, operation: "edit" | "transfer", formData: FormData) {
+  const { profile } = await requireProfile(["admin"]);
+  if (!/^[0-9a-f-]{36}$/i.test(userId)) redirect("/admin/users?error=Invalid%20account.");
+  const fail = (message: string) => redirect(destination(userId, "error", message));
+  const name = powerSemiFullName(formData.get("full_name"));
+  if (!name) return fail("Enter the customer’s full name.");
+
+  const db = createSupabaseAdminClient();
+  const [{ data: target, error: profileError }, { data: login, error: loginError }] = await Promise.all([
+    db.from("profiles").select("full_name,role,archived_at").eq("id", userId).maybeSingle(),
+    db.from("powersemi_customer_logins").select("username").eq("profile_id", userId).maybeSingle(),
+  ]);
+  if (profileError || loginError || !target || target.role !== "customer" || target.archived_at || !login) {
+    return fail("An unarchived PowerSemi customer account is required.");
+  }
+
+  const transfer = operation === "transfer";
+  const username = transfer ? normalizePowerSemiUsername(formData.get("username")) : login.username;
+  const password = String(formData.get("temporaryPassword") ?? "");
+  if (!username || (transfer && username === login.username)) return fail("Enter a different, valid username for the new owner.");
+  if (transfer && !validPowerSemiPassword(password)) {
+    return fail("Use 12–72 characters with uppercase and lowercase English letters and a number.");
+  }
+  if (transfer) {
+    const { data: taken, error } = await db.from("powersemi_customer_logins")
+      .select("profile_id").eq("username", username).maybeSingle();
+    if (error) return fail("Unable to check the new username.");
+    if (taken) return fail("That username is already in use.");
+  }
+
+  const { error } = await db.auth.admin.updateUserById(userId, {
+    app_metadata: { powersemi_owner_name: name, ...(transfer ? { powersemi_username: username } : {}) },
+    ...(transfer ? { password } : {}),
+  });
+  if (error) {
+    console.error("PowerSemi account change failed", { code: error.code, status: error.status });
+    return fail("Unable to update the PowerSemi account.");
+  }
+
+  await writeAuditLog({
+    actorId: profile.id,
+    actorRole: profile.role,
+    targetProfileId: userId,
+    action: transfer ? "account.powersemi_transferred" : "account.powersemi_name_updated",
+    module: "users",
+    entityType: "profile",
+    entityId: userId,
+    description: transfer ? "Administrator transferred the PowerSemi customer account." : "Administrator updated the PowerSemi customer name.",
+    oldValues: { username: login.username, full_name: target.full_name },
+    newValues: { username, full_name: name },
+  });
+  revalidatePath("/admin/users");
+  revalidatePath(`/admin/users/${userId}`);
+  redirect(destination(userId, "success", transfer ? "PowerSemi account transferred. Share the new credentials privately." : "Customer name updated."));
 }
 
 export async function deleteUserAction(userId: string) {
