@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { customerPhoneAuthEnabled } from "@/lib/auth/customer-phone-access";
 import { lastCustomerLoginMethod } from "@/lib/auth/customer-login-method";
+import { customerPinEnabled } from "@/lib/auth/customer-pin";
 import { redirectAuthenticatedUser } from "@/lib/auth/session";
 import { safeEpsProductResume } from "@/lib/orders/eps-product-checkout";
 import { loginAction } from "./actions";
@@ -20,6 +21,7 @@ export default async function LoginPage({
   const useUsername = method === "username";
   const usePhone = phoneEnabled && method === "phone";
   const bangla = usePhone || useUsername;
+  const pinEnabled = customerPinEnabled();
   const loginHref = (method: string) => `/login?${new URLSearchParams(next ? { method, next } : { method })}`;
   const registerQuery = new URLSearchParams(next ? { next } : {});
   if (useUsername) registerQuery.set("source", "powersemi");
@@ -56,8 +58,9 @@ export default async function LoginPage({
         </label>
         <label className="font-semibold">
           {bangla ? "পাসওয়ার্ড" : "Password"}
-          <input name="password" type="password" autoComplete="current-password" inputMode={usePhone ? "numeric" : undefined} required className="mt-1 w-full rounded-lg border p-3 font-normal focus:border-blue-500 focus:outline-none focus:ring-2 focus:ring-blue-200" />
+          <input name="password" type="password" autoComplete="current-password" inputMode={usePhone || (useUsername && pinEnabled) ? "numeric" : undefined} aria-describedby={pinEnabled ? "customer-pin-login-help" : undefined} required className="mt-1 w-full rounded-lg border p-3 font-normal focus:border-blue-500 focus:outline-none focus:ring-2 focus:ring-blue-200" />
         </label>
+        {pinEnabled ? <p id="customer-pin-login-help" className="-mt-2 text-sm text-[var(--muted-text)]">{bangla ? "নতুন কাস্টমার PIN ৪ থেকে ৬ সংখ্যার।" : "New customer PINs use 4–6 digits."}</p> : null}
         <button className="rounded-lg bg-[var(--primary)] px-4 py-3 font-bold text-[var(--primary-foreground)] transition hover:-translate-y-0.5 hover:shadow-lg">
           {bangla ? "লগইন করুন" : "Login"}
         </button>

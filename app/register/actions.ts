@@ -7,6 +7,8 @@ import { redirect } from "next/navigation";
 import { normalizeAccountPhone } from "@/lib/auth/customer-phone";
 import { customerPhoneAuthEnabled } from "@/lib/auth/customer-phone-access";
 import { rememberCustomerLoginMethod, type CustomerLoginMethod } from "@/lib/auth/customer-login-method";
+import { customerPinEnabled, customerPinIdentity, customerPinPassword } from "@/lib/auth/customer-pin";
+import { customerPinHelp, customerPinHelpBn, matchesPhoneEnding, normalizeCustomerPin } from "@/lib/auth/customer-pin-format";
 import { normalizePowerSemiUsername, powerSemiAuthDomain, powerSemiFullName, powerSemiPasswordHint, validPowerSemiPassword } from "@/lib/auth/powersemi-credentials";
 import { clientIpHash, rateLimit } from "@/lib/chatbot/security";
 import { createSupabaseAdminClient } from "@/lib/supabase/admin";
@@ -37,9 +39,11 @@ export async function registerPowerSemiAccount(formData: FormData) {
   const name = powerSemiFullName(formData.get("full_name"));
   const username = normalizePowerSemiUsername(formData.get("username"));
   const password = String(formData.get("password") ?? "");
+  const pinEnabled = customerPinEnabled();
+  const pin = pinEnabled ? normalizeCustomerPin(password) : null;
   if (!name) return fail("আপনার পুরো নাম লিখুন।");
   if (!username) return fail("৩ থেকে ৩২ অক্ষরের একটি ইউজারনেম দিন। ইংরেজি অক্ষর দিয়ে শুরু করুন।");
-  if (!validPowerSemiPassword(password)) fail(powerSemiPasswordHint);
+  if (pinEnabled ? !pin : !validPowerSemiPassword(password)) fail(pinEnabled ? customerPinHelpBn : powerSemiPasswordHint);
 
   const ip = clientIpHash({ headers: await headers() });
   if (!rateLimit([`powersemi:register:${ip}`], 8, 600_000)) {
@@ -53,10 +57,12 @@ export async function registerPowerSemiAccount(formData: FormData) {
   if (lookup.data) fail("এই ইউজারনেমটি ব্যবহৃত হচ্ছে। অন্য একটি বেছে নিন।");
 
   const email = `${randomUUID()}${powerSemiAuthDomain}`;
+  const identity = customerPinIdentity({ email });
+  const authPassword = pin && identity ? customerPinPassword(identity, pin) : password;
   const { error } = await db.auth.admin.createUser({
     email,
     email_confirm: true,
-    password,
+    password: authPassword,
     app_metadata: { powersemi_username: username, powersemi_owner_name: name },
   });
   if (error) {
@@ -66,7 +72,7 @@ export async function registerPowerSemiAccount(formData: FormData) {
   }
 
   const supabase = await createSupabaseServerClient();
-  const signIn = await supabase.auth.signInWithPassword({ email, password });
+  const signIn = await supabase.auth.signInWithPassword({ email, password: authPassword });
   if (signIn.error || !signIn.data.session) {
     query.set("method", "username");
     query.set("message", "অ্যাকাউন্ট তৈরি হয়েছে। ইউজারনেম ও পাসওয়ার্ড দিয়ে লগইন করুন।");
@@ -80,7 +86,7 @@ export async function registerWithEmail(formData: FormData) {
   const query = new URLSearchParams(next ? { next } : {});
   if (customerPhoneAuthEnabled()) redirect(query.size ? `/register?${query}` : "/register");
   const supabase = await createSupabaseServerClient();
-  const email = String(formData.get("email") ?? "");
+  const email = String(formData.get("email") ?? "").trim();
   const password = String(formData.get("password") ?? "");
   const metadata = {
     full_name: formData.get("full_name"),
@@ -89,7 +95,17 @@ export async function registerWithEmail(formData: FormData) {
     customer_type: formData.get("customer_type"),
     company_name: formData.get("company_name"),
   };
-  const { data, error } = await supabase.auth.signUp({ email, password, options: { data: metadata } });
+  let authPassword = password;
+  if (customerPinEnabled()) {
+    const pin = normalizeCustomerPin(password);
+    const identity = customerPinIdentity({ email });
+    if (!pin || !identity || matchesPhoneEnding(pin, metadata.phone)) {
+      query.set("error", !pin ? customerPinHelp : !identity ? "Enter your email address." : "Choose a PIN different from the end of your phone number.");
+      redirect(`/register?${query}`);
+    }
+    authPassword = customerPinPassword(identity, pin);
+  }
+  const { data, error } = await supabase.auth.signUp({ email, password: authPassword, options: { data: metadata } });
   if (error) {
     query.set("error", error.message);
     redirect(`/register?${query}`);
@@ -110,15 +126,17 @@ export async function registerAction(_previous: RegistrationState, formData: For
   if (!fullName || fullName.length > 200) return { error: "আপনার পুরো নাম লিখুন।" };
 
   const password = String(formData.get("password") ?? "");
-  if (!/^\d{6}$/.test(password)) return { error: "ছয় সংখ্যার পাসওয়ার্ড লিখুন।" };
-  if (password === phone.slice(-6)) {
-    return { error: "প্রস্তাবিত পাসওয়ার্ডটি ব্যবহার করুন অথবা অন্য ছয়টি সংখ্যা বেছে নিন।" };
+  const pinEnabled = customerPinEnabled();
+  const pin = pinEnabled ? normalizeCustomerPin(password) : /^\d{6}$/.test(password) ? password : null;
+  if (!pin) return { error: pinEnabled ? customerPinHelpBn : "ছয় সংখ্যার পাসওয়ার্ড লিখুন।" };
+  if (matchesPhoneEnding(pin, phone)) {
+    return { error: "ফোন নম্বরের শেষের সংখ্যা থেকে আলাদা একটি PIN বেছে নিন।" };
   }
 
   const supabase = await createSupabaseServerClient();
   const { data, error } = await supabase.auth.signUp({
     phone,
-    password,
+    password: pinEnabled ? customerPinPassword(`phone:${phone}`, pin) : pin,
     options: {
       data: {
         full_name: fullName,

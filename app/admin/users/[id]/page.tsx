@@ -4,6 +4,8 @@ import { connection } from "next/server";
 import { DashboardShell } from "@/components/dashboard/Shell";
 import { CustomerClassificationEditor } from "@/components/customers/CustomerClassificationEditor";
 import { customerLoginEmail } from "@/lib/auth/customer-login-credentials";
+import { customerPinEnabled } from "@/lib/auth/customer-pin";
+import { customerPinHelp, customerPinPattern } from "@/lib/auth/customer-pin-format";
 import { EmployeeBusinessAccessEditor } from "@/components/customers/EmployeeBusinessAccessEditor";
 import { PermissionChecklist } from "@/components/permissions/PermissionChecklist";
 import { ConfirmSubmitButton } from "@/components/ui/ConfirmSubmitButton";
@@ -42,6 +44,10 @@ export default async function AdminUserDetailPage({ params, searchParams }: { pa
   const selectedTemplate = matrix.template ?? defaultTemplate;
   const isEmployee = userRole === "employee";
   const isCustomer = userRole === "customer";
+  const usesCustomerPin = isCustomer && customerPinEnabled();
+  const resetInput = usesCustomerPin
+    ? { inputMode: "numeric" as const, pattern: customerPinPattern, minLength: 4, maxLength: 6 }
+    : { minLength: 12, maxLength: 72 };
   const selectedKeys = isEmployee ? matrix.effectiveKeys : [];
   const accountAction = updateUserAction.bind(null, id);
   const permissionAction = savePermissionsAction.bind(null, id);
@@ -80,6 +86,7 @@ export default async function AdminUserDetailPage({ params, searchParams }: { pa
     {isCustomer && user.status === "active" && !user.archived_at && !powerSemiUsername ? (
       <CustomerLoginCredentials
         username={customerLoginEmail(user.email, authUser)}
+        usesPin={usesCustomerPin}
         generate={generateCustomerCredentialsAction.bind(null, id)}
       />
     ) : null}
@@ -97,16 +104,36 @@ export default async function AdminUserDetailPage({ params, searchParams }: { pa
         </form>
         <form action={updatePowerSemiCustomerAction.bind(null, id, "transfer")} className="mt-6 grid max-w-xl gap-3 border-t pt-5">
           <h3 className="font-semibold">Transfer account</h3>
-          <p className="text-sm text-[var(--muted-text)]">The account keeps its existing order history. The old sign-in is revoked and the new owner receives the new username and temporary password.</p>
+          <p className="text-sm text-[var(--muted-text)]">The account keeps its existing order history. The old sign-in is revoked and the new owner receives the new username and {usesCustomerPin ? "PIN" : "temporary password"}.</p>
           <label>New owner’s full name<input name="full_name" maxLength={200} required className="mt-1 w-full rounded border p-3" /></label>
           <label>New username<input name="username" autoComplete="off" pattern={powerSemiUsernamePattern} maxLength={32} required className="mt-1 w-full rounded border p-3" /></label>
-          <label>New temporary password<input name="temporaryPassword" type="password" autoComplete="new-password" minLength={12} maxLength={72} required className="mt-1 w-full rounded border p-3" /></label>
+          <label>
+            {usesCustomerPin ? "New owner’s PIN" : "New temporary password"}
+            <input name="temporaryPassword" type="password" autoComplete="new-password" {...resetInput} required className="mt-1 w-full rounded border p-3" />
+            {usesCustomerPin ? <span className="mt-1 block text-sm text-[var(--muted-text)]">{customerPinHelp}</span> : null}
+          </label>
           <ConfirmSubmitButton confirmation="Transfer this PowerSemi account and its order history to the new owner?" className="justify-self-start rounded border px-4 py-3 font-semibold">Transfer account</ConfirmSubmitButton>
         </form>
       </section>
     ) : null}
     <section className="mt-6 rounded-2xl border bg-[var(--surface)] p-6"><h2 className="text-xl font-semibold">Activity and sales history</h2><p className="mt-2 text-[var(--muted-text)]">Review this account’s safe activity timeline and customer purchase history.</p><div className="mt-4 flex flex-wrap gap-3"><a href={`/admin/activity/${id}`} className="inline-block rounded border px-4 py-2 font-semibold">Open activity timeline</a>{user.role==="customer"?<a href={`/admin/users/${id}/sales`} className="inline-block rounded border px-4 py-2 font-semibold">Open sales history</a>:null}</div></section>
-    <section className="mt-6 rounded-2xl border bg-[var(--surface)] p-6"><h2 className="text-xl font-semibold">Credential security</h2><p className="mt-2 text-sm text-[var(--muted-text)]">The current password cannot be displayed. Set a temporary password only when the account owner requests recovery, then share it through a private channel.</p><form action={resetUserPasswordAction.bind(null, id)} className="mt-4 flex max-w-xl flex-col gap-3 sm:flex-row"><label className="flex-1">Temporary password<input type="password" name="temporaryPassword" minLength={12} maxLength={72} required autoComplete="new-password" className="mt-1 w-full rounded border p-3" /></label><button className="self-end rounded bg-[var(--primary)] px-4 py-3 font-semibold text-[var(--primary-foreground)]">Set temporary password</button></form></section>
+    <section className="mt-6 rounded-2xl border bg-[var(--surface)] p-6">
+      <h2 className="text-xl font-semibold">Credential security</h2>
+      <p className="mt-2 text-sm text-[var(--muted-text)]">
+        {usesCustomerPin ? "Set a new PIN when the customer requests recovery. Share it through a private channel."
+          : "The current password cannot be displayed. Set a temporary password only when the account owner requests recovery, then share it through a private channel."}
+      </p>
+      <form action={resetUserPasswordAction.bind(null, id)} className="mt-4 flex max-w-xl flex-col gap-3 sm:flex-row">
+        <label className="flex-1">
+          {usesCustomerPin ? "Customer PIN" : "Temporary password"}
+          <input type="password" name="temporaryPassword" {...resetInput} required autoComplete="new-password" className="mt-1 w-full rounded border p-3" />
+          {usesCustomerPin ? <span className="mt-1 block text-sm text-[var(--muted-text)]">{customerPinHelp}</span> : null}
+        </label>
+        <button className="self-end rounded bg-[var(--primary)] px-4 py-3 font-semibold text-[var(--primary-foreground)]">
+          {usesCustomerPin ? "Set customer PIN" : "Set temporary password"}
+        </button>
+      </form>
+    </section>
     <section className="mt-6 rounded-2xl border border-red-300 bg-red-50 p-6 text-red-950"><h2 className="text-xl font-semibold">Remove user account</h2><p className="mt-2 text-sm">{deletionMode.permanentEnabled ? "Permanent Deletion Mode is enabled. An unused account will be removed permanently; accounts owning protected business records cannot be purged." : "Archive protection is enabled. The account will be disabled, hidden from the main user list, and moved to the recoverable Archive."}</p><form action={deleteUserAction.bind(null, id)}><ConfirmSubmitButton confirmation={`${deletionActionCopy(deletionMode.permanentEnabled).confirmation} User: ${user.full_name ?? user.email ?? "this user"}`} className="mt-4 rounded border border-red-700 bg-white px-4 py-3 font-semibold text-red-800">{deletionActionCopy(deletionMode.permanentEnabled).button}</ConfirmSubmitButton></form></section>
   </DashboardShell>;
 }

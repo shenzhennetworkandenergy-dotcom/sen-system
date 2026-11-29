@@ -5,31 +5,34 @@ import type { CustomerCredentialsState } from "./actions";
 
 export function CustomerLoginCredentials({
   username,
+  usesPin,
   generate,
 }: {
   username: string | null;
+  usesPin: boolean;
   generate: () => Promise<CustomerCredentialsState>;
 }) {
   const [state, setState] = useState<CustomerCredentialsState>({});
   const [pending, startTransition] = useTransition();
   const [copyStatus, setCopyStatus] = useState("");
   const { credentials } = state;
+  const credentialLabel = usesPin ? "PIN" : "password";
 
   function generateCredentials() {
-    if (!window.confirm("Set a new password for this customer? It will replace any existing password.")) return;
+    if (!window.confirm(`Set a new ${credentialLabel} for this customer? It will replace their existing sign-in credential.`)) return;
     setCopyStatus("");
     startTransition(async () => {
       try {
         setState(await generate());
       } catch {
-        setState({ error: "The request could not be completed. Generate a new password to try again." });
+        setState({ error: `The request could not be completed. Generate a new ${credentialLabel} to try again.` });
       }
     });
   }
 
   async function copyCredentials(credentials: NonNullable<CustomerCredentialsState["credentials"]>) {
     try {
-      await navigator.clipboard.writeText(`Username: ${credentials.username}\nPassword: ${credentials.password}`);
+      await navigator.clipboard.writeText(`Username: ${credentials.username}\n${usesPin ? "PIN" : "Password"}: ${credentials.password}`);
       setCopyStatus("Login details copied.");
     } catch {
       setCopyStatus("Copy is unavailable. Select and copy the login details above.");
@@ -50,7 +53,7 @@ export function CustomerLoginCredentials({
             onClick={generateCredentials}
             className="mt-4 rounded-lg bg-[var(--primary)] px-4 py-2.5 text-sm font-bold text-[var(--primary-foreground)] disabled:opacity-60"
           >
-            {pending ? "Generating…" : "Generate username and password"}
+            {pending ? "Generating…" : `Generate username and ${credentialLabel}`}
           </button>
           {state.error ? <p className="mt-3 text-sm text-red-800" role="alert">{state.error}</p> : null}
           {credentials && !pending ? (
@@ -58,9 +61,9 @@ export function CustomerLoginCredentials({
               <p className="text-sm font-semibold" role="status">Customer login ready</p>
               <dl className="grid gap-2 text-sm">
                 <div><dt className="font-semibold">Username</dt><dd className="break-all">{credentials.username}</dd></div>
-                <div><dt className="font-semibold">New password</dt><dd><code className="break-all">{credentials.password}</code></dd></div>
+                <div><dt className="font-semibold">New {credentialLabel}</dt><dd><code className="break-all">{credentials.password}</code></dd></div>
               </dl>
-              <p className="text-sm text-[var(--muted-text)]">Copy and share these details privately. The password is shown here until you leave or reload this page.</p>
+              <p className="text-sm text-[var(--muted-text)]">Copy and share these details privately. The {credentialLabel} is shown here until you leave or reload this page.</p>
               <button
                 type="button"
                 onClick={() => void copyCredentials(credentials)}
