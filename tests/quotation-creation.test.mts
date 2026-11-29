@@ -85,7 +85,7 @@ test("quotation creation uses a multi-product builder without additional fields 
     readFile("app/admin/quotations/new/page.tsx", "utf8"),
     readFile("components/quotations/QuotationBuilder.tsx", "utf8"),
     readFile("app/admin/quotations/actions.ts", "utf8"),
-    readFile("app/admin/quotations/[id]/page.tsx", "utf8"),
+    readFile("components/quotations/QuotationDocument.tsx", "utf8"),
     readFile("app/admin/quotations/page.tsx", "utf8"),
     readFile("lib/navigation/dashboard.ts", "utf8"),
   ]);

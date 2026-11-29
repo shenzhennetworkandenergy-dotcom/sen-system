@@ -4,8 +4,11 @@ import { connection } from "next/server";
 import { DashboardShell } from "@/components/dashboard/Shell";
 import { QuotationOperations } from "@/components/quotations/QuotationOperations";
 import { requireQuotationView } from "@/lib/quotations/access";
+import { canOpenQuotationDocument } from "@/lib/quotations/access-policy";
 import { resolveLinkedSale } from "@/lib/quotations/traceability";
 import { createSupabaseAdminClient } from "@/lib/supabase/admin";
+import { shareableQuotationStatuses } from "@/lib/whatsapp/document-link";
+import { canSendCompanyWhatsapp } from "@/lib/whatsapp/messages";
 
 export const dynamic = "force-dynamic";
 
@@ -102,6 +105,8 @@ export default async function ManageQuotationPage({
           issue: can("quotations.send"),
           recordCustomerOutcome: can("quotations.record_customer_outcome"),
           print: can("quotations.print"),
+          shareWhatsapp: Boolean(quotation.profile_id) && shareableQuotationStatuses.includes(quotation.status)
+            && canOpenQuotationDocument(profile.role, permissions) && canSendCompanyWhatsapp(profile, permissions),
           convertToSale: can("quotations.convert_to_sale") && can("sales.create"),
           viewHistory: can("quotations.view_history"),
         }}

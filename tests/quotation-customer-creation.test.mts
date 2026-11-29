@@ -121,7 +121,7 @@ test("email-optional persistence keeps the auth user id and uses required phone"
 });
 
 test("quotation document renders company as the billing entity and contact second", () => {
-  const document = readFileSync("app/admin/quotations/[id]/page.tsx", "utf8");
+  const document = readFileSync("components/quotations/QuotationDocument.tsx", "utf8");
   assert.match(document, /companyName \|\| customer\?\.full_name \|\| customer\?\.email/);
   assert.match(document, /`Contact: \$\{customer\.full_name\}`/);
   assert.match(document, /title="Quotation for"[\s\S]*company=\{contactName\}/);

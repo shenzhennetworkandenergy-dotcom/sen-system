@@ -10,6 +10,7 @@ import {
   updateQuotationDetailsAction,
 } from "@/app/admin/quotations/workflow-actions";
 import { QuotationStatusBadge } from "@/components/quotations/QuotationStatusBadge";
+import { WhatsappDocumentButton } from "@/components/whatsapp/WhatsappDocumentButton";
 import {
   canTransitionQuotation,
   isQuotationImmutable,
@@ -61,6 +62,7 @@ type Capabilities = {
   issue: boolean;
   recordCustomerOutcome: boolean;
   print: boolean;
+  shareWhatsapp: boolean;
   convertToSale: boolean;
   viewHistory: boolean;
 };
@@ -164,6 +166,7 @@ export function QuotationOperations({
               Edit draft
             </Link>
           ) : null}
+          {capabilities.shareWhatsapp && <WhatsappDocumentButton document={{ kind: "quotation", id: quotation.id }} />}
           <Link
             href="/admin/quotations"
             className="rounded-xl border px-4 py-2 text-sm font-bold"

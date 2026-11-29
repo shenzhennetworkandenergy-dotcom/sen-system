@@ -450,6 +450,8 @@ export default async function SaleDetail({
           <article className="rounded-xl border bg-[var(--surface)] p-4">
             <h2 className="font-bold">Documents</h2>
             <div className="mt-3 flex flex-wrap gap-2">
+              {canSendWhatsapp && order.status === "draft" &&
+                <WhatsappDocumentButton document={{ kind: "draft_invoice", id: saleId }} />}
               <form action={generateSaleDocumentAction.bind(null, saleId, "invoice")}>
                 <input type="hidden" name="operation_id" value={invoiceOperationId} />
                 <input type="hidden" name="request_version" value={stockOutRequest?.version ?? 0} />
