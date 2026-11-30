@@ -96,11 +96,6 @@ begin
   then raise exception 'A queued deletion was not accepted or a foreign request was accepted'; end if;
   if (select requested_change from public.eps_checkout_requests where eps_checkout_requests.order_id=eps_test.order_id) is distinct from 'remove'
   then raise exception 'A conflicting request replaced the original deletion'; end if;
-  update public.eps_checkout_requests set payment_expires_at=now()-interval '1 hour'
-  where eps_checkout_requests.order_id=eps_test.order_id;
-  perform public.expire_eps_unpaid_orders(admin_id);
-  if (select reserved from public.inventory_balances where inventory_balances.product_id=eps_test.product_id) <> 2
-  then raise exception 'Stock was released while payment could still complete'; end if;
   rejected := false;
   begin
     perform public.begin_eps_payment(order_id,buyer_id,merchant_id);
@@ -109,8 +104,14 @@ begin
   end;
   if not rejected then raise exception 'A queued deletion allowed the customer to reopen EPS'; end if;
 
-  perform public.apply_eps_verification(attempt_id,merchant_id,241,'cancelled',null,null,admin_id);
+  update public.eps_checkout_requests set payment_expires_at=now()-interval '1 hour'
+  where eps_checkout_requests.order_id=eps_test.order_id;
   perform public.expire_eps_unpaid_orders(admin_id);
+  if (select reserved from public.inventory_balances where inventory_balances.product_id=eps_test.product_id) <> 0
+    or (select status from public.eps_payment_attempts where id=attempt_id) <> 'initializing'
+  then raise exception 'Timeout did not release stock or prematurely finalized the EPS attempt'; end if;
+
+  perform public.apply_eps_verification(attempt_id,merchant_id,241,'cancelled',null,null,admin_id);
   if not exists(select 1 from public.eps_checkout_requests where eps_checkout_requests.order_id=eps_test.order_id and discarded_at is not null and requested_change is null)
   then raise exception 'The closed checkout was not automatically deleted'; end if;
   if public.manage_unpaid_eps_checkout(order_id,buyer_id,admin_id,'remove') <> 'removed'
@@ -293,6 +294,56 @@ begin
       and shipping_address_snapshot->>'delivery_instructions'='Confirm the delivery address by phone before dispatch.'
   ) then raise exception 'Direct checkout lost quick shipping details or required an email or postcode'; end if;
 
+  merchant_id := (merchant_id::bigint + 200000000)::text;
+  attempt_id := (public.begin_eps_payment(order_id,buyer_id,merchant_id)->'attempt'->>'id')::uuid;
+  perform public.apply_eps_verification(attempt_id,merchant_id,40,'cancelled',null,null,admin_id);
+  perform public.apply_eps_verification(attempt_id,merchant_id,40,'cancelled',null,null,admin_id);
+  if (select status from public.sales_orders where id=order_id) <> 'cancelled'
+    or (select reserved from public.inventory_balances where inventory_balances.product_id=quick_shipping_product_id) <> 0
+    or (select quantity from public.shopping_cart_items where cart_id=active_cart_id and shopping_cart_items.product_id=quick_shipping_product_id) is distinct from 1
+  then raise exception 'Verified cancellation did not immediately release stock and return the items exactly once'; end if;
+
+  order_id := public.customer_checkout_product_eps(
+    buyer_id,selected_address_id,'direct@example.test','01712345678',gen_random_uuid(),repeat('0',64),40,
+    quick_shipping_product_id,null,1,null
+  );
+  merchant_id := (merchant_id::bigint + 100000000)::text;
+  attempt_id := (public.begin_eps_payment(order_id,buyer_id,merchant_id)->'attempt'->>'id')::uuid;
+  update public.eps_payment_attempts set test_mode=false where id=attempt_id;
+  perform public.apply_eps_verification(attempt_id,merchant_id,40,'pending',null,null,admin_id);
+  perform public.expire_eps_unpaid_orders(admin_id);
+  if (select reserved from public.inventory_balances where inventory_balances.product_id=quick_shipping_product_id) <> 1
+  then raise exception 'An unpaid reservation was released before the deadline'; end if;
+  if not exists (
+    select 1 from public.eps_checkout_requests where eps_checkout_requests.order_id=eps_test.order_id
+      and payment_expires_at=created_at+interval '30 minutes'
+  ) then raise exception 'A new checkout did not receive a 30-minute hold'; end if;
+
+  update public.eps_checkout_requests set payment_expires_at=clock_timestamp()
+  where eps_checkout_requests.order_id=eps_test.order_id;
+  rejected := false;
+  begin
+    perform public.begin_eps_payment(order_id,buyer_id,merchant_id);
+  exception when raise_exception then
+    rejected := sqlerrm like 'Online checkout expired%';
+  end;
+  if not rejected then raise exception 'A pending payment could be resumed at the deadline'; end if;
+  perform public.expire_eps_unpaid_orders(admin_id);
+  perform public.expire_eps_unpaid_orders(admin_id);
+  if (select status from public.sales_orders where id=order_id) <> 'cancelled'
+    or (select available from public.inventory_balances where inventory_balances.product_id=quick_shipping_product_id) <> 6
+    or (select status from public.eps_payment_attempts where id=attempt_id) <> 'pending'
+    or (select count(*) from public.order_status_events where order_status_events.order_id=eps_test.order_id and new_status='cancelled') <> 1
+    or not exists (
+      select 1 from public.eps_checkout_requests where eps_checkout_requests.order_id=eps_test.order_id
+        and stock_hold_expired_at is not null and cart_restored_at is null
+    )
+  then raise exception 'A timed-out pending checkout kept stock, changed payment status, or released twice'; end if;
+  if public.apply_eps_verification(attempt_id,merchant_id,40,'success','LOCAL-STOCK-HOLD-LATE-EPS','test',admin_id) <> 'review_required'
+    or exists (select 1 from public.sale_payments where sale_payments.order_id=eps_test.order_id)
+    or (select reserved from public.inventory_balances where inventory_balances.product_id=quick_shipping_product_id) <> 0
+  then raise exception 'A late verified receipt bypassed review or reserved stock again'; end if;
+
   if has_function_privilege('authenticated','public.manage_unpaid_eps_checkout(uuid,uuid,uuid,text)','execute')
     or has_function_privilege('authenticated','public.update_active_cart_item(uuid,uuid,integer)','execute')
     or has_function_privilege('authenticated','public.confirm_closed_eps_checkout(uuid,uuid,text)','execute')
@@ -300,6 +351,6 @@ begin
   then raise exception 'The saved checkout management RPC is exposed'; end if;
   if has_function_privilege('authenticated','public.customer_checkout_product_eps(uuid,uuid,text,text,uuid,text,numeric,uuid,uuid,integer,jsonb)','execute')
   then raise exception 'The direct checkout RPC is exposed'; end if;
-  raise notice 'PASS: direct checkout, duplicate protection, edit and remove, payment safeguards, and stock recovery';
+  raise notice 'PASS: direct checkout, edit and remove, immediate stock release, 30-minute timeout, and late payment review';
 end $$;
 rollback;

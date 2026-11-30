@@ -259,7 +259,7 @@ export function CheckoutConfirmation({
               </h2>
               <p className="mt-1 text-sm text-slate-600">
                 {online
-                  ? "Review your order before continuing to EPS secure checkout."
+                  ? "Review your order before continuing to EPS. Pay within 30 minutes to keep your stock reserved."
                   : "We will use these details to confirm and deliver your COD order."}
               </p>
             </div>

@@ -4,13 +4,14 @@ import { headers } from "next/headers";
 import { notFound } from "next/navigation";
 import { CustomerPaymentShell } from "@/components/payments/CustomerPaymentShell";
 import { CheckEpsPaymentButton } from "@/components/payments/CheckEpsPaymentButton";
+import { EpsStockHold } from "@/components/payments/EpsStockHold";
 import { SavedCheckoutActions } from "@/components/cart/SavedCheckoutActions";
 import { requireProfile } from "@/lib/auth/session";
 import { createSupabaseAdminClient } from "@/lib/supabase/admin";
 import {
   availableEpsGateway,
+  getEpsCheckoutSecondsRemaining,
   getOrderEpsAttempts,
-  hasEpsCheckoutExpired,
   resumableEpsUrl,
 } from "@/lib/payments/eps-server";
 import { money, dateTime } from "@/lib/orders/types";
@@ -49,7 +50,7 @@ export default async function PayPage({
     getOrderEpsAttempts(id, profile.id),
     db
       .from("eps_checkout_requests")
-      .select("order_id,cart_restored_at,discarded_at,payment_expires_at,requested_change")
+      .select("order_id,cart_restored_at,discarded_at,payment_expires_at,requested_change,stock_hold_expired_at")
       .eq("order_id", id)
       .eq("profile_id", profile.id)
       .maybeSingle(),
@@ -85,7 +86,9 @@ export default async function PayPage({
   );
   const paid = due <= 0;
   const terminal = latest && ["failed", "cancelled"].includes(latest.status);
-  const expired = Boolean(onlineOrder && hasEpsCheckoutExpired(onlineOrder.payment_expires_at));
+  const holdSeconds = onlineOrder ? getEpsCheckoutSecondsRemaining(onlineOrder.payment_expires_at) : 0;
+  const expired = Boolean(onlineOrder && holdSeconds === 0);
+  const stockHoldExpired = Boolean(onlineOrder?.stock_hold_expired_at);
   const canManage = onlineOrder && !onlineOrder.discarded_at && Number(order.paid_amount ?? 0) === 0 && !hasEpsReceipt &&
     ["confirmed", "cancelled"].includes(order.status) && latest?.status !== "review_required";
   const requestedChange = canManage ? onlineOrder.requested_change : null;
@@ -150,6 +153,7 @@ export default async function PayPage({
                 ? "Sandbox payment completed"
                 : latest?.status === "review_required"
                   ? "Payment requires SEN review"
+                  : stockHoldExpired ? "Checkout window ended"
                   : pendingChangeTitle ?? (order.status === "cancelled"
                     ? onlineOrder?.discarded_at ? "Saved checkout removed" : "Order cancelled"
                     : expired
@@ -167,10 +171,14 @@ export default async function PayPage({
                 ? "The test payment succeeded. No real money was collected and the order has not been marked paid."
                 : latest?.status === "review_required"
                   ? "Please contact SEN with your order number. Do not make another payment."
+                  : stockHoldExpired
+                    ? onlineOrder?.cart_restored_at
+                      ? "The 30-minute hold ended. Stock was released and your items were returned to your cart."
+                      : "The 30-minute hold ended and stock was released. If you already paid, check your payment status or contact SEN."
                   : requestedChange
                     ? requestedChange === "remove"
-                      ? "SEN will release the reserved stock after EPS confirms the checkout closed without payment."
-                      : "SEN will return the items to your cart and release their reserved stock once EPS confirms the checkout closed without payment."
+                      ? "SEN releases unpaid stock when EPS confirms cancellation or the 30-minute hold ends."
+                      : "SEN releases unpaid stock when EPS confirms cancellation or the 30-minute hold ends. Your items return to your cart once unpaid closure is confirmed."
                     : order.status === "cancelled"
                     ? onlineOrder?.discarded_at
                       ? "You can view this order in your history."
@@ -178,7 +186,7 @@ export default async function PayPage({
                       ? "Your items were returned to your cart."
                       : "Edit the items in your cart or delete this saved checkout."
                     : expired
-                      ? "Edit or delete this checkout below. SEN will check its payment status."
+                      ? "The 30-minute checkout window ended. SEN checks payment status and releases unpaid stock automatically."
                       : terminal
                       ? "Retry with the same order, or return the items to your cart to start over."
                       : canOpenEps
@@ -190,26 +198,28 @@ export default async function PayPage({
                           : "Choose an available payment method for this order."}
           </p>
         </div>
-        {canOpenEps ? (
-          <a href={resumeUrl} rel="noreferrer" className="mt-5 block rounded-xl bg-[var(--primary)] px-5 py-3 text-center font-bold text-[var(--primary-foreground)]">
-            Continue to EPS{eps.test_mode ? " · Sandbox" : ""}
-          </a>
-        ) : null}
-        {canPrepareEps ? (
-          <form action={beginPaymentAction.bind(null, id)} className="mt-5">
-            <input type="hidden" name="gateway_id" value={eps.id} />
-            <button
-              className="w-full rounded-xl bg-[var(--primary)] px-5 py-3 font-bold text-[var(--primary-foreground)]"
-            >
-              {terminal ? "Retry EPS checkout" : "Prepare EPS checkout"}
-              {eps.test_mode ? " · Sandbox" : ""}
-            </button>
-          </form>
-        ) : null}
-        {requestedChange === "edit" && !expired && resumeUrl ? (
-          <p className="mt-4 text-sm">
-            If you have not paid and EPS is still open, <a href={resumeUrl} rel="noreferrer" className="font-bold underline">open EPS and cancel the payment</a>.
-          </p>
+        {onlineOrder && canManage && order.status === "confirmed" && !expired ? (
+          <EpsStockHold expiresAt={onlineOrder.payment_expires_at} initialSeconds={holdSeconds}>
+            {canOpenEps ? (
+              <a href={resumeUrl} rel="noreferrer" className="mt-5 block rounded-xl bg-[var(--primary)] px-5 py-3 text-center font-bold text-[var(--primary-foreground)]">
+                Continue to EPS{eps.test_mode ? " · Sandbox" : ""}
+              </a>
+            ) : null}
+            {canPrepareEps ? (
+              <form action={beginPaymentAction.bind(null, id)} className="mt-5">
+                <input type="hidden" name="gateway_id" value={eps.id} />
+                <button className="w-full rounded-xl bg-[var(--primary)] px-5 py-3 font-bold text-[var(--primary-foreground)]">
+                  {terminal ? "Retry EPS checkout" : "Prepare EPS checkout"}
+                  {eps.test_mode ? " · Sandbox" : ""}
+                </button>
+              </form>
+            ) : null}
+            {requestedChange === "edit" && resumeUrl ? (
+              <p className="mt-4 text-sm">
+                If you have not paid and EPS is still open, <a href={resumeUrl} rel="noreferrer" className="font-bold underline">open EPS and cancel the payment</a>.
+              </p>
+            ) : null}
+          </EpsStockHold>
         ) : null}
         {requestedChange === "remove" && !expired ? (
           <p className="mt-4 text-sm">

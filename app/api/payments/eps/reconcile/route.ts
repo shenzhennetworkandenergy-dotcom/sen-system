@@ -14,6 +14,11 @@ export async function POST(request: NextRequest) {
   )
     return Response.json({ error: "Unauthorized" }, { status: 401 });
   const db = createSupabaseAdminClient();
+  const receivingAdmin = process.env.EPS_RECEIVING_ADMIN_ID;
+  // Expiry runs before gateway calls so a slow EPS status API cannot extend a stock hold.
+  const expiry = receivingAdmin ? await db.rpc("expire_eps_unpaid_orders", {
+    requested_admin_id: receivingAdmin,
+  }) : null;
   const { data, error } = await db
     .from("eps_payment_attempts")
     .select("id")
@@ -27,12 +32,7 @@ export async function POST(request: NextRequest) {
     await Promise.all(batch.map((a) => reconcileEpsAttempt(a.id)));
     checked += batch.length;
   }
-  if (process.env.EPS_RECEIVING_ADMIN_ID) {
-    const { error: expiryError } = await db.rpc("expire_eps_unpaid_orders", {
-      requested_admin_id: process.env.EPS_RECEIVING_ADMIN_ID,
-    });
-    if (expiryError) return Response.json({ error: "Checkout recovery unavailable", checked }, { status: 503 });
-  }
+  if (expiry?.error) return Response.json({ error: "Checkout recovery unavailable", checked }, { status: 503 });
   return Response.json(
     { checked },
     { headers: { "cache-control": "no-store" } },
