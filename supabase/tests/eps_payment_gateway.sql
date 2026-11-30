@@ -53,7 +53,8 @@ begin
   insert into public.shopping_carts(profile_id,currency) values(customer_id,'BDT') returning id into cart_id;
   insert into public.shopping_cart_items(cart_id,product_id,quantity) values(cart_id,product_id,1);
   abandoned_order:=public.customer_checkout_cart_eps(customer_id,address_id,'Expired local test','test@example.test','01700000000',gen_random_uuid(),repeat('c',64),120.50);
-  update public.eps_checkout_requests set payment_expires_at=now()-interval '1 minute' where eps_checkout_requests.order_id=abandoned_order;
+  update public.eps_checkout_requests set payment_expires_at=now()-interval '1 minute'
+  where eps_checkout_requests.order_id in (abandoned_order,eps_payment_gateway.order_id,second_order);
   perform public.expire_eps_unpaid_orders(admin_id);
   if (select o.status from public.sales_orders o where o.id=abandoned_order)<>'cancelled' then raise exception 'Abandoned checkout did not expire'; end if;
   if (select b.reserved from public.inventory_balances b where b.product_id=eps_payment_gateway.product_id)<>2 then raise exception 'Expired checkout did not release exactly its own stock'; end if;

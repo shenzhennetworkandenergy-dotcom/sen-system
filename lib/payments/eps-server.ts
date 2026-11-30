@@ -30,8 +30,12 @@ const validId = (value: string) =>
   /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(value);
 
 export function hasEpsCheckoutExpired(expiresAt: string) {
+  return getEpsCheckoutSecondsRemaining(expiresAt) === 0;
+}
+
+export function getEpsCheckoutSecondsRemaining(expiresAt: string) {
   const end = Date.parse(expiresAt);
-  return !Number.isFinite(end) || end <= Date.now();
+  return Number.isFinite(end) ? Math.max(0, Math.ceil((end - Date.now()) / 1000)) : 0;
 }
 
 export function resumableEpsUrl(attempt: EpsAttempt | undefined) {

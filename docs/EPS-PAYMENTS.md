@@ -52,7 +52,9 @@ Optional IPN: `POST /api/payments/eps/ipn`, `{"Data":"base64IV:base64Ciphertext"
 
 Fallback reconciliation: `POST /api/payments/eps/reconcile`, authenticated with `Authorization: Bearer <EPS_RECONCILIATION_SECRET>` (at least 32 random characters). Install a VPS-local scheduled caller as part of an approved deployment, for example every minute. It checks up to ten unresolved attempts with a maximum of two concurrent checks. Secrets belong in a private service environment, never in a public URL or process command line. No scheduler has been installed by development.
 
-An unpaid online order has a 30-minute start window. Cleanup releases stock only for untouched, confirmed orders with no unresolved payment (no attempts, or all attempts definitively failed/cancelled). Pending/unknown transactions keep their stock and require further verification or Admin review. Paid, sandbox-paid, allocated and shipped orders are not automatically cancelled.
+An unpaid online order reserves stock for 30 minutes. A verified cancellation or failure releases it immediately. When the deadline passes, SEN blocks new payment starts and resumes, and the next reconciliation run releases unfulfilled, unpaid reservations. Keep the scheduled caller and `EPS_RECEIVING_ADMIN_ID` configured for this cleanup in both environments.
+
+When EPS has yet to verify whether it collected money, timeout cancels the SEN order and keeps the gateway attempt open for verification. A late live receipt on a cancelled order goes to Admin review. The deadline on SEN does not change the hosted EPS session. Paid, sandbox-paid and fulfilled orders retain their stock.
 
 Admin review: `/admin/settings/payments/eps`. **Verify with EPS** checks the provider; it is not a manual “mark paid” shortcut. Customer history and printable A4 receipt are available under their own order. Unknown account orders return no payment data.
 

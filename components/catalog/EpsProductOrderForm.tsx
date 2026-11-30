@@ -118,6 +118,7 @@ export function EpsProductOrderForm({ details, selection, total, action, express
           {state.error.includes("saved checkout") ? <> <a href="/cart" className="underline">View saved checkouts</a></> : null}
         </p>
       ) : null}
+      <p className="text-sm text-slate-700">Pay within 30 minutes. The stock hold ends if you cancel on EPS or the time runs out.</p>
       {express ? (
         <button type="submit" disabled={pending} className="sen-button-glow min-h-12 w-full rounded-xl px-5 font-semibold disabled:opacity-60">
           {pending ? "Opening EPS…" : "Continue to EPS"}{details.testMode ? " · Sandbox" : ""}
