@@ -4,7 +4,7 @@ import { ACCOUNTS_REQUEST_PATH, accountsHost, isAccountsRoute } from "@/lib/murs
 import { propertiesCookieHeader } from "@/lib/murshida-manzil/properties-access";
 import { accountDeletionPath } from "@/lib/auth/account-deletion";
 
-async function refreshPowerSemiSession(request: NextRequest, incoming: Headers) {
+async function refreshSenSession(request: NextRequest, incoming: Headers) {
   let response = NextResponse.next({ request: { headers: incoming } });
   const supabase = createServerClient(
     process.env.NEXT_PUBLIC_SUPABASE_URL!,
@@ -32,9 +32,9 @@ export async function proxy(request: NextRequest) {
   incoming.delete(ACCOUNTS_REQUEST_PATH);
   if (!accountsHost(request.headers)) {
     if (request.method === "GET" &&
-        ["/checkout/powersemi", accountDeletionPath].includes(request.nextUrl.pathname) &&
+        ["/checkout/powersemi", "/checkout/fashion", accountDeletionPath].includes(request.nextUrl.pathname) &&
         request.cookies.getAll().some(({ name }) => /^sb-[\w-]+-auth-token(?:\.\d+)?$/.test(name))) {
-      return refreshPowerSemiSession(request, incoming);
+      return refreshSenSession(request, incoming);
     }
     return NextResponse.next({ request: { headers: incoming } });
   }
