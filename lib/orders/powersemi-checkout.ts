@@ -1,5 +1,5 @@
 import { createHmac, timingSafeEqual } from "node:crypto";
-import { readEpsProductSelection } from "./eps-product-checkout";
+import { readEpsProductSelection } from "./eps-product-checkout.ts";
 
 export const powerSemiCheckoutPath = "/checkout/powersemi";
 export const powerSemiIntentTtl = 15 * 60;
