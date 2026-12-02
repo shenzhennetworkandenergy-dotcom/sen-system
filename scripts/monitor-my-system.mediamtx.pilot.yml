@@ -1,0 +1,26 @@
+# Private RTMPS pilot. Run from a directory containing ingest.crt and ingest.key.
+logLevel: info
+authMethod: http
+authHTTPAddress: http://127.0.0.1:3014/api/monitor-my-system/media-auth
+authHTTPExclude:
+  - action: api
+api: true
+apiAddress: 127.0.0.1:19998
+rtsp: false
+rtmp: true
+rtmpEncryption: strict
+rtmpsAddress: 127.0.0.1:19376
+rtmpServerCert: ingest.crt
+rtmpServerKey: ingest.key
+hls: true
+hlsAddress: 127.0.0.1:18889
+hlsVariant: mpegts
+webrtc: false
+srt: false
+moq: false
+pathDefaults:
+  source: publisher
+  overridePublisher: false
+  record: false
+paths:
+  "~^sen-[0-9a-f-]+$":
