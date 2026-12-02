@@ -1,0 +1,23 @@
+# Monitor My System: localhost demo. A VPS needs a separate TLS ingest config.
+logLevel: info
+authMethod: http
+authHTTPAddress: http://127.0.0.1:3004/api/monitor-my-system/media-auth
+authHTTPExclude:
+  - action: api
+api: true
+apiAddress: 127.0.0.1:19997
+rtsp: false
+rtmp: true
+rtmpAddress: 127.0.0.1:19355
+hls: true
+hlsAddress: 127.0.0.1:18888
+hlsVariant: mpegts
+webrtc: false
+srt: false
+moq: false
+pathDefaults:
+  source: publisher
+  overridePublisher: false
+  record: false
+paths:
+  "~^sen-[0-9a-f-]+$":

@@ -63,6 +63,7 @@
     "@supabase/ssr": "^0.12.0",
     "@supabase/supabase-js": "^2.110.2",
     "bwip-js": "^4.7.0",
+    "hls.js": "1.7.4",
     "next": "16.4.1",
     "nodemailer": "^10.6.5",
     "playwright-core": "1.65.1",
