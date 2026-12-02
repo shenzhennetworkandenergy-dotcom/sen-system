@@ -23,7 +23,13 @@ export function CameraPlayer({ cameraId, name }: { cameraId: string; name: strin
       void import("hls.js").then(({ default: Hls }) => {
         if (closed) return;
         if (!Hls.isSupported()) return fail();
-        const hls = new Hls({ enableWorker: true });
+        const hls = new Hls({
+          enableWorker: true,
+          liveSyncDurationCount: 2,
+          liveMaxLatencyDurationCount: 4,
+          maxLiveSyncPlaybackRate: 1.2,
+          liveSyncOnStallIncrease: 0.25,
+        });
         destroy = () => hls.destroy();
         hls.on(Hls.Events.ERROR, (_type, error) => { if (error.fatal) fail(); });
         hls.loadSource(url);

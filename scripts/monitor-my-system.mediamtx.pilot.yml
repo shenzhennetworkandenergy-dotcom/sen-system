@@ -14,7 +14,9 @@ rtmpServerCert: ingest.crt
 rtmpServerKey: ingest.key
 hls: true
 hlsAddress: 127.0.0.1:18889
-hlsVariant: mpegts
+hlsVariant: lowLatency
+hlsSegmentDuration: 1s
+hlsPartDuration: 500ms
 webrtc: false
 srt: false
 moq: false
