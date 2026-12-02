@@ -90,7 +90,7 @@ function assetContentType(file: string) {
   return "video/mp4";
 }
 
-export async function servePlayback(id: string, file: string, requested: URLSearchParams) {
+export async function servePlayback(id: string, file: string, requested: URLSearchParams, requestSignal: AbortSignal) {
   if (!isHlsAsset(file)) return privateResponse("Not found", 404);
   const { data, error } = await createSupabaseAdminClient().from("monitor_cameras").select("id").eq("id", id).maybeSingle();
   if (error) return privateResponse("Camera registry unavailable", 503);
@@ -102,7 +102,7 @@ export async function servePlayback(id: string, file: string, requested: URLSear
     const url = new URL(`/${streamPath(id)}/${file}`, base);
     setHlsUpstreamQuery(url, requested);
     const upstream = await fetch(url, {
-      cache: "no-store", redirect: "error", signal: AbortSignal.timeout(12000),
+      cache: "no-store", redirect: "error", signal: AbortSignal.any([requestSignal, AbortSignal.timeout(12000)]),
     });
     if (!upstream.ok) {
       await upstream.body?.cancel();

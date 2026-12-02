@@ -6,5 +6,5 @@ export async function GET(request: Request, context: { params: Promise<{ id: str
   if (!admin) return privateResponse("Administrator access required", signedIn ? 403 : 401);
   const { id, asset } = await context.params;
   if (!isCameraId(id)) return privateResponse("Camera not found", 404);
-  return servePlayback(id, asset, new URL(request.url).searchParams);
+  return servePlayback(id, asset, new URL(request.url).searchParams, request.signal);
 }

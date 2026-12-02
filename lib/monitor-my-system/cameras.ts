@@ -54,6 +54,21 @@ export function setHlsUpstreamQuery(upstream: URL, requested: URLSearchParams) {
   }
   const session = requested.get("session");
   if (session && isCameraId(session)) upstream.searchParams.set("session", session);
+  if (!upstream.pathname.endsWith(".m3u8")) return;
+
+  // LL-HLS reload directives belong on media playlists, never on byte assets.
+  function directive(name: string) {
+    const values = requested.getAll(name);
+    return values.length === 1 ? values[0] : "";
+  }
+  const sequence = directive("_HLS_msn");
+  const part = directive("_HLS_part");
+  const skip = directive("_HLS_skip");
+  if (/^\d{1,10}$/.test(sequence)) {
+    upstream.searchParams.set("_HLS_msn", sequence);
+    if (/^\d{1,5}$/.test(part)) upstream.searchParams.set("_HLS_part", part);
+  }
+  if (skip === "YES" || skip === "v2") upstream.searchParams.set("_HLS_skip", skip);
 }
 
 export function publishRequestId(path: unknown) {

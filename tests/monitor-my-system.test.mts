@@ -71,3 +71,40 @@ test("starts a cookieless MediaMTX session and forwards only the issued session 
   setHlsUpstreamQuery(invalid, new URLSearchParams("session=../../admin"));
   assert.equal(invalid.search, "");
 });
+
+
+test("forwards Low-Latency HLS reload directives only on the media playlist", () => {
+  const query = new URLSearchParams({
+    session: id, _HLS_msn: "29", _HLS_part: "0", _HLS_skip: "YES",
+    cookieCheck: "0", key: "ignore",
+  });
+  const media = new URL("http://127.0.0.1/main_stream.m3u8");
+  setHlsUpstreamQuery(media, query);
+  assert.deepEqual(Object.fromEntries(media.searchParams), {
+    session: id, _HLS_msn: "29", _HLS_part: "0", _HLS_skip: "YES",
+  });
+
+  const master = new URL("http://127.0.0.1/index.m3u8");
+  setHlsUpstreamQuery(master, query);
+  assert.equal(master.search, "?cookieCheck=1");
+
+  const part = new URL("http://127.0.0.1/test_main_part29.mp4");
+  setHlsUpstreamQuery(part, query);
+  assert.equal(part.search, "?session=" + id);
+});
+
+test("ignores malformed reload directives and requires a media sequence for a part", () => {
+  for (const query of [
+    "_HLS_msn=-1&_HLS_part=2&_HLS_skip=NO",
+    "_HLS_msn=5&_HLS_msn=6&_HLS_part=2",
+    "_HLS_msn=99999999999&_HLS_part=2",
+    "_HLS_part=2",
+  ]) {
+    const media = new URL("http://127.0.0.1/main_stream.m3u8");
+    setHlsUpstreamQuery(media, new URLSearchParams(query));
+    assert.equal(media.search, "");
+  }
+  const media = new URL("http://127.0.0.1/main_stream.m3u8");
+  setHlsUpstreamQuery(media, new URLSearchParams("_HLS_msn=0&_HLS_part=1.5&_HLS_skip=v2"));
+  assert.equal(media.search, "?_HLS_msn=0&_HLS_skip=v2");
+});
