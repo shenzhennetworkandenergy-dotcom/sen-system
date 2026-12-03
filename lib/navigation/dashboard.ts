@@ -41,6 +41,7 @@ export const adminNavigation: DashboardNavigationItem[] = [
   {key:"reports",label:"Reports",route:null,group:"Insights and System",iconKey:"reports",requiredPermission:"reports.view",implemented:false,adminVisible:true,employeeVisible:false},
   {key:"monitor-my-system",label:"Monitor My System",route:routes.adminMonitorMySystem,group:"Insights and System",iconKey:"activity",requiredPermission:null,implemented:true,adminVisible:true,employeeVisible:false},
   {key:"ai",label:"AI Assistant",route:null,group:"Insights and System",iconKey:"ai",requiredPermission:"ai.use",implemented:false,adminVisible:true,employeeVisible:false},
+  {key:"software-downloads",label:"Downloads",route:"/downloads",group:"Insights and System",iconKey:"reports",requiredPermission:null,implemented:true,adminVisible:true,employeeVisible:false},
   {key:"settings",label:"Settings",route:routes.adminDataManagement,group:"Insights and System",iconKey:"settings",requiredPermission:"settings.view",implemented:true,adminVisible:true,employeeVisible:false},
   {key:"murshida-manzil",label:"Murshida Manzil",route:routes.adminMurshidaManzil,group:"Insights and System",iconKey:"locations",requiredPermission:null,implemented:true,adminVisible:true,employeeVisible:false},
 ];
@@ -51,6 +52,7 @@ export const employeeNavigation: DashboardNavigationItem[] = [
   {key:"employee-profile",label:"My workplace",route:routes.employeeProfile,group:"Workspace",iconKey:"locations",requiredPermission:null,implemented:true,adminVisible:false,employeeVisible:true},
   {key:"employee-activity",label:"My Activity",route:routes.employeeActivity,group:"Workspace",iconKey:"activity",requiredPermission:"activity.view_own",implemented:true,adminVisible:false,employeeVisible:true},
   {key:"employee-hr",label:"My HR",route:routes.employeeHr,group:"Workspace",iconKey:"hr",requiredPermission:null,implemented:true,adminVisible:false,employeeVisible:true},
+  {key:"software-downloads",label:"Downloads",route:"/downloads",group:"Workspace",iconKey:"reports",requiredPermission:null,implemented:true,adminVisible:false,employeeVisible:true},
   {key:"employee-work",label:"My Work",route:routes.employeeWork,group:"Workspace",iconKey:"calendar",requiredPermission:null,implemented:true,adminVisible:false,employeeVisible:true},
   {key:"employee-loans",label:"My Loans",route:routes.employeeLoans,group:"Workspace",iconKey:"finance",requiredPermission:null,implemented:true,adminVisible:false,employeeVisible:true},
   {key:"employee-attendance",label:"Attendance",route:routes.employeeHrAttendance,group:"Workspace",iconKey:"activity",requiredPermission:null,implemented:true,adminVisible:false,employeeVisible:true},
