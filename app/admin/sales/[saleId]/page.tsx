@@ -86,7 +86,8 @@ export default async function SaleDetail({
   } = data;
   const sourceQuotationLink = getSaleSourceQuotationLink(sourceQuotation);
   const invoiceOperationId = randomUUID();
-  const canSendWhatsapp = order.status !== "cancelled" && canSendCompanyWhatsapp(profile, permissions);
+  const canSendWhatsapp = canSendCompanyWhatsapp(profile, permissions);
+  const canSendSaleDocuments = order.status !== "cancelled" && canSendWhatsapp;
   const paymentOperationId = randomUUID();
   const commercialTermsOperationId = randomUUID();
   const customer = order.customer as {
@@ -422,14 +423,18 @@ export default async function SaleDetail({
                           )}
                         </td>
                         <td className="py-2">
-                          <Link
-                            href={`/admin/sales/${saleId}/payments/${payment.id}/receipt`}
-                            target="_blank"
-                            rel="noreferrer"
-                            className="inline-block rounded-lg border border-blue-200 bg-blue-50 px-3 py-1.5 text-xs font-semibold text-blue-800"
-                          >
-                            Print Money Receipt
-                          </Link>
+                          <div className="flex flex-wrap items-center gap-2">
+                            <Link
+                              href={`/admin/sales/${saleId}/payments/${payment.id}/receipt`}
+                              target="_blank"
+                              rel="noreferrer"
+                              className="inline-block rounded-lg border border-blue-200 bg-blue-50 px-3 py-1.5 text-xs font-semibold text-blue-800"
+                            >
+                              Print Money Receipt
+                            </Link>
+                            {canSendWhatsapp && payment.status === "received" &&
+                              <WhatsappDocumentButton document={{ kind: "money_receipt", id: payment.id }} />}
+                          </div>
                         </td>
                       </tr>
                     );
@@ -443,7 +448,7 @@ export default async function SaleDetail({
           <article className="rounded-xl border bg-[var(--surface)] p-4">
             <h2 className="font-bold">Documents</h2>
             <div className="mt-3 flex flex-wrap gap-2">
-              {canSendWhatsapp && order.status === "draft" &&
+              {canSendSaleDocuments && order.status === "draft" &&
                 <WhatsappDocumentButton document={{ kind: "draft_invoice", id: saleId }} />}
               <form action={generateSaleDocumentAction.bind(null, saleId, "invoice")}>
                 <input type="hidden" name="operation_id" value={invoiceOperationId} />
@@ -463,8 +468,9 @@ export default async function SaleDetail({
                 >
                   {document.document_number} · Revision {document.revision_number ?? 1} · {label(document.status)} · Print / PDF
                 </a>
-                {canSendWhatsapp && document.document_type === "invoice" && document.status === "generated"
-                  && <WhatsappDocumentButton document={{ kind: "invoice", id: document.id }} />}
+                {canSendSaleDocuments && document.status === "generated"
+                  && (document.document_type === "invoice" || document.document_type === "delivery_challan")
+                  && <WhatsappDocumentButton document={{ kind: document.document_type, id: document.id }} />}
                 </div>
               ))}
               {stockOutRequest ? (

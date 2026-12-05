@@ -63,6 +63,7 @@
 .contactTitle { font-size: 1rem; font-weight: 750; overflow-wrap: anywhere; }
 .directoryEntry { display: grid; width: 100%; gap: .25rem; margin-top: .25rem; padding: .75rem; text-align: start; border: 1px solid var(--wa-border); border-radius: .625rem; background: var(--wa-tint); color: var(--wa-text); overflow-wrap: anywhere; cursor: pointer; }
 .directoryEntry span { color: var(--wa-muted); font-size: .8rem; }
+.directoryEntry[aria-selected="true"] { border-color: #075e3b; outline: 2px solid #075e3b; outline-offset: -2px; }
 .directoryMessage { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .automaticReply { margin-top: .75rem; border-top: 1px solid var(--wa-border); padding-top: .75rem; }
 .importPreview { max-height: 12rem; overflow: auto; padding: .5rem; font-size: .8rem; }

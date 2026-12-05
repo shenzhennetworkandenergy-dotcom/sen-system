@@ -4,11 +4,14 @@ import { getEffectivePermissions } from "@/lib/auth/permissions";
 import type { Profile } from "@/lib/auth/session";
 import { assertCustomerVisibleToActor } from "@/lib/customers/visibility";
 import { canOpenQuotationDocument, resolveQuotationViewScope } from "@/lib/quotations/access-policy";
+import { moneyReceiptNumber } from "@/lib/sales/payment-receipt";
 import { canAccessSaleUnderScope, resolveSalesVisibilityScope } from "@/lib/sales/visibility";
 import { createSupabaseAdminClient } from "@/lib/supabase/admin";
 import { whatsappDirectory } from "./directory";
 import { shareableQuotationStatuses, type WhatsappDocument } from "./document-link";
 import { canSendCompanyWhatsapp, normalizeRecipient } from "./messages";
+
+type SaleRecipient = { customer_profile_id: string | null; created_by: string; status: string };
 
 export async function whatsappDocumentRecipient(actor: Profile, document: WhatsappDocument, phoneId: string) {
   const permissions = actor.role === "admin" ? new Set<string>() : await getEffectivePermissions(actor.id);
@@ -39,12 +42,21 @@ export async function whatsappDocumentRecipient(actor: Profile, document: Whatsa
       reference = sale.order_number;
       customerId = sale.customer_profile_id;
       draft = true;
+    } else if (document.kind === "money_receipt") {
+      const { data, error } = await db.from("sale_payments")
+        .select("payment_date,sale:sales_orders!inner(customer_profile_id,created_by,status)")
+        .eq("id", document.id).eq("status", "received").maybeSingle();
+      if (error) throw error;
+      const sale = data?.sale as unknown as SaleRecipient | null;
+      if (!data || !sale?.customer_profile_id || !canAccessSaleUnderScope(scope, sale.created_by)) return null;
+      reference = moneyReceiptNumber(data.payment_date, document.id);
+      customerId = sale.customer_profile_id;
     } else {
       const { data, error } = await db.from("sale_documents")
         .select("document_number,sale:sales_orders!inner(customer_profile_id,created_by,status)")
-        .eq("id", document.id).eq("document_type", "invoice").eq("status", "generated").maybeSingle();
+        .eq("id", document.id).eq("document_type", document.kind).eq("status", "generated").maybeSingle();
       if (error) throw error;
-      const sale = data?.sale as unknown as { customer_profile_id: string | null; created_by: string; status: string } | null;
+      const sale = data?.sale as unknown as SaleRecipient | null;
       if (!data || !sale?.customer_profile_id || sale.status === "cancelled" || !canAccessSaleUnderScope(scope, sale.created_by)) return null;
       reference = data.document_number;
       customerId = sale.customer_profile_id;

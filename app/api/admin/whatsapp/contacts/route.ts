@@ -2,7 +2,7 @@ import { getEffectivePermissions } from "@/lib/auth/permissions";
 import { getCurrentProfile } from "@/lib/auth/session";
 import { literalQuotationPattern } from "@/lib/quotations/list-filters";
 import { createSupabaseAdminClient } from "@/lib/supabase/admin";
-import { whatsappDirectoryForActor } from "@/lib/whatsapp/directory";
+import { savedWhatsappContactCount, whatsappDirectoryForActor } from "@/lib/whatsapp/directory";
 import { normalizeRecipient } from "@/lib/whatsapp/messages";
 import { isWhatsappSameOrigin } from "@/lib/whatsapp/security";
 import { hasCompanyWhatsappAccess, readWhatsappJson, whatsappInboxConfiguration } from "@/lib/whatsapp/server";
@@ -38,6 +38,9 @@ export async function POST(request: Request) {
   if (query.length > 80) return json({ error: "Search with up to 80 characters." }, 400);
   const db = createSupabaseAdminClient();
   try {
+    if (data.mode === "total") {
+      return json({ total: await savedWhatsappContactCount(profile, config.phoneId) });
+    }
     if (data.mode === "recent" || data.mode === "contacts") {
       const offset = data.offset ?? 0;
       if (typeof offset !== "number" || !Number.isSafeInteger(offset) || offset < 0) {
