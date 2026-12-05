@@ -45,14 +45,27 @@ export function matchesCustomerPhone(recipient: string, phone: string | null) {
   try { return normalizeRecipient(phone) === recipient; } catch { return false; }
 }
 
-export function parseMessage(value: unknown): { requestId: string; message: WhatsappMessage } {
+function readMessageEnvelope(value: unknown) {
   if (!value || typeof value !== "object") throw new Error("Enter a recipient and message.");
   const data = value as Record<string, unknown>;
   if (typeof data.requestId !== "string" || !/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(data.requestId)) throw new Error("Reopen WhatsApp and try again.");
   const to = normalizeRecipient(typeof data.to === "string" ? data.to : "");
+  return { data, to, requestId: data.requestId };
+}
+
+export function parseProductLinkRequest(value: unknown) {
+  const { data, to, requestId } = readMessageEnvelope(value);
+  const { productId, slug } = data;
+  if (typeof productId !== "string" || !/^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(productId)
+    || typeof slug !== "string" || !slug) throw new Error("Choose a product from the public catalogue.");
+  return { requestId, to, productId, slug };
+}
+
+export function parseMessage(value: unknown): { requestId: string; message: WhatsappMessage } {
+  const { data, to, requestId } = readMessageEnvelope(value);
   if (data.kind === "text") {
     if (typeof data.text !== "string" || !data.text.trim() || data.text.length > 4096) throw new Error("Enter a message of up to 4,096 characters.");
-    return { requestId: data.requestId, message: { to, kind: "text", text: data.text.trim() } };
+    return { requestId, message: { to, kind: "text", text: data.text.trim() } };
   }
   if (data.kind !== "template" || typeof data.name !== "string" || !/^[a-z0-9_]{1,512}$/.test(data.name)
     || typeof data.language !== "string" || !/^[a-z]{2,3}(?:_[A-Z]{2})?$/.test(data.language)
@@ -60,7 +73,7 @@ export function parseMessage(value: unknown): { requestId: string; message: What
     || !data.parameters.every((item) => typeof item === "string" && item.trim() && item.length <= 1024)) {
     throw new Error("Choose an approved template and complete its fields.");
   }
-  return { requestId: data.requestId, message: { to, kind: "template", name: data.name, language: data.language, parameters: data.parameters.map((item: string) => item.trim()) } };
+  return { requestId, message: { to, kind: "template", name: data.name, language: data.language, parameters: data.parameters.map((item: string) => item.trim()) } };
 }
 
 // Only plain text templates are supported here; media and dynamic buttons need their own composer.

@@ -119,7 +119,7 @@ export function CompanyWhatsapp({ employee = false, draft, inline = false }: {
       </div>
       {view === "inbox" ? open && (loading
         ? <div className={styles.form}><p className={styles.note} role="status">Checking WhatsApp Inbox…</p></div>
-        : <WhatsappInbox employee={employee} ready={Boolean(connection?.inboxReady)} initialContact={replyContact} onReply={(contact, priceText) => {
+        : <WhatsappInbox employee={employee} ready={Boolean(connection?.inboxReady)} sendReady={Boolean(connection?.ready)} initialContact={replyContact} onReply={(contact, priceText) => {
         if (result?.code === "unknown") { setView("compose"); return; }
         newMessage();
         const matchedDraft = draft && (draft.customerId

@@ -7,6 +7,7 @@ import styles from "./company-whatsapp.module.css";
 import { WhatsappContactEditor } from "./WhatsappContactEditor";
 import { WhatsappContactImport } from "./WhatsappContactImport";
 import { WhatsappPriceReply } from "./WhatsappPriceReply";
+import { WhatsappProductLink } from "./WhatsappProductLink";
 import { whatsappRequest } from "./whatsapp-request";
 
 type DirectoryPage = { contacts: WhatsappContact[]; more: boolean; canQuote: boolean };
@@ -15,9 +16,10 @@ type ContactTotal = { revision: number; total?: number; error?: string };
 type InboxResult = { messages?: WhatsappInboxMessage[]; error?: string };
 const PAGE_SIZE = 30;
 
-export function WhatsappInbox({ employee, ready, initialContact, onReply }: {
+export function WhatsappInbox({ employee, ready, sendReady, initialContact, onReply }: {
   employee: boolean;
   ready: boolean;
+  sendReady: boolean;
   initialContact?: WhatsappContact | null;
   onReply: (contact: WhatsappContact, text?: string) => void;
 }) {
@@ -32,6 +34,7 @@ export function WhatsappInbox({ employee, ready, initialContact, onReply }: {
   const [inbox, setInbox] = useState<InboxResult | null>(null);
   const [editing, setEditing] = useState<WhatsappContact | "new" | null>(null);
   const [notice, setNotice] = useState("");
+  const [sendingProductLink, setSendingProductLink] = useState(false);
   const listId = useId();
   const query = search.trim();
   const directoryKey = JSON.stringify([view, query, offset, revision]);
@@ -129,6 +132,7 @@ export function WhatsappInbox({ employee, ready, initialContact, onReply }: {
     setSelected(contact);
     setEditing(null);
     setActiveIndex(-1);
+    setSendingProductLink(false);
   }
 
   if (!ready) return <div className={styles.form}><p className={styles.connection}>The WhatsApp inbox has not been connected yet.</p></div>;
@@ -146,10 +150,12 @@ export function WhatsappInbox({ employee, ready, initialContact, onReply }: {
       {selected.ambiguous && <p className={styles.note}>Multiple ERP customers share this number. An administrator can link the correct customer.</p>}
       <div className={styles.actions}>
         {!employee && <button className={styles.secondary} type="button" onClick={() => setEditing(selected)}>Save or link contact</button>}
+        <button className={styles.secondary} type="button" aria-haspopup="dialog" onClick={() => setSendingProductLink(true)}>Send a product link</button>
         {page?.canQuote && selected.customer_profile_id && <a className={styles.secondary + " " + styles.inlineAction}
           href={"/admin/quotations/new?customer=" + encodeURIComponent(selected.customer_profile_id)} target="_blank" rel="noopener">Create quotation</a>}
         <button className={styles.primary} type="button" disabled={!canReply} onClick={() => onReply(selected)}>Reply</button>
       </div>
+      {sendingProductLink && <WhatsappProductLink contact={selected} ready={sendReady} canReply={canReply} onClose={() => setSendingProductLink(false)} />}
       {canReply && <WhatsappPriceReply onSelect={(text) => onReply(selected, text)} />}
       {!inbox && <p className={styles.note} role="status">Loading messages…</p>}
       {inbox?.error && <p className={styles.error} role="alert">{inbox.error}</p>}
