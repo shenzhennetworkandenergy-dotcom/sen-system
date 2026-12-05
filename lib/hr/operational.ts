@@ -1,6 +1,7 @@
 import "server-only";
 import { createSupabaseAdminClient } from "@/lib/supabase/admin";
 import { buildEmployeeOptions } from "./form-options";
+import type { MonthlyPayrollRun } from "./payroll-autofill";
 import { parsePagination } from "./validation";
 
 const checked = <T>(message: string, result: { data: T; error: { code?: string; message?: string } | null }) => {
@@ -159,6 +160,13 @@ export async function getHrLeave() {
   ]);
   if (requests.error ?? balances.error ?? types.error) checked("Unable to load leave management.", { data:null, error:requests.error ?? balances.error ?? types.error });
   return { requests: requests.data ?? [], balances: balances.data ?? [], types: types.data ?? [] };
+}
+
+export async function getLatestMonthlyPayrollRun() {
+  const result = await createSupabaseAdminClient().from("hr_monthly_payroll_runs")
+    .select("period_start,scheduled_for,outcomes")
+    .order("period_start", { ascending: false }).limit(1).maybeSingle();
+  return checked("Unable to load monthly payroll generation.", result) as MonthlyPayrollRun | null;
 }
 
 export async function getHrPayroll() {

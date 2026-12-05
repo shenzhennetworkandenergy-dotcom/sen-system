@@ -1,9 +1,10 @@
 import { connection } from "next/server";
 import Link from "next/link";
+import { MonthlyPayrollSummary } from "@/components/hr/MonthlyPayrollSummary";
 import { PayrollDraftForm } from "@/components/hr/PayrollDraftForm";
 import { HrPage, hrCard, hrPrimary, hrSecondary, relation } from "@/components/hr/HrPage";
 import { requireHrAdmin } from "@/lib/hr/admin";
-import { getHrEmployeeOptions, getHrPayroll } from "@/lib/hr/operational";
+import { getHrEmployeeOptions, getHrPayroll, getLatestMonthlyPayrollRun } from "@/lib/hr/operational";
 import { updatePayrollStatusAction } from "../hr-actions";
 
 export const dynamic = "force-dynamic";
@@ -19,8 +20,12 @@ type Deduction = {
 export default async function PayrollPage({ searchParams }: { searchParams: Promise<{ success?: string; error?: string; edit?: string }> }) {
   await connection();
   await requireHrAdmin();
-  const [rows, employees, params] = await Promise.all([getHrPayroll(), getHrEmployeeOptions(), searchParams]);
+  const [rows, employees, params, monthlyRun] = await Promise.all([
+    getHrPayroll(), getHrEmployeeOptions(), searchParams, getLatestMonthlyPayrollRun(),
+  ]);
+  const generated = new Set(monthlyRun?.outcomes.filter((item) => item.status === "generated").map((item) => item.payroll_id));
   return <HrPage title="Payroll" subtitle="Prepare, approve and mark employee payroll records as paid." success={params.success} error={params.error}>
+    <MonthlyPayrollSummary run={monthlyRun} employees={employees}/>
     <PayrollDraftForm employees={employees}/>
     <section className="mt-5 space-y-3">{rows.map(row => {
       const employee = relation(row.hr_employee_records); const person = employee ? relation(employee.profiles) : null;
@@ -31,8 +36,9 @@ export default async function PayrollPage({ searchParams }: { searchParams: Prom
       return <article key={row.id} className={hrCard}>
         <div className="flex flex-wrap items-start justify-between gap-4">
           <div><strong>{person?.full_name || employee?.employee_number}</strong>
+            {generated.has(row.id) && <span className="ml-2 rounded-full bg-blue-50 px-2 py-1 text-xs font-semibold text-blue-800">Automatically generated</span>}
             <p className="text-sm text-[var(--muted-text)]">{row.period_start} to {row.period_end} · Gross {row.currency} {row.gross_pay} · Total deduction {row.currency} {row.deductions} · Net {row.currency} {row.net_pay}</p>
-            <p className="mt-1 text-sm">Payment effective date: <strong>{row.payment_effective_date || "Not recorded (historical / manual review required)"}</strong></p>
+            <p className="mt-1 text-sm">{generated.has(row.id) && row.status === "draft" ? "Proposed payment date" : "Payment effective date"}: <strong>{row.payment_effective_date || "Not recorded (historical / manual review required)"}</strong></p>
             {row.paid_at ? <p className="text-xs text-[var(--muted-text)]">Actual payment posting: {row.paid_at}</p> : null}
           </div>
           <div className="flex flex-wrap items-center gap-2"><span className="capitalize">{row.status}</span>

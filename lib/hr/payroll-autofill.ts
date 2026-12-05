@@ -43,3 +43,14 @@ export type PayrollDraftValues = {
   notes: string;
   updatedAt: string;
 };
+
+export type MonthlyPayrollRun = {
+  period_start: string;
+  scheduled_for: string;
+  outcomes: {
+    employee_id: string;
+    payroll_id: string | null;
+    status: "generated" | "existing" | "needs_review";
+    reason: string | null;
+  }[];
+};
