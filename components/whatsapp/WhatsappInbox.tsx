@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState, type FormEvent } from "react";
+import { useEffect, useId, useState, type FormEvent, type KeyboardEvent } from "react";
 import type { WhatsappContact } from "@/lib/whatsapp/directory";
 import { isWhatsappReplyWindowOpen, type WhatsappInboxMessage } from "@/lib/whatsapp/messages";
 import styles from "./company-whatsapp.module.css";
@@ -10,6 +10,8 @@ import { WhatsappPriceReply } from "./WhatsappPriceReply";
 import { whatsappRequest } from "./whatsapp-request";
 
 type DirectoryPage = { contacts: WhatsappContact[]; more: boolean; canQuote: boolean };
+type DirectoryResult = { key: string; page?: DirectoryPage; error?: string };
+type ContactTotal = { revision: number; total?: number; error?: string };
 type InboxResult = { messages?: WhatsappInboxMessage[]; error?: string };
 const PAGE_SIZE = 30;
 
@@ -21,32 +23,52 @@ export function WhatsappInbox({ employee, ready, initialContact, onReply }: {
 }) {
   const [view, setView] = useState<"recent" | "contacts">("recent");
   const [search, setSearch] = useState("");
-  const [query, setQuery] = useState("");
+  const [activeIndex, setActiveIndex] = useState(-1);
   const [offset, setOffset] = useState(0);
   const [revision, setRevision] = useState(0);
-  const [page, setPage] = useState<DirectoryPage | null>(null);
-  const [listError, setListError] = useState("");
+  const [directory, setDirectory] = useState<DirectoryResult | null>(null);
+  const [contactTotal, setContactTotal] = useState<ContactTotal | null>(null);
   const [selected, setSelected] = useState<WhatsappContact | null>(initialContact ?? null);
   const [inbox, setInbox] = useState<InboxResult | null>(null);
   const [editing, setEditing] = useState<WhatsappContact | "new" | null>(null);
   const [notice, setNotice] = useState("");
+  const listId = useId();
+  const query = search.trim();
+  const directoryKey = JSON.stringify([view, query, offset, revision]);
+  const currentDirectory = directory?.key === directoryKey ? directory : null;
+  const page = currentDirectory?.page;
+  const listError = currentDirectory?.error;
+  const showingSuggestions = Boolean(query && page?.contacts.length);
+  const currentTotal = contactTotal?.revision === revision ? contactTotal : null;
   const selectedPhone = selected?.recipient;
   const canReply = Boolean(inbox?.messages?.some((item) => isWhatsappReplyWindowOpen(item.received_at)));
 
   function refresh() {
-    setPage(null);
-    setListError("");
+    setActiveIndex(-1);
     setRevision((value) => value + 1);
   }
 
   useEffect(() => {
     if (!ready) return;
     const controller = new AbortController();
-    whatsappRequest<DirectoryPage>("contacts", { mode: view, query, offset }, controller.signal)
-      .then((data) => { if (!controller.signal.aborted) setPage(data); })
-      .catch((error: Error) => { if (!controller.signal.aborted) setListError(error.message); });
+    const timer = setTimeout(() => {
+      whatsappRequest<DirectoryPage>("contacts", { mode: view, query, offset }, controller.signal)
+        .then((result) => { if (!controller.signal.aborted) setDirectory({ key: directoryKey, page: result }); })
+        .catch((error: Error) => { if (!controller.signal.aborted) setDirectory({ key: directoryKey, error: error.message }); });
+    }, query ? 180 : 0);
+    return () => { clearTimeout(timer); controller.abort(); };
+  }, [ready, view, query, offset, directoryKey]);
+
+  useEffect(() => {
+    if (!ready || view !== "contacts") return;
+    const controller = new AbortController();
+    whatsappRequest<{ total: number }>("contacts", { mode: "total" }, controller.signal)
+      .then(({ total }) => { if (!controller.signal.aborted) setContactTotal({ revision, total }); })
+      .catch(() => {
+        if (!controller.signal.aborted) setContactTotal({ revision, error: "Could not load the saved contact total." });
+      });
     return () => controller.abort();
-  }, [ready, view, query, offset, revision]);
+  }, [ready, view, revision]);
 
   useEffect(() => {
     if (!selectedPhone || !ready) return;
@@ -74,15 +96,39 @@ export function WhatsappInbox({ employee, ready, initialContact, onReply }: {
 
   function searchList(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    setQuery(search.trim());
     setOffset(0);
     refresh();
+  }
+
+  function updateSearch(value: string) {
+    setSearch(value);
+    if (value.trim() !== query) {
+      setOffset(0);
+      setActiveIndex(-1);
+    }
+  }
+
+  function handleSearchKeys(event: KeyboardEvent<HTMLInputElement>) {
+    if (!showingSuggestions || !page || event.nativeEvent.isComposing) return;
+    if (event.key === "ArrowDown" || event.key === "ArrowUp") {
+      event.preventDefault();
+      const index = event.key === "ArrowDown"
+        ? Math.min(activeIndex + 1, page.contacts.length - 1)
+        : Math.max(activeIndex - 1, 0);
+      setActiveIndex(index);
+      document.getElementById(`${listId}-${index}`)?.scrollIntoView({ block: "nearest" });
+    }
+    if (event.key === "Enter" && page.contacts[activeIndex]) {
+      event.preventDefault();
+      select(page.contacts[activeIndex]);
+    }
   }
 
   function select(contact: WhatsappContact | null) {
     setInbox(null);
     setSelected(contact);
     setEditing(null);
+    setActiveIndex(-1);
   }
 
   if (!ready) return <div className={styles.form}><p className={styles.connection}>The WhatsApp inbox has not been connected yet.</p></div>;
@@ -125,24 +171,34 @@ export function WhatsappInbox({ employee, ready, initialContact, onReply }: {
         <button type="button" aria-pressed={view === "recent"} onClick={() => loadView("recent")}>Recent chats</button>
         <button type="button" aria-pressed={view === "contacts"} onClick={() => loadView("contacts")}>Contacts</button>
       </div>
+      {view === "contacts" && <p className={styles.note} role="status" aria-label="Saved WhatsApp contacts">
+        {currentTotal?.total !== undefined ? <strong>Your contacts total {currentTotal.total.toLocaleString()}</strong>
+          : currentTotal?.error ?? "Counting saved contacts…"}
+      </p>}
       <form className={styles.inboxSearch} onSubmit={searchList}>
         <div className={styles.fields}><label>Find by name, company or WhatsApp number
-          <input value={search} onChange={(event) => setSearch(event.target.value)} maxLength={80} />
+          <input value={search} onChange={(event) => updateSearch(event.target.value)} onKeyDown={handleSearchKeys}
+            maxLength={80} autoComplete="off" role="combobox" aria-autocomplete="list" aria-expanded={showingSuggestions}
+            aria-controls={showingSuggestions ? listId : undefined}
+            aria-activedescendant={showingSuggestions && activeIndex >= 0 ? `${listId}-${activeIndex}` : undefined} />
         </label></div>
         <div className={styles.actions}>
           {!employee && <button className={styles.secondary} type="button" onClick={() => setEditing("new")}>Add contact</button>}
-          <button className={styles.secondary} type="submit">Search / Refresh</button>
+          <button className={styles.secondary} type="submit">Refresh</button>
         </div>
       </form>
       {!employee && view === "contacts" && <WhatsappContactImport onImported={refresh} />}
-      {!page && !listError && <p className={styles.note} role="status">Loading {view === "recent" ? "chats" : "contacts"}…</p>}
+      {!page && !listError && <p className={styles.note} role="status">{query ? "Searching contacts…" : `Loading ${view === "recent" ? "chats" : "contacts"}…`}</p>}
       {listError && <p className={styles.error} role="alert">{listError}</p>}
       {page?.contacts.length === 0 && <p className={styles.note}>
         {query ? "No matches. Try another name or number." : view === "recent" ? "New WhatsApp texts will appear here. Saved numbers are in Contacts." : "No saved WhatsApp contacts found."}
       </p>}
-      {!!page?.contacts.length && <ul className={styles.inboxMessages}>
-        {page.contacts.map((contact) => <li key={contact.recipient}>
-          <button className={styles.directoryEntry} type="button" onClick={() => select(contact)}>
+      {!!page?.contacts.length && <ul className={styles.inboxMessages} id={showingSuggestions ? listId : undefined}
+        role={showingSuggestions ? "listbox" : undefined} aria-label={showingSuggestions ? "Matching WhatsApp contacts" : undefined}>
+        {page.contacts.map((contact, index) => <li key={contact.recipient} role={showingSuggestions ? "presentation" : undefined}>
+          <button className={styles.directoryEntry} type="button" onClick={() => select(contact)}
+            id={showingSuggestions ? `${listId}-${index}` : undefined} role={showingSuggestions ? "option" : undefined}
+            aria-selected={showingSuggestions ? index === activeIndex : undefined} tabIndex={showingSuggestions ? -1 : undefined}>
             <strong>{contact.display_name ?? "+" + contact.recipient}</strong>
             <span>{[contact.company_name, contact.display_name ? "+" + contact.recipient : null].filter(Boolean).join(" · ")}</span>
             {contact.message_preview && <span className={styles.directoryMessage}>{contact.message_preview}</span>}

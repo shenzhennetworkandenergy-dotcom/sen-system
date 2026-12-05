@@ -142,11 +142,13 @@ export default async function SaleDocument({
   saleId,
   documentId,
   sharedCustomerId,
+  sharedDocumentType = "invoice",
   draftInvoice = false,
 }: {
   saleId: string;
   documentId: string;
   sharedCustomerId?: string;
+  sharedDocumentType?: "invoice" | "delivery_challan";
   draftInvoice?: boolean;
 }) {
   await connection();
@@ -164,7 +166,7 @@ export default async function SaleDocument({
     : (await db.from("sale_documents").select("*").eq("id", documentId).eq("order_id", saleId).maybeSingle()).data;
   if (!data) notFound();
   if (sharedCustomerId && !draftInvoice) {
-    if (data.document_type !== "invoice" || data.status !== "generated") notFound();
+    if (data.document_type !== sharedDocumentType || data.status !== "generated") notFound();
     const { data: sale, error: saleError } = await db.from("sales_orders").select("id")
       .eq("id", saleId).eq("customer_profile_id", sharedCustomerId).neq("status", "cancelled").maybeSingle();
     if (saleError || !sale) notFound();
@@ -194,8 +196,9 @@ export default async function SaleDocument({
   >;
   const isInvoice = data.document_type === "invoice";
   let canSendWhatsapp = false;
-  if (context && isInvoice && data.status === "generated" && canSendCompanyWhatsapp(context.profile, context.permissions)) {
-    const { data: sale } = await db.from("sales_orders").select("customer_profile_id").eq("id", saleId).maybeSingle();
+  const whatsappKind = data.document_type === "invoice" || data.document_type === "delivery_challan" ? data.document_type : null;
+  if (context && whatsappKind && data.status === "generated" && canSendCompanyWhatsapp(context.profile, context.permissions)) {
+    const { data: sale } = await db.from("sales_orders").select("customer_profile_id").eq("id", saleId).neq("status", "cancelled").maybeSingle();
     if (sale?.customer_profile_id) {
       canSendWhatsapp = await assertCustomerVisibleToActor(context.profile, sale.customer_profile_id).then(() => true, () => false);
     }
@@ -472,7 +475,7 @@ export default async function SaleDocument({
 
         <div className="mx-auto mt-4 flex max-w-[210mm] flex-wrap gap-3 print:hidden">
           <PrintDocumentButton fileName={downloadName} />
-          {canSendWhatsapp && <WhatsappDocumentButton document={{ kind: "invoice", id: documentId }} />}
+          {canSendWhatsapp && whatsappKind && <WhatsappDocumentButton document={{ kind: whatsappKind, id: documentId }} />}
           {!sharedCustomerId && <a
             href={`/admin/sales/${saleId}`}
             className="rounded-lg border bg-white px-4 py-2 font-semibold"

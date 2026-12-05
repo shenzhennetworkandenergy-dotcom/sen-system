@@ -14,6 +14,14 @@ type Preview = {
   requestId: string;
 };
 
+const sendLabels: Record<WhatsappDocument["kind"], string> = {
+  quotation: "Send quotation to WhatsApp",
+  invoice: "Send sales invoice to WhatsApp",
+  draft_invoice: "Send draft invoice to WhatsApp",
+  delivery_challan: "Send delivery challan to WhatsApp",
+  money_receipt: "Send money receipt to WhatsApp",
+};
+
 export function WhatsappDocumentButton({ document }: { document: WhatsappDocument }) {
   const dialog = useRef<HTMLDialogElement>(null);
   const trigger = useRef<HTMLButtonElement>(null);
@@ -24,8 +32,7 @@ export function WhatsappDocumentButton({ document }: { document: WhatsappDocumen
   const [sending, setSending] = useState(false);
   const [preview, setPreview] = useState<Preview | null>(null);
   const [status, setStatus] = useState<{ accepted?: boolean; error?: string; uncertain?: boolean }>({});
-  const action = document.kind === "quotation" ? "Send quotation to WhatsApp"
-    : document.kind === "draft_invoice" ? "Send draft invoice to WhatsApp" : "Send sales invoice to WhatsApp";
+  const action = sendLabels[document.kind];
 
   useEffect(() => {
     if (!open) return;

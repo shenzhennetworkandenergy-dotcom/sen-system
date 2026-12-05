@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import QuotationDocument from "@/components/quotations/QuotationDocument";
+import MoneyReceiptDocument from "@/components/sales/MoneyReceiptDocument";
 import SaleDocument from "@/components/sales/SaleDocument";
 import { createSupabaseAdminClient } from "@/lib/supabase/admin";
 import { verifyWhatsappDocumentToken } from "@/lib/whatsapp/document-link";
@@ -24,8 +25,15 @@ export default async function SharedWhatsappDocumentPage({ params }: { params: P
   if (grant.kind === "draft_invoice") return <SaleDocument
     saleId={grant.id} documentId={grant.id} sharedCustomerId={grant.customerId} draftInvoice />;
 
-  const { data: invoice, error: invoiceError } = await db.from("sale_documents").select("order_id")
-    .eq("id", grant.id).eq("document_type", "invoice").eq("status", "generated").maybeSingle();
-  if (invoiceError || !invoice) notFound();
-  return <SaleDocument saleId={invoice.order_id} documentId={grant.id} sharedCustomerId={grant.customerId} />;
+  if (grant.kind === "money_receipt") {
+    const { data: payment, error: paymentError } = await db.from("sale_payments").select("order_id")
+      .eq("id", grant.id).eq("status", "received").maybeSingle();
+    if (paymentError || !payment) notFound();
+    return <MoneyReceiptDocument saleId={payment.order_id} paymentId={grant.id} sharedCustomerId={grant.customerId} />;
+  }
+
+  const { data: document, error: documentError } = await db.from("sale_documents").select("order_id")
+    .eq("id", grant.id).eq("document_type", grant.kind).eq("status", "generated").maybeSingle();
+  if (documentError || !document) notFound();
+  return <SaleDocument saleId={document.order_id} documentId={grant.id} sharedCustomerId={grant.customerId} sharedDocumentType={grant.kind} />;
 }

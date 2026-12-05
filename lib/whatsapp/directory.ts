@@ -39,3 +39,14 @@ export async function whatsappDirectoryForActor(
 ) {
   return whatsappDirectory(phoneId, await getVisibleCustomerIds(actor), options);
 }
+
+export async function savedWhatsappContactCount(actor: Profile, phoneId: string) {
+  const visibleCustomerIds = await getVisibleCustomerIds(actor);
+  if (visibleCustomerIds?.length === 0) return 0;
+  const { data, error } = await createSupabaseAdminClient().rpc("company_whatsapp_saved_contact_count", {
+    p_phone_number_id: phoneId,
+    p_visible_customer_ids: visibleCustomerIds,
+  });
+  if (error || typeof data !== "number" || !Number.isSafeInteger(data)) throw new Error("Could not count saved WhatsApp contacts.");
+  return data;
+}
