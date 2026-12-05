@@ -21,6 +21,7 @@ export type MonthlyAttendanceRow = {
 
 export type MonthlyLeaveRow = {
   id: string;
+  leave_type?: string;
   start_date: string;
   end_date: string;
   status: string;

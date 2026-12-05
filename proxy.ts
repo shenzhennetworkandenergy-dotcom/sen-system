@@ -3,13 +3,17 @@ import { createServerClient } from "@supabase/ssr";
 import { ACCOUNTS_REQUEST_PATH, accountsHost, isAccountsRoute } from "@/lib/murshida-manzil/accounts-routing";
 import { propertiesCookieHeader } from "@/lib/murshida-manzil/properties-access";
 import { accountDeletionPath } from "@/lib/auth/account-deletion";
+import { isPrivatePortalCookie, privatePortalCookie } from "@/lib/auth/portals";
 
 async function refreshSenSession(request: NextRequest, incoming: Headers) {
   let response = NextResponse.next({ request: { headers: incoming } });
+  const privatePortal = request.cookies.getAll().some(({ name }) => isPrivatePortalCookie(name));
   const supabase = createServerClient(
     process.env.NEXT_PUBLIC_SUPABASE_URL!,
     process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY!,
     {
+      cookieOptions: privatePortal ? { name: privatePortalCookie, httpOnly: true, sameSite: "lax",
+        secure: process.env.NODE_ENV === "production", path: "/" } : undefined,
       cookies: {
         getAll: () => request.cookies.getAll(),
         setAll(cookiesToSet, cacheHeaders) {
@@ -33,7 +37,7 @@ export async function proxy(request: NextRequest) {
   if (!accountsHost(request.headers)) {
     if (request.method === "GET" &&
         ["/checkout/powersemi", "/checkout/fashion", accountDeletionPath].includes(request.nextUrl.pathname) &&
-        request.cookies.getAll().some(({ name }) => /^sb-[\w-]+-auth-token(?:\.\d+)?$/.test(name))) {
+        request.cookies.getAll().some(({ name }) => isPrivatePortalCookie(name) || /^sb-[\w-]+-auth-token(?:\.\d+)?$/.test(name))) {
       return refreshSenSession(request, incoming);
     }
     return NextResponse.next({ request: { headers: incoming } });

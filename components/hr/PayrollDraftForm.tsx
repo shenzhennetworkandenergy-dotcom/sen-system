@@ -54,20 +54,20 @@ export function PayrollDraftForm({ employees, initial }: { employees: EmployeeOp
     return () => { active = false; };
   }, [initial]);
 
-  const quoteKey = JSON.stringify([employeeId, effective, currency, base, allowance, bonus, manual, initial?.id]);
-  const ready = !!(employeeId && effective && currency && base);
+  const quoteKey = JSON.stringify([employeeId, start, end, effective, currency, base, allowance, bonus, manual, initial?.id]);
+  const ready = !!(employeeId && start && end && effective && currency && base);
   const quote = quoteResult?.key === quoteKey ? quoteResult.quote : undefined;
   const quoteError = quoteResult?.key === quoteKey ? quoteResult.error : undefined;
   useEffect(() => {
     if (!ready) return;
     let active = true;
     const timer = setTimeout(() => {
-      getPayrollQuoteAction({ employeeId, effective, currency, base, allowance, bonus, manual, payrollId: initial?.id })
+      getPayrollQuoteAction({ employeeId, start, end, effective, currency, base, allowance, bonus, manual, payrollId: initial?.id })
         .then(data => { if (active) setQuoteResult({ key: quoteKey, quote: data }); })
         .catch(error => { if (active) setQuoteResult({ key: quoteKey, error: error instanceof Error ? error.message : "Unable to validate deductions." }); });
     }, 250);
     return () => { active = false; clearTimeout(timer); };
-  }, [ready, quoteKey, employeeId, effective, currency, base, allowance, bonus, manual, initial?.id]);
+  }, [ready, quoteKey, employeeId, start, end, effective, currency, base, allowance, bonus, manual, initial?.id]);
 
   const format = (value: number) => `${currency} ${Number(value).toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
   const review = !initial && context?.review_reason;
@@ -94,6 +94,9 @@ export function PayrollDraftForm({ employees, initial }: { employees: EmployeeOp
       {!effective ? <p>Select and confirm the payment date. No date is assumed.</p> : ready && !quote && !quoteError ? <p>Validating loan plan…</p> : null}
       {quoteError ? <p role="alert" className="text-red-700">{quoteError}</p> : null}
       {quote ? <>
+        {quote.overtime_dates && <p className="rounded-lg bg-teal-50 p-3 text-teal-900">
+          <strong>Approved weekend overtime {format(quote.overtime)}</strong> · {quote.overtime_dates}
+        </p>}
         <div className="overflow-x-auto"><table className="w-full text-left text-sm"><caption className="py-2 text-left font-semibold">Automatic loan / advance deductions — effective {quote.effective_date}</caption><thead><tr>{["Reference", "Installment", "Due", "Original", "This payroll", "Outstanding before payment"].map(label => <th key={label} className="border-b p-2">{label}</th>)}</tr></thead><tbody>{quote.installments.map(row => <tr key={row.installment_id}><td className="p-2">{row.reference}<span className="block text-xs">{row.category === "salary_advance" ? "Salary advance" : "Employee loan"}</span></td><td className="p-2">{row.installment_number}</td><td className="p-2">{row.due_date}</td><td className="p-2">{format(row.original_amount)}</td><td className="p-2 font-semibold">{format(row.amount)}</td><td className="p-2">{format(row.outstanding)}</td></tr>)}</tbody></table></div>
         {!quote.installments.length ? <p>No unreserved installment is eligible for this payment date.</p> : null}
         <p className="text-xs">Only disbursed active loans with approved schedules qualify. Installments reserved by another active payroll are excluded. Balance fractions below one cent are never rounded up.</p>

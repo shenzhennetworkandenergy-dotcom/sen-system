@@ -3,6 +3,7 @@ import "server-only";
 import { getEffectivePermissions } from "@/lib/auth/permissions";
 import type { Profile } from "@/lib/auth/session";
 import { assertCustomerVisibleToActor } from "@/lib/customers/visibility";
+import { payrollVoucherNumber } from "@/lib/hr/payroll-voucher";
 import { canOpenQuotationDocument, resolveQuotationViewScope } from "@/lib/quotations/access-policy";
 import { moneyReceiptNumber } from "@/lib/sales/payment-receipt";
 import { canAccessSaleUnderScope, resolveSalesVisibilityScope } from "@/lib/sales/visibility";
@@ -17,6 +18,15 @@ export async function whatsappDocumentRecipient(actor: Profile, document: Whatsa
   const permissions = actor.role === "admin" ? new Set<string>() : await getEffectivePermissions(actor.id);
   if (!canSendCompanyWhatsapp(actor, permissions)) return null;
   const db = createSupabaseAdminClient();
+  if (document.kind === "payroll_voucher") {
+    if (actor.role !== "admin") return null;
+    const { data, error } = await db.rpc("payroll_voucher_whatsapp_recipient", { requested_payroll_id: document.id }).maybeSingle<{
+      profile_id: string; recipient: string; full_name: string; period_end: string; status: string;
+    }>();
+    if (error) throw error;
+    return data ? { recipient: data.recipient, customerId: data.profile_id, name: data.full_name,
+      reference: payrollVoucherNumber(data.period_end, document.id), draft: data.status === "draft" } : null;
+  }
   let reference: string;
   let customerId: string;
   let draft = false;

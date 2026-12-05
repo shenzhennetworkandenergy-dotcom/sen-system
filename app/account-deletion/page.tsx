@@ -18,7 +18,8 @@ export default async function AccountDeletionPage({
   searchParams: Promise<{ error?: string }>;
 }) {
   const [{ profile }, params] = await Promise.all([getCurrentProfile(), searchParams]);
-  const customer = profile?.role === "customer" && profile.status === "active" && !profile.archived_at ? profile : null;
+  const customer = profile && (profile.accountRole ?? profile.role) === "customer" &&
+    profile.status === "active" && !profile.archived_at ? profile : null;
   const { data: request, error } = customer
     ? await createSupabaseAdminClient().from("customer_account_deletion_requests")
       .select("id").eq("profile_id", customer.id).maybeSingle()
