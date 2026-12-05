@@ -5,7 +5,8 @@ import Link from "next/link";
 
 import { DashboardShell } from "@/components/dashboard/Shell";
 import { SaleLineEditor } from "@/components/sales/SaleLineEditor";
-import { SalePaymentMethodFields } from "@/components/sales/SalePaymentMethodFields";
+import { SalePaymentForm } from "@/components/sales/SalePaymentForm";
+import { getBusinessDate } from "@/lib/accounting/cashbook";
 import { requireAnyPermission } from "@/lib/auth/permissions";
 import { WhatsappDocumentButton } from "@/components/whatsapp/WhatsappDocumentButton";
 import { canSendCompanyWhatsapp } from "@/lib/whatsapp/messages";
@@ -24,7 +25,6 @@ import {
   cancelSaleAction,
   confirmSaleAction,
   generateSaleDocumentAction,
-  recordPaymentAction,
   updateSaleCommercialTermsAction,
 } from "../actions";
 
@@ -397,14 +397,7 @@ export default async function SaleDetail({
 
           <article className="rounded-xl border bg-[var(--surface)] p-4">
             <h2 className="font-bold">Payments</h2>
-            <form action={recordPaymentAction.bind(null, saleId)} className="mt-3 grid gap-2 md:grid-cols-3 xl:grid-cols-7">
-              <input type="hidden" name="operation_id" value={paymentOperationId} />
-              <input name="amount" type="number" min=".01" step=".01" max={outstanding || undefined} placeholder="Amount" required className={field} />
-              <input name="payment_date" type="date" defaultValue={new Date().toISOString().slice(0, 10)} required className={field} />
-              <SalePaymentMethodFields fieldClass={field} />
-              <input name="reference_number" placeholder="Reference" className={field} />
-              <input name="internal_note" placeholder="Internal note" className={field} />
-            </form>
+            <SalePaymentForm saleId={saleId} operationId={paymentOperationId} paymentDate={getBusinessDate()} outstanding={outstanding} fieldClass={field} />
             <div className="mt-3 overflow-x-auto">
               <table className="w-full min-w-[860px] text-left text-sm">
                 <thead><tr><th>Date</th><th>Amount</th><th>Method</th><th>Reference</th><th>Received by</th><th>Accounting</th><th>Receipt</th></tr></thead>

@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import {
+  canCloseCashbookDuringPayment,
   getBusinessDate,
   getBusinessDateTimeLocal,
   normalizeCashbookDate,
@@ -10,6 +11,14 @@ import {
   summarizeCashbookEntries,
   toCashbookTimestamp,
 } from "../lib/accounting/cashbook.ts";
+
+test("payment recovery only offers closing to staff with personal cashbook access", () => {
+  assert.equal(canCloseCashbookDuringPayment("admin", new Set()), true);
+  assert.equal(canCloseCashbookDuringPayment("employee", new Set(["accounting.manage_cashbook"])), true);
+  assert.equal(canCloseCashbookDuringPayment("employee", new Set(["accounting.view", "accounting.create_entry"])), true);
+  assert.equal(canCloseCashbookDuringPayment("employee", new Set(["accounting.view", "sales.record_payment"])), false);
+  assert.equal(canCloseCashbookDuringPayment("employee", new Set(["sales.record_payment"])), false);
+});
 
 test("normalizes a reusable income or expense description", () => {
   assert.deepEqual(

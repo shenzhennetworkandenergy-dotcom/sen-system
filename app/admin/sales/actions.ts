@@ -1,6 +1,9 @@
 "use server";
+import { randomUUID } from "node:crypto";
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
+import { canCloseCashbookDuringPayment, getBusinessDate, isPersonalCashbookPredecessorError } from "@/lib/accounting/cashbook";
+import { getBlockingPersonalCashbookDate } from "@/lib/accounting/data";
 import { requireAllPermissions, requirePermission } from "@/lib/auth/permissions";
 import { createSupabaseAdminClient } from "@/lib/supabase/admin";
 import { writeAuditLog } from "@/lib/audit/log";
@@ -357,8 +360,22 @@ export async function cancelSaleAction(saleId: string, form: FormData) {
   revalidatePath("/admin/sales"); revalidatePath(`/admin/sales/${saleId}`); redirect(target(saleId, "success", "Sale cancelled and reservations released."));
 }
 
-export async function recordPaymentAction(saleId: string, form: FormData) {
-  const { profile } = await requirePermission("sales.record_payment"), db = createSupabaseAdminClient();
+export type RecordPaymentState = {
+  operationId: string;
+  error?: string;
+  blockingDate?: string;
+  canReviewCashbook?: boolean;
+  recorded?: boolean;
+};
+
+export async function recordPaymentAction(
+  saleId: string,
+  previous: RecordPaymentState,
+  form: FormData,
+): Promise<RecordPaymentState> {
+  const { profile, permissions } = await requirePermission("sales.record_payment");
+  const db = createSupabaseAdminClient();
+  const operationId = previous.operationId;
   let rpcArguments: ReturnType<typeof buildSalePaymentRpcArguments>;
   try {
     const amount = moneyFromForm(form, "amount", "Payment amount", { required: true, minimum: 0.01 })!;
@@ -366,7 +383,7 @@ export async function recordPaymentAction(saleId: string, form: FormData) {
       actorProfileId: profile.id,
       saleId,
       amount,
-      paymentDate: String(form.get("payment_date") || new Date().toISOString().slice(0, 10)),
+      paymentDate: String(form.get("payment_date") || getBusinessDate()),
       method: form.get("method"),
       receiptChannel: form.get("receipt_channel"),
       reference: optionalString(form, "reference_number", 200),
@@ -374,14 +391,24 @@ export async function recordPaymentAction(saleId: string, form: FormData) {
       operationId: uuid(form.get("operation_id"), "Payment operation"),
     });
   }
-  catch (error) { redirect(target(saleId, "error", error instanceof Error ? error.message : "Payment amount is invalid.")); }
+  catch (error) {
+    return { operationId, error: error instanceof Error ? error.message : "Payment amount is invalid." };
+  }
   const result = await db.rpc("record_sale_payment", rpcArguments);
-  if (result.error) redirect(target(saleId, "error", safe(result.error.message, "Unable to record payment.")));
+  if (result.error) {
+    const error = safe(result.error.message, "Unable to record payment.");
+    const blockingDate = isPersonalCashbookPredecessorError(error)
+      ? await getBlockingPersonalCashbookDate(profile.id, rpcArguments.requested_date)
+      : null;
+    return blockingDate
+      ? { operationId, error, blockingDate, canReviewCashbook: canCloseCashbookDuringPayment(profile.role, permissions) }
+      : { operationId, error };
+  }
   revalidatePath("/admin/sales");
   revalidatePath(`/admin/sales/${saleId}`);
   revalidatePath("/account/sales");
   revalidatePath("/admin/accounting");
-  redirect(target(saleId, "success", "Payment recorded and posted to Accounting."));
+  return { operationId: randomUUID(), recorded: true };
 }
 
 export async function generateSaleDocumentAction(saleId: string, type: "invoice" | "delivery_challan", form: FormData) {

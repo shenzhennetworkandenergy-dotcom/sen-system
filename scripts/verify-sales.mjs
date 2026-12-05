@@ -42,11 +42,13 @@ for (const token of ["requested_operation_id", "requested_receipt_channel", "sal
   if (!paymentMigration.includes(token)) throw new Error(`Sales payment accounting migration is missing ${token}`);
 }
 const paymentForm = read("components/sales/SalePaymentMethodFields.tsx");
-for (const token of ["receipt_channel", "advance_payment", "other", "useFormStatus"]) {
+for (const token of ["receipt_channel", "advance_payment", "other"]) {
   if (!paymentForm.includes(token)) throw new Error(`Sales payment form is missing ${token}`);
 }
 const saleDetail = read("app/admin/sales/[saleId]/page.tsx");
-if (!saleDetail.includes('name="operation_id"')) throw new Error("Sales payment form is missing its operation ID");
+const paymentSubmission = read("components/sales/SalePaymentForm.tsx");
+if (!saleDetail.includes("<SalePaymentForm") || !paymentSubmission.includes('name="operation_id"')) throw new Error("Sales payment form is missing its operation ID");
+if (!paymentSubmission.includes("disabled={pending}")) throw new Error("Sales payment form permits submit while recording");
 for (const token of ["buildSalePaymentRpcArguments", "operation_id", "receipt_channel", "/admin/accounting"]) {
   if (!actions.includes(token)) throw new Error(`Sales payment action is missing ${token}`);
 }

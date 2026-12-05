@@ -97,6 +97,11 @@ export function normalizeCashbookDate(value: unknown, fallback = getBusinessDate
 
 const PERSONAL_CASHBOOK_PREDECESSOR_ERROR = "Close the previous personal cashbook day before continuing";
 
+export function canCloseCashbookDuringPayment(role: string, permissions: ReadonlySet<string>) {
+  return role === "admin" || permissions.has("accounting.manage_cashbook") ||
+    (permissions.has("accounting.view") && permissions.has("accounting.create_entry"));
+}
+
 export function isPersonalCashbookPredecessorError(message: unknown): message is string {
   return typeof message === "string"
     && message.trim().replace(/\.$/, "").toLowerCase() === PERSONAL_CASHBOOK_PREDECESSOR_ERROR.toLowerCase();

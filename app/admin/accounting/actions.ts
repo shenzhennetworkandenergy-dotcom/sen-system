@@ -4,12 +4,16 @@ import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { parseCashbookDayId } from "@/lib/accounting/audit";
 import {
+  canCloseCashbookDuringPayment,
+  formatCashbookPredecessorError,
+  isPersonalCashbookPredecessorError,
   normalizeCashbookDate,
   normalizeCashbookDescriptionInput,
   normalizeCashbookEntryInput,
   normalizeOpeningBalance,
   toCashbookTimestamp,
 } from "@/lib/accounting/cashbook";
+import { getAccountingDashboard, getBlockingPersonalCashbookDate } from "@/lib/accounting/data";
 import { requireAnyPermission, requirePermission } from "@/lib/auth/permissions";
 import { requireProfile } from "@/lib/auth/session";
 import { normalizeCurrencyCode } from "@/lib/currency/currencies";
@@ -62,21 +66,65 @@ export async function setCashbookOpeningBalanceAction(form: FormData) {
 export async function closeCashbookDayAction(form: FormData) {
   const { profile } = await requireAnyPermission(cashbookEditPermissions);
   const selectedDate = normalizeCashbookDate(form.get("cashbook_date"));
-  let failure: string | null = null;
-  try {
-    const { error } = await createSupabaseAdminClient().rpc("close_cashbook_day", {
-      actor_profile_id: profile.id,
-      requested_business_date: selectedDate,
-    });
-    if (error) throw error;
-  } catch (error) {
-    const message = actionErrorMessage(error);
-    console.error("Cashbook day close failed", { message: message ?? "No error details returned" });
-    failure = message ?? "The cashbook day was not closed because the server returned no error details. Please contact an administrator.";
-  }
+  const failure = await closePersonalCashbookDay(profile.id, selectedDate);
   if (failure) redirect(destination("error", failure, selectedDate));
   revalidatePath(path);
   redirect(destination("success", "Cashbook day closed successfully.", selectedDate));
+}
+
+async function closePersonalCashbookDay(actorId: string, selectedDate: string) {
+  try {
+    const { error } = await createSupabaseAdminClient().rpc("close_cashbook_day", {
+      actor_profile_id: actorId,
+      requested_business_date: selectedDate,
+    });
+    if (error) throw error;
+    return null;
+  } catch (error) {
+    const message = actionErrorMessage(error);
+    console.error("Cashbook day close failed", { message: message ?? "No error details returned" });
+    return message ?? "The cashbook day was not closed because the server returned no error details. Please contact an administrator.";
+  }
+}
+
+export async function loadPaymentCashbookDayAction(date: string) {
+  const { profile, permissions } = await requirePermission("sales.record_payment");
+  const selectedDate = normalizeCashbookDate(date, "");
+  if (!selectedDate || !canCloseCashbookDuringPayment(profile.role, permissions)) {
+    return { error: "You do not have access to close this personal cashbook day." };
+  }
+  try {
+    const { cashbook } = await getAccountingDashboard(selectedDate, {
+      includeLedger: false,
+      cashbookOwnerId: profile.id,
+    });
+    if (!cashbook.day.id) return { error: "No personal cashbook was found for this date." };
+    return {
+      statement: {
+        entries: cashbook.entries,
+        summary: cashbook.summary,
+      },
+      closed: cashbook.day.isClosed,
+    };
+  } catch {
+    return { error: "Unable to load your cashbook. Close this window and try again." };
+  }
+}
+
+export async function closePaymentCashbookDayAction(date: string) {
+  const { profile, permissions } = await requirePermission("sales.record_payment");
+  const selectedDate = normalizeCashbookDate(date, "");
+  if (!selectedDate || !canCloseCashbookDuringPayment(profile.role, permissions)) {
+    return { error: "You do not have access to close this personal cashbook day." };
+  }
+  const failure = await closePersonalCashbookDay(profile.id, selectedDate);
+  if (isPersonalCashbookPredecessorError(failure)) {
+    const earlierDate = await getBlockingPersonalCashbookDate(profile.id, selectedDate);
+    return { error: formatCashbookPredecessorError(failure, earlierDate), earlierDate };
+  }
+  if (failure && failure !== "This personal cashbook day is already closed") return { error: failure };
+  revalidatePath(path);
+  return { closed: true };
 }
 
 export async function createCashbookDescriptionAction(form: FormData) {
