@@ -9,6 +9,7 @@ const files = {
   accountingPage: "app/admin/accounting/page.tsx",
   accountingActions: "app/admin/accounting/actions.ts",
   cashbookComponent: "components/accounting/QuickCashbook.tsx",
+  cashbookStatement: "components/accounting/CashbookStatement.tsx",
   hrPage: "app/admin/hr/page.tsx",
   hrActions: "app/admin/hr/actions.ts",
   navigation: "lib/navigation/dashboard.ts",
@@ -33,7 +34,7 @@ const checks = [
   ["cashbook accounting UI", /QuickCashbook/.test(content.accountingPage) && /খাত\/বিবরণ/.test(content.cashbookComponent)],
   ["cashbook daily balance selector", /cashbook_date/.test(content.accountingPage) && /View daily balance/.test(content.cashbookComponent)],
   ["cashbook server actions", /createCashbookDescriptionAction/.test(content.accountingActions) && /createCashbookEntryAction/.test(content.accountingActions)],
-  ["cashbook close and print", /setCashbookOpeningBalanceAction/.test(content.accountingActions) && /closeCashbookDayAction/.test(content.accountingActions) && /Print Sheet/.test(content.cashbookComponent) && /DAILY CASH STATEMENT/.test(content.cashbookComponent)],
+  ["cashbook close and print", /setCashbookOpeningBalanceAction/.test(content.accountingActions) && /closeCashbookDayAction/.test(content.accountingActions) && /Print Sheet/.test(content.cashbookComponent) && /<CashbookStatement/.test(content.cashbookComponent) && /DAILY CASH STATEMENT/.test(content.cashbookStatement)],
   ["cashbook payment methods", /"cash".*"bank".*"mfs"/s.test(content.cashbookComponent)],
   ["accounting route", /routes\.adminAccounting/.test(content.navigation) && /Accounting/.test(content.accountingPage)],
   ["HR route", /routes\.adminHr/.test(content.navigation) && /Human Resources/.test(content.hrPage)],
@@ -156,7 +157,7 @@ try {
     requested_business_date:carryDay,
   });
   assert.ok(rejectedBeforePreviousClose.error,"A later day must wait until the preceding cashbook day is closed.");
-  assert.match(rejectedBeforePreviousClose.error.message,/close the previous cashbook day/i);
+  assert.match(rejectedBeforePreviousClose.error.message,/close the previous (?:personal )?cashbook day/i);
 
   const closedCashbook=await db.rpc("close_cashbook_day",{
     actor_profile_id:actor.data.id,
@@ -164,7 +165,8 @@ try {
   });
   assert.equal(closedCashbook.error,null,closedCashbook.error?.message);
   assert.equal(Number(closedCashbook.data),125);
-  const checkedDay=await db.from("cashbook_days").select("opening_balance,closing_balance,is_closed").eq("business_date",cashbookDay).single();
+  const checkedDay=await db.from("cashbook_days").select("opening_balance,closing_balance,is_closed")
+    .eq("cashbook_scope","PERSONAL").eq("cashbook_owner_id",actor.data.id).eq("business_date",cashbookDay).single();
   assert.equal(checkedDay.error,null,checkedDay.error?.message);
   assert.equal(Number(checkedDay.data.opening_balance),100);
   assert.equal(Number(checkedDay.data.closing_balance),125);
@@ -195,7 +197,8 @@ try {
   const checkedCarry=await db.from("cashbook_entries").select("journal_entry_id").eq("id",carryEntryId).single();
   assert.equal(checkedCarry.error,null,checkedCarry.error?.message);
   carryJournalId=checkedCarry.data.journal_entry_id;
-  const carriedDay=await db.from("cashbook_days").select("opening_balance,is_closed").eq("business_date",carryDay).single();
+  const carriedDay=await db.from("cashbook_days").select("opening_balance,is_closed")
+    .eq("cashbook_scope","PERSONAL").eq("cashbook_owner_id",actor.data.id).eq("business_date",carryDay).single();
   assert.equal(carriedDay.error,null,carriedDay.error?.message);
   assert.equal(Number(carriedDay.data.opening_balance),125,"The previous closing balance must carry into a new day atomically.");
   const closedCarry=await db.rpc("close_cashbook_day",{actor_profile_id:actor.data.id,requested_business_date:carryDay});
@@ -252,10 +255,10 @@ try {
   if(departmentId) await db.from("hr_departments").delete().eq("id",departmentId);
   if(carryEntryId) await db.from("cashbook_entries").delete().eq("id",carryEntryId);
   if(carryJournalId){await db.from("journal_lines").delete().eq("journal_entry_id",carryJournalId);await db.from("journal_entries").delete().eq("id",carryJournalId);}
-  if(carryDay) await db.from("cashbook_days").delete().eq("business_date",carryDay);
+  if(carryDay) await db.from("cashbook_days").delete().eq("cashbook_scope","PERSONAL").eq("cashbook_owner_id",actor.data.id).eq("business_date",carryDay);
   if(cashbookEntryId) await db.from("cashbook_entries").delete().eq("id",cashbookEntryId);
   if(cashbookJournalId){await db.from("journal_lines").delete().eq("journal_entry_id",cashbookJournalId);await db.from("journal_entries").delete().eq("id",cashbookJournalId);}
-  if(cashbookDay) await db.from("cashbook_days").delete().eq("business_date",cashbookDay);
+  if(cashbookDay) await db.from("cashbook_days").delete().eq("cashbook_scope","PERSONAL").eq("cashbook_owner_id",actor.data.id).eq("business_date",cashbookDay);
   if(cashbookDescriptionId) await db.from("cashbook_descriptions").delete().eq("id",cashbookDescriptionId);
   for(const entityId of [cashbookEntryId,carryEntryId,cashbookDescriptionId,cashbookDay,carryDay].filter(Boolean)) await db.from("audit_logs").delete().eq("entity_id",entityId);
   if(journalId){await db.from("journal_lines").delete().eq("journal_entry_id",journalId);await db.from("journal_entries").delete().eq("id",journalId);}

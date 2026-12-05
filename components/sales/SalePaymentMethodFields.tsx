@@ -1,7 +1,6 @@
 "use client";
 
 import { useState } from "react";
-import { useFormStatus } from "react-dom";
 
 import {
   SALE_PAYMENT_METHODS,
@@ -26,21 +25,9 @@ const receiptChannels = [
   { value: "mfs", label: "MFS" },
 ] as const;
 
-function RecordPaymentButton() {
-  const { pending } = useFormStatus();
-  return (
-    <button
-      type="submit"
-      disabled={pending}
-      className="rounded-lg bg-slate-900 px-3 py-2 font-semibold text-white disabled:cursor-wait disabled:opacity-60"
-    >
-      {pending ? "Recording payment…" : "Record payment"}
-    </button>
-  );
-}
-
 export function SalePaymentMethodFields({ fieldClass }: { fieldClass: string }) {
   const [method, setMethod] = useState<SalePaymentMethod>("cash");
+  const [receiptChannel, setReceiptChannel] = useState("");
   const needsReceiptChannel = requiresExplicitReceiptChannel(method);
 
   return (
@@ -48,7 +35,10 @@ export function SalePaymentMethodFields({ fieldClass }: { fieldClass: string }) 
       <select
         name="method"
         value={method}
-        onChange={(event) => setMethod(event.target.value as SalePaymentMethod)}
+        onChange={(event) => {
+          setMethod(event.target.value as SalePaymentMethod);
+          setReceiptChannel("");
+        }}
         aria-label="Payment method"
         className={fieldClass}
         required
@@ -60,7 +50,8 @@ export function SalePaymentMethodFields({ fieldClass }: { fieldClass: string }) 
       {needsReceiptChannel ? (
         <select
           name="receipt_channel"
-          defaultValue=""
+          value={receiptChannel}
+          onChange={(event) => setReceiptChannel(event.target.value)}
           aria-label="Actual receiving channel"
           className={fieldClass}
           required
@@ -71,7 +62,6 @@ export function SalePaymentMethodFields({ fieldClass }: { fieldClass: string }) 
           ))}
         </select>
       ) : null}
-      <RecordPaymentButton />
     </>
   );
 }
