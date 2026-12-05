@@ -21,7 +21,8 @@ const staticImages: Record<string, string> = {
   "sen-build-pvdf-acp-4mm": "/products/seed/sen-build-acp.svg",
 };
 
-export type CatalogueParams = { q?: string; category?: string; sort?: string };
+export const garmentsFeedPageSize = 50;
+export type CatalogueParams = { q?: string; category?: string; sort?: string; afterSlug?: string | null };
 
 function linkedBusinessCategory(value: unknown) {
   const row = (Array.isArray(value) ? value[0] : value) as
@@ -44,23 +45,35 @@ export async function getPublicProducts(params: CatalogueParams = {}) {
   let query = db.from("products").select("id,name,slug,sku,short_description,regular_price,sale_price,currency,sen_business_category,business_category_id,business_categories!products_business_category_id_fkey(id,name,slug,description,tagline,theme_color,icon,image_path,is_active,sort_order,archived_at),brand_id,featured,stock_status,updated_at").eq("status", "active").eq("public_catalogue_visible", true);
   if (params.q?.trim()) query = query.or(`name.ilike.%${params.q.slice(0, 80)}%,sku.ilike.%${params.q.slice(0, 80)}%,short_description.ilike.%${params.q.slice(0, 80)}%`);
   if (params.category) query = query.eq("business_category_id", params.category);
-  query = params.sort === "price_low" ? query.order("sale_price", { ascending: true, nullsFirst: false }) : params.sort === "name" ? query.order("name") : query.order("featured", { ascending: false }).order("updated_at", { ascending: false });
-  const { data, error } = await query.limit(100);
+  const paged = params.afterSlug !== undefined;
+  if (paged) {
+    if (params.afterSlug) query = query.gt("slug", params.afterSlug);
+    query = query.order("slug");
+  } else {
+    query = params.sort === "price_low" ? query.order("sale_price", { ascending: true, nullsFirst: false }) : params.sort === "name" ? query.order("name") : query.order("featured", { ascending: false }).order("updated_at", { ascending: false });
+  }
+  const { data, error } = await query.limit(paged ? garmentsFeedPageSize + 1 : 100);
   if (error) throw new Error("Unable to load the public product catalogue.");
   const products = data ?? [];
   const ids = products.map((product) => product.id);
   const brandIds = products.map((product) => product.brand_id).filter((id): id is string => Boolean(id));
-  const [{ data: brands }, { data: media }, { data: balances }] = ids.length ? await Promise.all([
+  const [{ data: brands }, { data: media, error: mediaError }, { data: balances, error: balancesError }] = ids.length ? await Promise.all([
     brandIds.length ? db.from("brands").select("id,name").in("id", [...new Set(brandIds)]) : Promise.resolve({ data: [] }),
-    db.from("product_media").select("product_id,storage_path,alt_text,is_primary,sort_order").in("product_id", ids).eq("media_type", "image").eq("visibility", "public").order("sort_order"),
+    db.from("product_media").select("product_id,variation_id,storage_path,alt_text,is_primary,sort_order").in("product_id", ids).eq("media_type", "image").eq("visibility", "public").order("sort_order"),
     db.from("inventory_balances").select("product_id,available").in("product_id", ids),
-  ]) : [{ data: [] }, { data: [] }, { data: [] }];
+  ]) : [{ data: [] }, { data: [], error: null }, { data: [], error: null }];
+  if (paged && (mediaError || balancesError)) throw new Error("Unable to load public Garments stock or photos.");
   const signed = await signedMediaMap((media ?? []).map((item) => item.storage_path));
   const brandMap = new Map((brands ?? []).map((brand) => [brand.id, brand.name]));
   return products.map((product) => {
     const image = (media ?? []).find((item) => item.product_id === product.id && item.is_primary) ?? (media ?? []).find((item) => item.product_id === product.id);
     const available = (balances ?? []).filter((balance) => balance.product_id === product.id).reduce((sum, balance) => sum + quantity(balance.available), 0);
-    return { ...product, businessCategory: linkedBusinessCategory(product.business_categories), brand: product.brand_id ? brandMap.get(product.brand_id) ?? null : null, imageUrl: image ? signed.get(image.storage_path) ?? staticImages[product.slug] ?? null : staticImages[product.slug] ?? null, imageAlt: image?.alt_text ?? product.name, available };
+    const imageUrl = image ? signed.get(image.storage_path) ?? staticImages[product.slug] ?? null : staticImages[product.slug] ?? null;
+    const gallery = paged ? (media ?? [])
+      .filter((item) => item.product_id === product.id && !item.variation_id)
+      .map((item) => signed.get(item.storage_path)) : [];
+    const imageUrls = [...new Set([imageUrl, ...gallery].filter((url): url is string => Boolean(url)))];
+    return { ...product, businessCategory: linkedBusinessCategory(product.business_categories), brand: product.brand_id ? brandMap.get(product.brand_id) ?? null : null, imageUrl, imageUrls, imageAlt: image?.alt_text ?? product.name, available };
   });
 }
 
