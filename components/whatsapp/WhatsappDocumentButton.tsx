@@ -20,6 +20,7 @@ const sendLabels: Record<WhatsappDocument["kind"], string> = {
   draft_invoice: "Send draft invoice to WhatsApp",
   delivery_challan: "Send delivery challan to WhatsApp",
   money_receipt: "Send money receipt to WhatsApp",
+  payroll_voucher: "Send Payroll Voucher to WhatsApp",
 };
 
 export function WhatsappDocumentButton({ document }: { document: WhatsappDocument }) {
@@ -33,6 +34,7 @@ export function WhatsappDocumentButton({ document }: { document: WhatsappDocumen
   const [preview, setPreview] = useState<Preview | null>(null);
   const [status, setStatus] = useState<{ accepted?: boolean; error?: string; uncertain?: boolean }>({});
   const action = sendLabels[document.kind];
+  const recipientLabel = document.kind === "payroll_voucher" ? "Employee" : "Customer";
 
   useEffect(() => {
     if (!open) return;
@@ -97,9 +99,9 @@ export function WhatsappDocumentButton({ document }: { document: WhatsappDocumen
         <button type="button" className={styles.close} onClick={() => dialog.current?.close()} disabled={sending} aria-label="Close WhatsApp">×</button>
       </div>
       <form className={styles.form} onSubmit={send}>
-        {!preview && !status.error && <p role="status">Checking the document and customer…</p>}
+        {!preview && !status.error && <p role="status">Checking the document and {recipientLabel.toLowerCase()}…</p>}
         {preview && <>
-          <div className={styles.fields}><label>Customer WhatsApp number
+          <div className={styles.fields}><label>{recipientLabel} WhatsApp number
             <input type="tel" value={"+" + preview.recipient} readOnly />
           </label></div>
           <p>{preview.name}</p>
@@ -107,7 +109,7 @@ export function WhatsappDocumentButton({ document }: { document: WhatsappDocumen
             <b>PDF attachment</b>
             <p>{preview.draft ? "Draft · " : ""}{preview.reference}</p>
           </div>
-          {!preview.windowOpen && !status.error && <p className={styles.note}>Ask the customer to message SEN on WhatsApp to reopen the 24-hour reply window.</p>}
+          {!preview.windowOpen && !status.error && <p className={styles.note}>Ask the {recipientLabel.toLowerCase()} to message SEN on WhatsApp to reopen the 24-hour reply window.</p>}
         </>}
         {status.error && <p className={styles.error} role="alert">{status.error}</p>}
         {status.accepted && <p className={styles.success} role="status">PDF accepted by WhatsApp.</p>}

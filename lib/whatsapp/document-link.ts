@@ -2,7 +2,7 @@ import { createHmac, timingSafeEqual } from "node:crypto";
 
 const lifetimeSeconds = 7 * 24 * 60 * 60;
 const uuid = /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i;
-const documentKinds = ["quotation", "invoice", "draft_invoice", "delivery_challan", "money_receipt"] as const;
+const documentKinds = ["quotation", "invoice", "draft_invoice", "delivery_challan", "money_receipt", "payroll_voucher"] as const;
 type DocumentKind = (typeof documentKinds)[number];
 export type WhatsappDocument = { kind: DocumentKind; id: string };
 export const shareableQuotationStatuses: readonly string[] = ["draft", "quoted", "accepted"];
@@ -17,6 +17,17 @@ export function readDocumentReference(value: unknown): WhatsappDocument | null {
 
 function signature(payload: string, secret: string) {
   return createHmac("sha256", secret).update("sen-whatsapp-document-v1:" + payload).digest();
+}
+
+export const payrollPrintProofHeader = "x-sen-payroll-print-proof";
+
+export function createPayrollPrintProof(token: string, secret: string) {
+  return createHmac("sha256", secret).update("sen-whatsapp-payroll-print-v1:" + token).digest("base64url");
+}
+
+export function verifyPayrollPrintProof(proof: string | null, token: string, secret: string) {
+  if (!proof || !/^[\w-]{43}$/.test(proof)) return false;
+  return timingSafeEqual(Buffer.from(proof), Buffer.from(createPayrollPrintProof(token, secret)));
 }
 
 export function createWhatsappDocumentToken(document: WhatsappDocument, customerId: string, secret: string, now = Date.now()) {

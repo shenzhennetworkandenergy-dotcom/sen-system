@@ -1,6 +1,6 @@
 import "server-only";
 import { redirect } from "next/navigation";
-import { requireProfile, type Profile } from "@/lib/auth/session";
+import { getCurrentProfile, requireProfile, type Profile } from "@/lib/auth/session";
 import { dashboardPathForRole, type AccountRole, type AccountStatus } from "@/lib/constants/routes";
 import { createSupabaseAdminClient } from "@/lib/supabase/admin";
 
@@ -23,7 +23,10 @@ export function isActiveEmployee(profile: Pick<Profile, "role" | "status">) {
 }
 
 export async function getEffectivePermissions(profileId: string) {
-  const supabase = createSupabaseAdminClient();
+  const { profile, supabase: sessionDb } = await getCurrentProfile();
+  if (!profile || profile.role === "customer") return new Set<string>();
+  if (profile.id !== profileId && !isAdmin(profile)) return new Set<string>();
+  const supabase = profile.id === profileId ? sessionDb : createSupabaseAdminClient();
   const { data, error } = await supabase.rpc("effective_permissions_for_profile", { requested_profile_id: profileId });
   safeDatabaseError("Effective permission query failed", error);
   if (error) throw new Error("Unable to resolve permissions.");
@@ -44,16 +47,18 @@ export async function requirePermission(permissionKey: string) {
 export async function requireAnyPermission(permissionKeys: string[]) {
   const context = await requireProfile();
   if (isAdmin(context.profile)) return { ...context, permissions: new Set(permissionKeys) };
+  if (!isActiveEmployee(context.profile)) redirect(dashboardPathForRole(context.profile.role));
   const permissions = await getEffectivePermissions(context.profile.id);
-  if (!isActiveEmployee(context.profile) || !permissionKeys.some((key) => permissions.has(key))) redirect(dashboardPathForRole(context.profile.role));
+  if (!permissionKeys.some((key) => permissions.has(key))) redirect(dashboardPathForRole(context.profile.role));
   return { ...context, permissions };
 }
 
 export async function requireAllPermissions(permissionKeys: string[]) {
   const context = await requireProfile();
   if (isAdmin(context.profile)) return { ...context, permissions: new Set(permissionKeys) };
+  if (!isActiveEmployee(context.profile)) redirect(dashboardPathForRole(context.profile.role));
   const permissions = await getEffectivePermissions(context.profile.id);
-  if (!isActiveEmployee(context.profile) || !permissionKeys.every((key) => permissions.has(key))) redirect(dashboardPathForRole(context.profile.role));
+  if (!permissionKeys.every((key) => permissions.has(key))) redirect(dashboardPathForRole(context.profile.role));
   return { ...context, permissions };
 }
 

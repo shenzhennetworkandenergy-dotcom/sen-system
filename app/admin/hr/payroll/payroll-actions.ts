@@ -4,6 +4,7 @@ import { randomUUID } from "node:crypto";
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { requireHrAdmin } from "@/lib/hr/admin";
+import { validateEmployeeDocuments } from "@/lib/hr/documents";
 import { assertPayrollStatusTransition, type PayrollStatus } from "@/lib/hr/payroll-receivables";
 import type { PayrollAutofill, PayrollQuote } from "@/lib/hr/payroll-autofill";
 import { createSupabaseAdminClient } from "@/lib/supabase/admin";
@@ -35,14 +36,15 @@ export async function getPayrollAutofillAction(employeeId: string): Promise<Payr
 
 export async function getPayrollQuoteAction(input: {
   employeeId: string; effective: string; currency: string; base: string;
-  allowance: string; bonus: string; manual: string; payrollId?: string;
+  allowance: string; bonus: string; manual: string; start: string; end: string; payrollId?: string;
 }): Promise<PayrollQuote> {
   const { profile } = await requireHrAdmin();
-  const { data, error } = await createSupabaseAdminClient().rpc("hr_payroll_quote_v1", {
+  const { data, error } = await createSupabaseAdminClient().rpc("hr_payroll_quote_with_overtime", {
     actor_profile_id: profile.id, requested_employee_id: uuid(input.employeeId),
     effective_date: date(input.effective), requested_currency: input.currency,
     base: money(input.base), allowance: money(input.allowance || "0"), bonus: money(input.bonus || "0"), manual: money(input.manual || "0"),
     excluded_payroll_id: input.payrollId ? uuid(input.payrollId) : null,
+    period_start: date(input.start), period_end: date(input.end),
   });
   if (error) throw new Error(error.message);
   return data as PayrollQuote;
@@ -73,14 +75,12 @@ export async function changePayrollStatusV1(form: FormData) {
   let kind = "success"; let message = "Payroll updated.";
   try {
     const id = uuid(field(form, "payroll_id")); const status = field(form, "status") as PayrollStatus;
-    if (!["approved", "paid", "cancelled"].includes(status)) throw new Error("Invalid payroll status.");
+    if (status !== "approved" && status !== "cancelled") throw new Error("Use Mark paid to attach payment proof.");
     const db = createSupabaseAdminClient();
     const current = await db.from("hr_payroll_records").select("status").eq("id", id).single();
     if (current.error) throw new Error("Unable to load payroll.");
-    if (!(status === "paid" && current.data.status === "paid")) assertPayrollStatusTransition(current.data.status, status);
-    const result = status === "paid"
-      ? await db.rpc("mark_hr_payroll_paid_with_receivables", { actor_profile_id: profile.id, requested_payroll_id: id, requested_operation_id: randomUUID() })
-      : status === "approved"
+    assertPayrollStatusTransition(current.data.status, status);
+    const result = status === "approved"
         ? await db.rpc("confirm_hr_payroll_approval_v1", { actor_profile_id: profile.id, requested_payroll_id: id,
           confirmed_date: date(field(form, "payment_effective_date")), date_confirmed: form.get("effective_date_confirmed") === "on", expected_updated_at: field(form, "expected_updated_at") || null })
         : await db.rpc("cancel_hr_payroll_v1", { actor_profile_id: profile.id, requested_payroll_id: id });
@@ -89,4 +89,50 @@ export async function changePayrollStatusV1(form: FormData) {
   } catch (error) { kind = "error"; message = error instanceof Error ? error.message : "Unable to update payroll."; }
   revalidatePath("/admin/hr/payroll");
   redirect(`/admin/hr/payroll?${kind}=${encodeURIComponent(message)}`);
+}
+
+export async function markPayrollPaidAction(_previous: { error?: string }, form: FormData) {
+  const { profile } = await requireHrAdmin();
+  const db = createSupabaseAdminClient();
+  const bucket = db.storage.from("hr-documents");
+  const paths: string[] = [];
+  let canRemoveUploads = true;
+  try {
+    const payrollId = uuid(field(form, "payroll_id"));
+    const files = form.getAll("payment_proofs").filter((file): file is File => file instanceof File && Boolean(file.name));
+    if (!files.length) throw new Error("Attach payment proof before marking payroll paid.");
+    const documents = validateEmployeeDocuments(files);
+    const current = await db.from("hr_payroll_records").select("status").eq("id", payrollId).maybeSingle();
+    if (current.error || current.data?.status !== "approved") throw new Error("Only approved payroll can be marked paid. Refresh the record.");
+
+    const operationId = randomUUID();
+    const proofs = [];
+    for (const { file, safeName } of documents) {
+      const objectId = randomUUID();
+      const path = `payroll/${payrollId}/${operationId}/${objectId}`;
+      paths.push(path);
+      const result = await bucket.upload(path, file, { contentType: file.type, upsert: false });
+      if (result.error) throw new Error(`Could not upload ${safeName}. Try again.`);
+      proofs.push({ object_id: objectId, file_name: safeName, content_type: file.type, byte_size: file.size });
+    }
+    // A transport failure can hide a committed transaction. Keep its private
+    // objects unless PostgreSQL explicitly confirms the transaction was rejected.
+    canRemoveUploads = false;
+    const { error } = await db.rpc("mark_hr_payroll_paid_with_receivables_and_proofs", {
+      actor_profile_id: profile.id,
+      requested_payroll_id: payrollId,
+      requested_operation_id: operationId,
+      requested_proofs: proofs,
+    });
+    if (error) {
+      canRemoveUploads = /^(?:P0001|(?:22|23)[0-9A-Z]{3})$/.test(error.code ?? "");
+      throw new Error(canRemoveUploads ? error.message : "Could not confirm payroll status. Refresh before trying again.");
+    }
+  } catch (error) {
+    if (canRemoveUploads && paths.length) await bucket.remove(paths).catch(() => {});
+    return { error: error instanceof Error ? error.message : "Unable to mark payroll paid." };
+  }
+
+  revalidatePath("/admin/hr/payroll");
+  redirect("/admin/hr/payroll?success=Payroll%20marked%20paid%20and%20payment%20proof%20saved.");
 }

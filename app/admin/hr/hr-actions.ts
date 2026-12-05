@@ -376,6 +376,29 @@ export async function updatePayrollStatusAction(form: FormData) {
   return changePayrollStatusV1(form);
 }
 
+export async function approveWeekendOvertimeAction(form: FormData) {
+  const { profile } = await requireHrAdmin();
+  const employeeId = text(form, "employee_record_id");
+  const workDate = text(form, "work_date");
+  const query = new URLSearchParams({ employee: employeeId, month: workDate.slice(0, 7) });
+  let kind = "success";
+  let message = "Weekend overtime approved. It will be included in the payroll for this period.";
+  if (!/^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(employeeId) ||
+    !/^\d{4}-\d{2}-\d{2}$/.test(workDate)) {
+    kind = "error";
+    message = "Select a valid employee and work date.";
+  } else {
+    const { error } = await createSupabaseAdminClient().rpc("approve_hr_weekend_overtime", {
+      actor_profile_id: profile.id, requested_employee_id: employeeId, requested_work_date: workDate,
+    });
+    if (error) { kind = "error"; message = error.message; }
+  }
+  revalidatePath("/admin/hr/attendance");
+  revalidatePath("/admin/hr/payroll");
+  query.set(kind, message);
+  redirect(`/admin/hr/attendance?${query}#monthly-attendance`);
+}
+
 export async function savePerformanceAction(form: FormData) {
   const { profile } = await requireHrAdmin();
   const kind = text(form,"kind");

@@ -1,10 +1,13 @@
 import { redirect } from "next/navigation";
+import { cache } from "react";
+import { accountPortals, isAccountPortal } from "@/lib/auth/portals";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
 import { dashboardPathForRole, routes, type AccountRole, type AccountStatus } from "@/lib/constants/routes";
 
 export type Profile = {
   id: string; email: string | null; full_name: string | null; role: AccountRole; status: AccountStatus;
   phone: string | null; country_code: string | null; country_name: string | null; customer_type: "individual" | "company" | null; company_name: string | null;
+  accountRole?: AccountRole;
   avatar_kind: "emoji" | "upload"; avatar_emoji: string | null; avatar_path: string | null; archived_at: string | null;
 };
 
@@ -12,7 +15,7 @@ function logSafeAuthDiagnostic(message: string, details?: Record<string, string 
   console.error(`[auth] ${message}`, details ?? {});
 }
 
-export async function getCurrentProfile() {
+export const getCurrentProfile = cache(async function getCurrentProfile() {
   const supabase = await createSupabaseServerClient();
   const { data: { user }, error: userError } = await supabase.auth.getUser();
 
@@ -26,15 +29,21 @@ export async function getCurrentProfile() {
     if (!active) return { user: null, profile: null, supabase };
   }
 
-  const { data, error: profileError } = await supabase.from("profiles").select("*").eq("id", user.id).maybeSingle();
+  const [{ data, error: profileError }, { data: portal, error: portalError }] = await Promise.all([
+    supabase.from("profiles").select("*").eq("id", user.id).maybeSingle(),
+    supabase.rpc("current_sen_portal_role"),
+  ]);
 
-  if (profileError) {
-    logSafeAuthDiagnostic("Unable to read authenticated user profile.", { code: profileError.code, userId: user.id });
+  if (profileError || portalError) {
+    logSafeAuthDiagnostic("Unable to read authenticated user profile.", { code: (profileError ?? portalError)?.code, userId: user.id });
     return { user, profile: null, supabase };
   }
 
-  return { user, profile: (data as Profile | null) ?? null, supabase };
-}
+  const account = data as Profile | null;
+  const profile = account && isAccountPortal(portal) && accountPortals(account.role).includes(portal)
+    ? { ...account, accountRole: account.role, role: portal } : null;
+  return { user, profile, supabase };
+});
 
 export async function requireProfile(roles?: AccountRole[]) {
   const ctx = await getCurrentProfile();

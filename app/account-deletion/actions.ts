@@ -8,7 +8,7 @@ import { accountDeletionLogin, accountDeletionPath } from "@/lib/auth/account-de
 export async function requestAccountDeletion(formData: FormData) {
   const { profile } = await getCurrentProfile();
   if (!profile) redirect(accountDeletionLogin);
-  if (profile.role !== "customer" || profile.status !== "active" || profile.archived_at) {
+  if ((profile.accountRole ?? profile.role) !== "customer" || profile.status !== "active" || profile.archived_at) {
     redirect(accountDeletionPath);
   }
   if (formData.get("confirm") !== "yes") redirect(accountDeletionPath + "?error=confirm");

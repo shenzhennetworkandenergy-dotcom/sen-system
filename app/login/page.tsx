@@ -5,7 +5,7 @@ import { customerPinEnabled } from "@/lib/auth/customer-pin";
 import { redirectAuthenticatedUser } from "@/lib/auth/session";
 import { safeEpsProductResume } from "@/lib/orders/eps-product-checkout";
 import { accountDeletionPath } from "@/lib/auth/account-deletion";
-import { loginAction } from "./actions";
+import { LoginForm } from "./LoginForm";
 
 export default async function LoginPage({
   searchParams,
@@ -46,29 +46,7 @@ export default async function LoginPage({
           {params.message}
         </div>
       ) : null}
-      <form action={loginAction} className="mt-8 grid gap-4">
-        {next ? <input type="hidden" name="next" value={next} /> : null}
-        <label className="font-semibold">
-          {useUsername ? "ইউজারনেম" : usePhone ? "ফোন নম্বর" : "Email"}
-          <input
-            name={useUsername ? "username" : usePhone ? "phone" : "email"}
-            type={useUsername ? "text" : usePhone ? "tel" : "email"}
-            autoCapitalize="none"
-            autoComplete="username"
-            placeholder={usePhone ? "01XXXXXXXXX" : undefined}
-            required
-            className="mt-1 w-full rounded-lg border p-3 font-normal focus:border-blue-500 focus:outline-none focus:ring-2 focus:ring-blue-200"
-          />
-        </label>
-        <label className="font-semibold">
-          {bangla ? "পাসওয়ার্ড" : "Password"}
-          <input name="password" type="password" autoComplete="current-password" inputMode={usePhone || (useUsername && pinEnabled) ? "numeric" : undefined} aria-describedby={pinEnabled ? "customer-pin-login-help" : undefined} required className="mt-1 w-full rounded-lg border p-3 font-normal focus:border-blue-500 focus:outline-none focus:ring-2 focus:ring-blue-200" />
-        </label>
-        {pinEnabled ? <p id="customer-pin-login-help" className="-mt-2 text-sm text-[var(--muted-text)]">{bangla ? "নতুন কাস্টমার PIN ৪ থেকে ৬ সংখ্যার।" : "New customer PINs use 4–6 digits."}</p> : null}
-        <button className="rounded-lg bg-[var(--primary)] px-4 py-3 font-bold text-[var(--primary-foreground)] transition hover:-translate-y-0.5 hover:shadow-lg">
-          {bangla ? "লগইন করুন" : "Login"}
-        </button>
-      </form>
+      <LoginForm key={method} next={next} useUsername={useUsername} usePhone={usePhone} pinEnabled={pinEnabled} />
       {useUsername ? (
         <div className="mt-4 grid gap-2 text-sm">
           <p>পাসওয়ার্ড ভুলে গেলে SEN-এর সাথে যোগাযোগ করুন।</p>

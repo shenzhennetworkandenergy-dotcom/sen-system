@@ -2,7 +2,7 @@ import { randomUUID } from "node:crypto";
 import { getCurrentProfile } from "@/lib/auth/session";
 import { WhatsappFailure } from "@/lib/whatsapp/cloud";
 import { whatsappDocumentRecipient } from "@/lib/whatsapp/document-delivery";
-import { createWhatsappDocumentToken, readDocumentReference, verifyWhatsappDocumentToken } from "@/lib/whatsapp/document-link";
+import { createPayrollPrintProof, createWhatsappDocumentToken, readDocumentReference, verifyWhatsappDocumentToken } from "@/lib/whatsapp/document-link";
 import { renderWhatsappDocumentPdf } from "@/lib/whatsapp/document-pdf";
 import { sendOnce } from "@/lib/whatsapp/outbox";
 import { isWhatsappSameOrigin } from "@/lib/whatsapp/security";
@@ -27,10 +27,15 @@ export async function POST(request: Request) {
   } catch { return json({ error: "Invalid document request." }, 400); }
   const document = readDocumentReference(input.document);
   if (!document || (input.mode !== "prepare" && input.mode !== "send")) return json({ error: "Invalid document request." }, 400);
+  const isPayroll = document.kind === "payroll_voucher";
+  const recipientLabel = isPayroll ? "employee" : "customer";
+  if (isPayroll && profile.role !== "admin") return json({ error: "HR administrator access is required." }, 403);
 
   try {
     const target = await whatsappDocumentRecipient(profile, document, config.phoneId);
-    if (!target) return json({ error: "Check that you have access to the document and that its active customer has a valid, uniquely linked WhatsApp number." }, 422);
+    if (!target) return json({ error: isPayroll
+      ? "Check that the employee has a valid WhatsApp number that is unique in SEN ERP."
+      : "Check that you have access to the document and that its active customer has a valid, uniquely linked WhatsApp number." }, 422);
     const windowOpen = await hasOpenWhatsappReplyWindow(config.phoneId, target.recipient);
     if (input.mode === "prepare") {
       const token = createWhatsappDocumentToken(document, target.customerId, inbox.appSecret);
@@ -42,9 +47,9 @@ export async function POST(request: Request) {
     const prepared = verifyWhatsappDocumentToken(token, inbox.appSecret);
     if (prepared?.id !== document.id || prepared.kind !== document.kind || prepared.customerId !== target.customerId
       || input.recipient !== target.recipient) {
-      return json({ error: "The document or customer changed. Close and reopen to review it again.", code: "changed" }, 409);
+      return json({ error: `The document or ${recipientLabel} changed. Close and reopen to review it again.`, code: "changed" }, 409);
     }
-    if (!windowOpen) return json({ error: "Ask the customer to message SEN on WhatsApp to reopen the reply window.", code: "window" }, 422);
+    if (!windowOpen) return json({ error: `Ask the ${recipientLabel} to message SEN on WhatsApp to reopen the reply window.`, code: "window" }, 422);
     const requestId = input.requestId;
     if (typeof requestId !== "string" || !/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(requestId)) {
       return json({ error: "Close and reopen to review the document again.", code: "changed" }, 400);
@@ -52,7 +57,8 @@ export async function POST(request: Request) {
     const cloud = createCloudClient(config);
     await sendOnce(outbox, profile.id, requestId, { kind: "document", to: target.recipient, document, customerId: target.customerId }, async () => {
       await cloud.verifySender();
-      const { pdf, filename } = await renderWhatsappDocumentPdf(token);
+      const proof = isPayroll ? createPayrollPrintProof(token, inbox.appSecret) : undefined;
+      const { pdf, filename } = await renderWhatsappDocumentPdf(token, proof);
       const mediaId = await cloud.uploadPdf(pdf, filename);
       return cloud.send({ kind: "document", to: target.recipient, mediaId, filename });
     });

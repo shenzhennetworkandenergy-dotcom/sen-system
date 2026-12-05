@@ -1,22 +1,29 @@
 import { connection } from "next/server";
+import { AdminMonthlyAttendance } from "@/components/hr/AdminMonthlyAttendance";
 import { AttendanceTimeFields } from "@/components/hr/AttendanceTimeFields";
 import { EmployeeCombobox } from "@/components/hr/EmployeeCombobox";
 import { HrPage, hrCard, hrField, hrPrimary, relation } from "@/components/hr/HrPage";
 import { ConfirmSubmitButton } from "@/components/ui/ConfirmSubmitButton";
 import { getDeletionMode } from "@/lib/deletion/settings";
 import { formatAttendanceVariance } from "@/lib/hr/attendance";
+import { resolveAttendanceMonth } from "@/lib/hr/attendance-monthly";
+import { getAdminMonthlyAttendance } from "@/lib/hr/attendance-monthly.server";
 import { attendanceStatuses } from "@/lib/hr/types";
 import { getHrAttendance, getHrEmployeeOptions } from "@/lib/hr/operational";
 import { deleteAttendanceAction, importAttendanceCsvAction, recordAttendanceAction } from "../hr-actions";
 
 export const dynamic = "force-dynamic";
 
-export default async function AttendancePage({ searchParams }: { searchParams: Promise<{ date?: string; success?: string; error?: string }> }) {
+export default async function AttendancePage({ searchParams }: { searchParams: Promise<{ date?: string; employee?: string; month?: string; success?: string; error?: string }> }) {
   await connection();
   const params = await searchParams;
   const date = params.date || new Date().toISOString().slice(0, 10);
   const [data, employees, deletionMode] = await Promise.all([getHrAttendance(date), getHrEmployeeOptions(), getDeletionMode()]);
+  const employeeId = employees.find((employee) => employee.id === params.employee)?.id ?? "";
+  const month = resolveAttendanceMonth(params.month, date);
+  const monthly = employeeId ? await getAdminMonthlyAttendance(employeeId, month) : null;
   return <HrPage title="Attendance" subtitle="Record and review timezone-aware attendance from manual, CSV and device sources." success={params.success} error={params.error}>
+    <AdminMonthlyAttendance employees={employees} employeeId={employeeId} month={month} monthly={monthly} grace={data.settings?.late_grace_minutes ?? 0} />
     <form action={importAttendanceCsvAction} className={`${hrCard} mb-4 flex flex-wrap items-end gap-3`}>
       <input type="hidden" name="return_to" value="/admin/hr/attendance" />
       <label className="min-w-64 flex-1 text-sm font-semibold">Import attendance CSV<input type="file" name="file" accept=".csv,text/csv" required className={hrField}/></label>

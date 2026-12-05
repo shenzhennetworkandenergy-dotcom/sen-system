@@ -22,6 +22,8 @@ export type PayrollInstallment = {
 };
 export type PayrollQuote = {
   installments: PayrollInstallment[];
+  overtime: number;
+  overtime_dates: string | null;
   automatic: number;
   manual: number;
   deductions: number;

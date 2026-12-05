@@ -4,6 +4,7 @@ import { existsSync } from "node:fs";
 import path from "node:path";
 import { chromium } from "playwright-core";
 import { WhatsappFailure } from "./cloud";
+import { payrollPrintProofHeader } from "./document-link";
 
 function browserPath() {
   const configured = process.env.WHATSAPP_PDF_BROWSER_PATH?.trim();
@@ -22,7 +23,7 @@ function printPageUrl(token: string) {
   return new URL("/whatsapp/documents/" + encodeURIComponent(token), origin);
 }
 
-export async function renderWhatsappDocumentPdf(token: string) {
+export async function renderWhatsappDocumentPdf(token: string, payrollPrintProof?: string) {
   const executablePath = browserPath();
   if (!executablePath) throw new WhatsappFailure("unavailable", "The ERP PDF renderer is unavailable. Contact your administrator.");
   try {
@@ -38,8 +39,11 @@ export async function renderWhatsappDocumentPdf(token: string) {
       page.setDefaultTimeout(15_000);
       await page.route("**/*", (route) => {
         const request = route.request();
-        return new URL(request.url()).origin === url.origin && request.method() === "GET"
-          ? route.continue() : route.abort();
+        if (new URL(request.url()).origin !== url.origin || request.method() !== "GET") return route.abort();
+        if (payrollPrintProof && request.url() === url.href) {
+          return route.continue({ headers: { ...request.headers(), [payrollPrintProofHeader]: payrollPrintProof } });
+        }
+        return route.continue();
       });
       const response = await page.goto(url.href, { waitUntil: "load" });
       if (!response?.ok() || page.url() !== url.href) throw new Error("Document page is unavailable");
