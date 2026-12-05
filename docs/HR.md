@@ -66,6 +66,27 @@ check-out, scheduled-time snapshots, and signed early/late minute differences
 are retained. Device
 ingestion must be explicitly enabled in HR settings.
 
+## Scheduled payroll drafts
+
+The job prepares the previous calendar month's drafts from the fifth onward
+in Bangladesh time. The hourly timer retries within the same cycle after
+downtime. It records one completed run per cycle, preserves existing payroll,
+and lists employees who need manual review. Admins can edit draft allowances
+and bonuses and confirm the payment date at approval. Loan reservations are
+posted as repayments only through the existing Mark paid action.
+
+For the approved VPS deployment, apply
+`202612050011_hr_monthly_payroll_drafts.sql` before switching the app. Configure
+the app's private environment with `HR_PAYROLL_JOB_SECRET` (at least 32
+characters), `HR_PAYROLL_JOB_ADMIN_ID` (an active admin for attribution) and
+`HR_PAYROLL_JOB_FIRST_DATE` (the fifth of the first approved cycle). The worker
+uses the same secret and `HR_PAYROLL_JOB_ORIGIN` pointing to the live ERP's
+loopback HTTP port. Put these worker settings in the root-only
+`/etc/sen-erp/monthly-payroll.env` and include Node.js in its `PATH` if it is
+installed outside the system path. Install the worker script and unit files at
+their configured paths, then enable `sen-monthly-payroll.timer`. Check the
+service log and the Monthly draft payroll panel after the first scheduled run.
+
 ## Security and deployment
 
 - HR tables use Row Level Security.

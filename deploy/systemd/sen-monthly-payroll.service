@@ -1,0 +1,12 @@
+[Unit]
+Description=Prepare the monthly SEN ERP payroll drafts
+
+[Service]
+Type=oneshot
+DynamicUser=yes
+EnvironmentFile=/etc/sen-erp/monthly-payroll.env
+ExecStart=/usr/bin/env node /opt/sen-payroll/run-monthly-payroll.mjs
+TimeoutStartSec=130
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes

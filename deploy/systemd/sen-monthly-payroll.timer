@@ -1,0 +1,9 @@
+[Unit]
+Description=Check for the fifth-of-month SEN payroll run
+
+[Timer]
+OnCalendar=*-*-* *:05:00 Asia/Dhaka
+Persistent=true
+
+[Install]
+WantedBy=timers.target
