@@ -15,12 +15,8 @@ import { createSupabaseAdminClient } from "@/lib/supabase/admin";
 
 export async function getEmployeeMonthlyAttendance(requestedMonth: unknown) {
   const context = await requireEmployeeHrRecord();
-  const fallbackWorkDate = resolveAttendanceWorkDate(new Date().toISOString(), "Asia/Dhaka");
-  if (!context.employee) {
-    const month = resolveAttendanceMonth(requestedMonth, fallbackWorkDate);
-    return { month, timeZone: "Asia/Dhaka", ...buildMonthlyAttendance({ month, currentWorkDate: fallbackWorkDate, hireDate: null, attendance: [], approvedLeave: [], schedules: [] }) };
-  }
-  return loadMonthlyAttendance(context.employee.id, context.employee.hire_date ?? null, requestedMonth);
+  if (!context.employee) return null;
+  return loadMonthlyAttendance(context.employee.id, context.employee.hire_date ?? null, requestedMonth, true);
 }
 
 export async function getAdminMonthlyAttendance(employeeId: string, requestedMonth: unknown) {
@@ -29,14 +25,10 @@ export async function getAdminMonthlyAttendance(employeeId: string, requestedMon
   const { data: employee, error } = await db.from("hr_employee_records").select("hire_date")
     .eq("id", employeeId).maybeSingle();
   if (error || !employee) throw new Error("Unable to load the employee’s monthly attendance.");
-  const monthly = await loadMonthlyAttendance(employeeId, employee.hire_date, requestedMonth);
-  const { data: overtime, error: overtimeError } = await db.from("hr_weekend_overtime").select("work_date")
-    .eq("employee_record_id", employeeId).gte("work_date", monthly.range.startDate).lte("work_date", monthly.range.endDate);
-  if (overtimeError) throw new Error("Unable to load approved overtime.");
-  return { ...monthly, approvedOvertime: new Set((overtime ?? []).map((row) => row.work_date)) };
+  return loadMonthlyAttendance(employeeId, employee.hire_date, requestedMonth);
 }
 
-async function loadMonthlyAttendance(employeeId: string, hireDate: string | null, requestedMonth: unknown) {
+async function loadMonthlyAttendance(employeeId: string, hireDate: string | null, requestedMonth: unknown, employeeView = false) {
   const db = createSupabaseAdminClient();
   const scheduleResult = await db
     .from("hr_employee_work_schedules")
@@ -47,12 +39,19 @@ async function loadMonthlyAttendance(employeeId: string, hireDate: string | null
   const schedules = (scheduleResult.data ?? []) as MonthlyScheduleRow[];
   const timeZone = schedules[0]?.timezone ?? "Asia/Dhaka";
   const currentWorkDate = resolveAttendanceWorkDate(new Date().toISOString(), timeZone);
-  const month = resolveAttendanceMonth(requestedMonth, currentWorkDate);
+  const currentMonth = currentWorkDate.slice(0, 7);
+  const earliestMonth = hireDate?.slice(0, 7) || null;
+  const requested = resolveAttendanceMonth(requestedMonth, currentWorkDate);
+  const month = employeeView && (requested > currentMonth || (earliestMonth && requested < earliestMonth))
+    ? currentMonth : requested;
   const { startDate, endDate } = getAttendanceMonthRange(month);
+  const previousDate = new Date(currentWorkDate + "T00:00:00Z");
+  previousDate.setUTCDate(previousDate.getUTCDate() - 1);
+  const attendanceColumns = "id,work_date,status,check_in,check_out,timezone,check_in_variance_minutes,scheduled_weekly_off";
 
-  const [attendanceResult, leaveResult] = await Promise.all([
+  const [attendanceResult, leaveResult, overtime, reviews, settings, clock] = await Promise.all([
     db.from("hr_attendance")
-      .select("id,work_date,status,check_in,check_out,timezone,check_in_variance_minutes")
+      .select(attendanceColumns)
       .eq("employee_record_id", employeeId)
       .gte("work_date", startDate)
       .lte("work_date", endDate)
@@ -64,17 +63,41 @@ async function loadMonthlyAttendance(employeeId: string, hireDate: string | null
       .lte("start_date", endDate)
       .gte("end_date", startDate)
       .order("start_date"),
+    db.from("hr_weekend_overtime").select("work_date,duty_kind,recorded_source").eq("employee_record_id", employeeId)
+      .gte("work_date", startDate).lte("work_date", endDate),
+    db.from("hr_attendance_correction_requests").select("work_date,status,request_kind")
+      .eq("employee_record_id", employeeId).gte("work_date", startDate).lte("work_date", endDate)
+      .or("status.eq.pending,request_kind.eq.late_review").order("created_at", { ascending: false }),
+    employeeView ? db.from("hr_settings").select("late_grace_minutes").eq("id",true).maybeSingle() : { data: null, error: null },
+    employeeView ? db.from("hr_attendance").select(attendanceColumns).eq("employee_record_id", employeeId)
+      .gte("work_date", previousDate.toISOString().slice(0, 10)).lte("work_date", currentWorkDate)
+      .order("work_date", { ascending: false }) : { data: [], error: null },
   ]);
-  if (attendanceResult.error || leaveResult.error) throw new Error("Unable to load your monthly attendance.");
+  if ([attendanceResult, leaveResult, overtime, reviews, settings, clock].some((result) => result.error)) {
+    throw new Error("Unable to load monthly attendance.");
+  }
 
   const attendance = (attendanceResult.data ?? []) as MonthlyAttendanceRow[];
   const approvedLeave = (leaveResult.data ?? []) as MonthlyLeaveRow[];
+  const lateReviews = new Map<string, string>();
+  for (const row of reviews.data ?? []) {
+    const current = lateReviews.get(row.work_date);
+    if (row.status === "approved" || (row.status === "pending" && current !== "approved") || !current) {
+      lateReviews.set(row.work_date, row.status);
+    }
+  }
   return {
     month,
+    currentMonth,
+    earliestMonth,
+    grace: settings.data?.late_grace_minutes ?? 0,
+    clockRows: (clock.data ?? []) as MonthlyAttendanceRow[],
     timeZone,
     attendance,
     approvedLeave,
     schedules,
+    approvedDuty: new Map((overtime.data ?? []).map((row) => [row.work_date, row])),
+    lateReviews,
     ...buildMonthlyAttendance({
       month,
       currentWorkDate,

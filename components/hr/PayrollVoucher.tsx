@@ -5,6 +5,7 @@ import { PrintReportButton } from "@/components/hr/PrintReportButton";
 import { WhatsappDocumentButton } from "@/components/whatsapp/WhatsappDocumentButton";
 import { siteConfig } from "@/config/site";
 import type { getHrPayrollVoucher } from "@/lib/hr/operational";
+import { weekendDutyDates, type PayrollVoucherAttendance, type PayrollVoucherLoan } from "@/lib/hr/payroll-voucher";
 
 const numberWords = ["Zero", "One", "Two", "Three", "Four", "Five", "Six", "Seven", "Eight", "Nine", "Ten", "Eleven", "Twelve", "Thirteen", "Fourteen", "Fifteen", "Sixteen", "Seventeen", "Eighteen", "Nineteen"];
 const tensWords = ["", "", "Twenty", "Thirty", "Forty", "Fifty", "Sixty", "Seventy", "Eighty", "Ninety"];
@@ -44,10 +45,59 @@ function Detail({ label: detailLabel, value }: { label: string; value: string })
   return <p className="grid grid-cols-[8.7rem_0.7rem_1fr] border-b border-dotted border-slate-300 py-1"><strong className="text-blue-950">{detailLabel}</strong><span>:</span><span>{value || "—"}</span></p>;
 }
 
-function VoucherTable({ title, rows, total, currency, tone }: { title: string; rows: Array<{ name: string; amount: number }>; total: number; currency: string; tone: "earning" | "deduction" }) {
+function VoucherTable({ title, rows, total, currency, tone }: { title: string; rows: Array<{ name: string; amount: number; detail?: string }>; total: number; currency: string; tone: "earning" | "deduction" }) {
   return <section className="overflow-hidden border border-blue-200">
     <h2 className="bg-gradient-to-r from-blue-950 to-blue-800 px-3 py-1.5 text-center text-[11px] font-black uppercase tracking-wide text-white">{title}</h2>
-    <table className="w-full table-fixed text-left text-[10px]"><thead className="bg-blue-50 text-blue-950"><tr><th className="w-8 border-b border-r border-blue-200 px-1.5 py-1 text-center">Sl.</th><th className="border-b border-r border-blue-200 px-2 py-1">Particulars</th><th className="w-28 border-b border-blue-200 px-2 py-1 text-right">Amount (BDT)</th></tr></thead><tbody>{rows.map((row, index) => <tr key={`${row.name}-${index}`}><td className="border-b border-r border-blue-100 px-1.5 py-1 text-center">{index + 1}</td><td className="border-b border-r border-blue-100 px-2 py-1">{row.name}</td><td className="border-b border-blue-100 px-2 py-1 text-right tabular-nums">{money(row.amount, currency)}</td></tr>)}</tbody><tfoot><tr className={tone === "earning" ? "bg-sky-50" : "bg-indigo-50"}><th colSpan={2} className="border-r border-blue-200 px-2 py-1.5 text-right text-[10px] uppercase text-blue-950">Total {title}</th><th className="px-2 py-1.5 text-right text-[11px] text-blue-950">{money(total, currency)}</th></tr></tfoot></table>
+    <table className="w-full table-fixed text-left text-[10px]"><thead className="bg-blue-50 text-blue-950"><tr><th className="w-8 border-b border-r border-blue-200 px-1.5 py-1 text-center">Sl.</th><th className="border-b border-r border-blue-200 px-2 py-1">Particulars</th><th className="w-28 border-b border-blue-200 px-2 py-1 text-right">Amount ({currency})</th></tr></thead><tbody>{rows.map((row, index) => <tr key={`${row.name}-${index}`}><td className="border-b border-r border-blue-100 px-1.5 py-1 text-center">{index + 1}</td><td className="border-b border-r border-blue-100 px-2 py-1">{row.name}{row.detail && <small className="block text-[9px] text-slate-600">{row.detail}</small>}</td><td className="border-b border-blue-100 px-2 py-1 text-right tabular-nums">{money(row.amount, currency)}</td></tr>)}</tbody><tfoot><tr className={tone === "earning" ? "bg-sky-50" : "bg-indigo-50"}><th colSpan={2} className="border-r border-blue-200 px-2 py-1.5 text-right text-[10px] uppercase text-blue-950">Total {title}</th><th className="px-2 py-1.5 text-right text-[11px] text-blue-950">{money(total, currency)}</th></tr></tfoot></table>
+  </section>;
+}
+
+function LoanSummary({ loan, paid }: { loan: PayrollVoucherLoan; paid: boolean }) {
+  const total = loan.total_installments;
+  const installment = loan.installment_number ? `${loan.installment_number}${total ? ` of ${total}` : ""}` : "—";
+  const fields = [
+    ["Original loan", money(loan.original_amount, loan.currency)],
+    ["Balance before this payroll", money(loan.before, loan.currency)],
+    ["Installment", installment + (loan.due_date ? ` · ${date(loan.due_date)}` : "")],
+    ["This payroll deduction", money(loan.deduction, loan.currency)],
+    ["Installments remaining", !loan.stale && total ? String(loan.remaining_installments) : "—"],
+    [paid ? "Balance after payment" : "Projected balance after payment", loan.stale ? "—" : money(loan.after, loan.currency)],
+  ];
+  return <section className="mx-5 mt-3 border border-blue-200 text-[10px]">
+    <h2 className="bg-blue-50 px-3 py-1.5 font-black text-blue-950">
+      {loan.category === "salary_advance" ? "Salary Advance Summary" : "Loan Summary"} · {loan.reference}
+    </h2>
+    <dl className="grid grid-cols-3 gap-x-3 gap-y-1.5 px-3 py-2">
+      {fields.map(([key, value]) => <div key={key}><dt className="text-slate-600">{key}</dt><dd className="font-semibold tabular-nums">{value}</dd></div>)}
+    </dl>
+    {loan.stale && <p className="px-3 pb-2 text-amber-900">The loan changed. Recalculate the payroll to refresh the projected balance.</p>}
+  </section>;
+}
+
+function AttendanceSummary({ attendance, currency, status, lateDeduction, absenceDeduction }: {
+  attendance: PayrollVoucherAttendance; currency: string; status: string;
+  lateDeduction: number | null; absenceDeduction: number | null;
+}) {
+  const count = (value: number) => attendance.schedule_complete ? String(value) : "—";
+  const deduction = (value: number | null) => value === null ? "Not recorded" : money(value, currency);
+  const fields = [
+    ["Scheduled workdays", count(attendance.working_days)],
+    ["Duty days in total", count(attendance.regular_duty_days + attendance.weekly_off_duty_days)],
+    ["Regular duty days", count(attendance.regular_duty_days)],
+    ["Weekly off days", count(attendance.weekly_off_days)],
+    ["Weekly off days worked", attendance.schedule_complete ? `${attendance.weekly_off_duty_days} · ${attendance.approved_weekly_off_duty_days} approved` : "—"],
+    ["Leave days", count(attendance.leave_days)],
+    ["Late days / deduction", `${count(attendance.late_days)} · ${deduction(lateDeduction)}`],
+    ["Absent days / deduction", `${count(attendance.absent_days)} · ${deduction(absenceDeduction)}`],
+    ["Attendance unrecorded", count(attendance.unrecorded_days)],
+  ];
+  return <section className="mx-5 mt-3 border border-blue-200 text-[10px]">
+    <h2 className="bg-blue-50 px-3 py-1.5 font-black text-blue-950">Attendance Summary</h2>
+    <dl className="grid grid-cols-3 gap-x-3 gap-y-1.5 px-3 py-2">
+      {fields.map(([key, value]) => <div key={key}><dt className="text-slate-600">{key}</dt><dd className="font-semibold tabular-nums">{value}</dd></div>)}
+    </dl>
+    {!attendance.schedule_complete && <p className="px-3 pb-2 text-amber-900">Work schedule is incomplete for this period.</p>}
+    {status === "paid" && !attendance.captured_at_payment && <p className="px-3 pb-2 text-slate-600">Attendance shown from current records for this historical payroll.</p>}
   </section>;
 }
 
@@ -60,12 +110,33 @@ export function PayrollVoucher({ voucher, printOnly = false }: {
   const deductionComponents = voucher.components.filter((component) => component.type === "deduction");
   const listedEarnings = earningComponents.reduce((total, component) => total + component.amount, 0);
   const listedDeductions = deductionComponents.reduce((total, component) => total + component.amount, 0);
-  const earnings = [{ name: "Basic Salary", amount: voucher.baseSalary }, ...earningComponents];
-  const deductions = [...deductionComponents];
+  const earnings: Array<{ name: string; amount: number; detail?: string }> = [
+    { name: "Basic Salary", amount: voucher.baseSalary },
+    ...earningComponents.map((component) => {
+      if (component.name !== "Approved weekend overtime") return component;
+      const dates = weekendDutyDates(component.notes);
+      const flatRate = voucher.currency === "BDT" && component.amount === dates.length * 800;
+      return {
+        name: "Weekend Duty Pay",
+        amount: component.amount,
+        detail: dates.length ? `${dates.length} ${dates.length === 1 ? "day" : "days"}${flatRate ? ` × ${money(800, voucher.currency)}` : ""} · ${dates.map(date).join(", ")}` : undefined,
+      };
+    }),
+  ];
+  const attendanceAmounts = [["Late deduction", voucher.lateDeduction], ["Absence deduction", voucher.absenceDeduction]] as const;
+  const attendanceDeduction = (voucher.lateDeduction ?? 0) + (voucher.absenceDeduction ?? 0);
+  const deductions = deductionComponents.flatMap((component) => {
+    if (component.name !== "Deduction" || attendanceDeduction <= 0) return [{ name: component.name, amount: component.amount }];
+    const other = Math.round((component.amount - attendanceDeduction) * 100) / 100;
+    return [
+      ...attendanceAmounts.flatMap(([name, amount]) => amount && amount > 0 ? [{ name, amount }] : []),
+      ...(other > 0 ? [{ name: "Other Deductions", amount: other }] : []),
+    ];
+  });
   const remainingEarnings = Math.max(0, voucher.grossPay - voucher.baseSalary - listedEarnings);
   const remainingDeductions = Math.max(0, voucher.deductions - listedDeductions);
   if (remainingEarnings > 0) earnings.push({ name: "Other Earnings", amount: remainingEarnings });
-  if (remainingDeductions > 0) deductions.push({ id: "other-deductions", type: "deduction", name: "Other Deductions", amount: remainingDeductions });
+  if (remainingDeductions > 0) deductions.push({ name: "Other Deductions", amount: remainingDeductions });
 
   return <main className="min-h-screen bg-slate-200 p-5 text-slate-950 print:bg-white print:p-0">
     <style>{`
@@ -97,6 +168,11 @@ export function PayrollVoucher({ voucher, printOnly = false }: {
       </section>
 
       <section className="mx-5 mt-3 grid grid-cols-2 gap-1"><VoucherTable title="Earnings" rows={earnings} total={voucher.grossPay} currency={voucher.currency} tone="earning" /><VoucherTable title="Deductions" rows={deductions} total={voucher.deductions} currency={voucher.currency} tone="deduction" /></section>
+
+      {voucher.loans.map((loan) => <LoanSummary key={loan.reference} loan={loan} paid={voucher.status === "paid"} />)}
+
+      <AttendanceSummary attendance={voucher.attendance} currency={voucher.currency} status={voucher.status}
+        lateDeduction={voucher.lateDeduction} absenceDeduction={voucher.absenceDeduction} />
 
       <section className="mx-5 mt-3 grid grid-cols-[.78fr_1.22fr] gap-2"><div className="flex items-center justify-between bg-blue-950 px-4 py-2 text-white"><strong className="text-sm uppercase tracking-wide">Net Payable</strong><strong className="text-lg tabular-nums">{money(voucher.netPay, voucher.currency)}</strong></div><div className="border border-blue-300 px-4 py-2"><strong className="text-blue-950">In Words (BDT): </strong><span className="italic">{amountInWords(voucher.netPay)}</span></div></section>
 

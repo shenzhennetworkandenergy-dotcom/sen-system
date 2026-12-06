@@ -17,6 +17,7 @@ export type MonthlyAttendanceRow = {
   check_out: string | null;
   timezone: string;
   check_in_variance_minutes: number | null;
+  scheduled_weekly_off?: boolean | null;
 };
 
 export type MonthlyLeaveRow = {

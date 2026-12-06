@@ -217,8 +217,8 @@ export function QuotationBuilder({
 
   return (
     <>
-      {mode === "create" && canCreateCustomer ? <details className="mb-5 rounded-2xl border bg-[var(--surface)] p-4" open>
-        <summary className="cursor-pointer font-bold">Add a new customer</summary>
+      {mode === "create" && canCreateCustomer ? <details className="mb-5 rounded-2xl border bg-[var(--surface)] p-4">
+        <summary className="-mx-2 cursor-pointer rounded-lg bg-[var(--muted-surface)] px-2 py-1.5 font-bold text-[var(--primary)] focus-visible:outline-2 focus-visible:outline-offset-2">Add a new customer</summary>
         <form
           key={customerState.customer?.id ?? "new-customer"}
           action={customerFormAction}

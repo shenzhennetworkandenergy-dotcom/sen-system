@@ -329,6 +329,8 @@ export async function reviewCorrectionAction(form: FormData) {
     requested_decision:decision, requested_note:text(form,"review_note"),
   });
   if (report("Correction review failed",error)) return finish(form,"error","Unable to review attendance correction.");
+  revalidatePath("/employee/hr/attendance");
+  revalidatePath("/admin/hr/payroll");
   finish(form,"success",`Attendance correction ${decision}.`);
 }
 
@@ -382,7 +384,7 @@ export async function approveWeekendOvertimeAction(form: FormData) {
   const workDate = text(form, "work_date");
   const query = new URLSearchParams({ employee: employeeId, month: workDate.slice(0, 7) });
   let kind = "success";
-  let message = "Weekend overtime approved. It will be included in the payroll for this period.";
+  let message = "Weekend duty approved. It will be included in the payroll for this period.";
   if (!/^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(employeeId) ||
     !/^\d{4}-\d{2}-\d{2}$/.test(workDate)) {
     kind = "error";
@@ -394,9 +396,44 @@ export async function approveWeekendOvertimeAction(form: FormData) {
     if (error) { kind = "error"; message = error.message; }
   }
   revalidatePath("/admin/hr/attendance");
+  revalidatePath("/employee/hr/attendance");
   revalidatePath("/admin/hr/payroll");
   query.set(kind, message);
   redirect(`/admin/hr/attendance?${query}#monthly-attendance`);
+}
+
+export async function recordManualDutyAction(form: FormData) {
+  const { profile } = await requireHrAdmin();
+  const employeeId = text(form, "employee_record_id");
+  const workDate = text(form, "work_date");
+  const dutyKind = text(form, "duty_kind");
+  const validEmployee = /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(employeeId);
+  const validDate = /^\d{4}-\d{2}-\d{2}$/.test(workDate);
+  const query = new URLSearchParams();
+  if (validEmployee) query.set("employee",employeeId);
+  if (validDate) query.set("month",workDate.slice(0,7));
+
+  let error: string | null = null;
+  if (!validEmployee || !validDate || !["weekly_off","workday_extra"].includes(dutyKind)) {
+    error = "Choose an employee, work date and duty type.";
+  } else {
+    const result = await createSupabaseAdminClient().rpc("record_hr_manual_duty", {
+      actor_profile_id: profile.id, requested_employee_id: employeeId, requested_work_date: workDate,
+      requested_duty_kind: dutyKind, requested_note: nullable(form,"duty_note"),
+    });
+    if (result.error) error = result.error.code === "P0001" ? result.error.message : "Unable to record the verified duty.";
+  }
+  revalidatePath("/admin/hr/attendance");
+  revalidatePath("/employee/hr/attendance");
+  revalidatePath("/admin/hr/payroll");
+  if (error) {
+    query.set("duty_review","1");
+    if (validDate) query.set("duty_date",workDate);
+    if (dutyKind === "workday_extra") query.set("duty_type",dutyKind);
+  }
+  query.set(error ? "error" : "success", error ?? (dutyKind === "weekly_off"
+    ? "Weekend duty recorded and approved for payroll." : "Extra duty recorded for this workday."));
+  redirect(`/admin/hr/attendance?${query}#${error ? "record-employee-duty" : "monthly-attendance"}`);
 }
 
 export async function savePerformanceAction(form: FormData) {

@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
 import { useFormStatus } from "react-dom";
 import { EmployeeCombobox } from "./EmployeeCombobox";
@@ -27,11 +28,15 @@ export function PayrollDraftForm({ employees, initial }: { employees: EmployeeOp
   const [allowance, setAllowance] = useState(initial?.allowance ?? "0");
   const [bonus, setBonus] = useState(initial?.bonus ?? "0");
   const [manual, setManual] = useState(initial?.manual ?? "0");
+  const [lateDeduction, setLateDeduction] = useState(initial?.lateDeduction ?? "");
+  const [absenceDeduction, setAbsenceDeduction] = useState(initial?.absenceDeduction ?? "");
   const [effective, setEffective] = useState(initial?.effective ?? "");
   const [confirmed, setConfirmed] = useState(false);
   const [context, setContext] = useState<PayrollAutofill | null>(null);
   const [contextError, setContextError] = useState("");
-  const [quoteResult, setQuoteResult] = useState<{ key: string; quote?: PayrollQuote; error?: string } | null>(null);
+  const [quoteResult, setQuoteResult] = useState<{
+    key: string; scope: string; usesRule?: boolean; quote?: PayrollQuote; error?: string;
+  } | null>(null);
   const selection = useRef(0);
 
   async function selectEmployee(id: string) {
@@ -54,7 +59,9 @@ export function PayrollDraftForm({ employees, initial }: { employees: EmployeeOp
     return () => { active = false; };
   }, [initial]);
 
-  const quoteKey = JSON.stringify([employeeId, start, end, effective, currency, base, allowance, bonus, manual, initial?.id]);
+  const quoteKey = JSON.stringify([employeeId, start, end, effective, currency, base, allowance, bonus, manual, lateDeduction, absenceDeduction, initial?.id]);
+  const ruleScope = JSON.stringify([employeeId,start,end,currency]);
+  const showManualAttendance = quoteResult?.scope === ruleScope && quoteResult.usesRule === false;
   const ready = !!(employeeId && start && end && effective && currency && base);
   const quote = quoteResult?.key === quoteKey ? quoteResult.quote : undefined;
   const quoteError = quoteResult?.key === quoteKey ? quoteResult.error : undefined;
@@ -62,12 +69,15 @@ export function PayrollDraftForm({ employees, initial }: { employees: EmployeeOp
     if (!ready) return;
     let active = true;
     const timer = setTimeout(() => {
-      getPayrollQuoteAction({ employeeId, start, end, effective, currency, base, allowance, bonus, manual, payrollId: initial?.id })
-        .then(data => { if (active) setQuoteResult({ key: quoteKey, quote: data }); })
-        .catch(error => { if (active) setQuoteResult({ key: quoteKey, error: error instanceof Error ? error.message : "Unable to validate deductions." }); });
+      getPayrollQuoteAction({ employeeId, start, end, effective, currency, base, allowance, bonus, manual, lateDeduction, absenceDeduction, payrollId: initial?.id })
+        .then(data => { if (active) setQuoteResult({ key: quoteKey, scope: ruleScope, usesRule: Boolean(data.attendance), quote: data }); })
+        .catch(error => { if (active) setQuoteResult(previous => ({
+          key: quoteKey, scope: ruleScope, usesRule: previous?.scope === ruleScope ? previous.usesRule : undefined,
+          error: error instanceof Error ? error.message : "Unable to validate deductions.",
+        })); });
     }, 250);
     return () => { active = false; clearTimeout(timer); };
-  }, [ready, quoteKey, employeeId, start, end, effective, currency, base, allowance, bonus, manual, initial?.id]);
+  }, [ready, quoteKey, ruleScope, employeeId, start, end, effective, currency, base, allowance, bonus, manual, lateDeduction, absenceDeduction, initial?.id]);
 
   const format = (value: number) => `${currency} ${Number(value).toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
   const review = !initial && context?.review_reason;
@@ -82,7 +92,11 @@ export function PayrollDraftForm({ employees, initial }: { employees: EmployeeOp
       <label className="text-sm font-semibold">Base salary<input type="number" min="0" step=".01" name="base_salary" value={base} onChange={e => setBase(e.target.value)} required className={hrField}/></label>
       <label className="text-sm font-semibold">Allowance<input type="number" min="0" step=".01" name="allowance" value={allowance} onChange={e => setAllowance(e.target.value)} className={hrField}/></label>
       <label className="text-sm font-semibold">Bonus<input type="number" min="0" step=".01" name="bonus" value={bonus} onChange={e => setBonus(e.target.value)} className={hrField}/></label>
-      <label className="text-sm font-semibold">Manual deduction (excludes loans)<input type="number" min="0" step=".01" name="deduction" value={manual} onChange={e => setManual(e.target.value)} className={hrField}/></label>
+      <label className="text-sm font-semibold">Other manual deductions<input type="number" min="0" step=".01" name="deduction" value={manual} onChange={e => setManual(e.target.value)} className={hrField}/></label>
+      {showManualAttendance && <>
+        <label className="text-sm font-semibold">Manual late deduction<input type="number" min="0" step=".01" name="late_deduction" value={lateDeduction} onChange={e => setLateDeduction(e.target.value)} placeholder="Not recorded" className={hrField}/></label>
+        <label className="text-sm font-semibold">Manual absence deduction<input type="number" min="0" step=".01" name="absence_deduction" value={absenceDeduction} onChange={e => setAbsenceDeduction(e.target.value)} placeholder="Not recorded" className={hrField}/></label>
+      </>}
       <label className="text-sm font-semibold">Enrolled currency<input name="currency" value={currency} readOnly required className={hrField}/></label>
       <label className="text-sm font-semibold">Payment effective date<input type="date" name="payment_effective_date" value={effective} onChange={e => { setEffective(e.target.value); setConfirmed(false); }} required className={hrField}/></label>
       <label className="text-sm font-semibold md:col-span-2">Notes / manual review reason<textarea name="notes" defaultValue={initial?.notes ?? ""} required={Boolean(review || (context && Number(base) !== Number(context.base_salary)))} minLength={review ? 10 : undefined} className={hrField}/></label>
@@ -91,16 +105,35 @@ export function PayrollDraftForm({ employees, initial }: { employees: EmployeeOp
       {contextError ? <p role="alert" className="text-red-700">{contextError}</p> : null}
       {context?.salary_review ? <p role="alert" className="text-amber-800">{context.salary_review}</p> : null}
       {review ? <p className="text-amber-800">{review} Enter a reviewed period and explain it in Notes.</p> : null}
-      {!effective ? <p>Select and confirm the payment date. No date is assumed.</p> : ready && !quote && !quoteError ? <p>Validating loan plan…</p> : null}
+      {!effective ? <p>Select and confirm the payment date. No date is assumed.</p> : ready && !quote && !quoteError ? <p>Calculating payroll deductions…</p> : null}
       {quoteError ? <p role="alert" className="text-red-700">{quoteError}</p> : null}
       {quote ? <>
+        <section className="rounded-xl border p-3" aria-label="Attendance deductions">
+          <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
+            <h3 className="font-semibold">Attendance deductions</h3>
+            <Link className="font-semibold underline" href={`/admin/hr/payroll/attendance-deduction-rules?employee=${employeeId}&month=${start.slice(0,7)}`}>View employee rule</Link>
+          </div>
+          {quote.attendance ? <>
+            {quote.attendance.review_reason && <p className="mb-2 text-amber-900">{quote.attendance.review_reason}</p>}
+            <dl className="grid gap-2 sm:grid-cols-3">
+              <div><dt>Late deduction</dt><dd className="font-semibold">{format(quote.attendance.late_deduction)}</dd>
+                <p className="text-xs">{quote.attendance.late_days} late days · {quote.attendance.late_units} chargeable {quote.attendance.late_units === 1 ? "group" : "groups"}
+                  {quote.attendance.pending_late_days > 0 && ` · ${quote.attendance.pending_late_days} pending review`}</p></div>
+              <div><dt>Absence deduction</dt><dd className="font-semibold">{format(quote.attendance.absence_deduction)}</dd>
+                <p className="text-xs">{quote.attendance.absent_days} recorded absent days</p></div>
+              <div><dt>Daily base rate</dt><dd className="font-semibold">{format(quote.attendance.daily_rate)}</dd>
+                <p className="text-xs">{quote.attendance.scheduled_workdays} scheduled workdays</p></div>
+            </dl>
+          </> : <p className="text-sm text-[var(--muted-text)]">No employee rule is set for this salary period. Attendance deductions can be entered manually.</p>}
+        </section>
         {quote.overtime_dates && <p className="rounded-lg bg-teal-50 p-3 text-teal-900">
-          <strong>Approved weekend overtime {format(quote.overtime)}</strong> · {quote.overtime_dates}
+          <strong>Weekend Duty Pay {format(quote.overtime)}</strong> · {quote.overtime_dates}
+          {Number(bonus) > 0 && <span className="block">If Bonus already includes weekend duty pay, reduce Bonus by that amount before saving.</span>}
         </p>}
         <div className="overflow-x-auto"><table className="w-full text-left text-sm"><caption className="py-2 text-left font-semibold">Automatic loan / advance deductions — effective {quote.effective_date}</caption><thead><tr>{["Reference", "Installment", "Due", "Original", "This payroll", "Outstanding before payment"].map(label => <th key={label} className="border-b p-2">{label}</th>)}</tr></thead><tbody>{quote.installments.map(row => <tr key={row.installment_id}><td className="p-2">{row.reference}<span className="block text-xs">{row.category === "salary_advance" ? "Salary advance" : "Employee loan"}</span></td><td className="p-2">{row.installment_number}</td><td className="p-2">{row.due_date}</td><td className="p-2">{format(row.original_amount)}</td><td className="p-2 font-semibold">{format(row.amount)}</td><td className="p-2">{format(row.outstanding)}</td></tr>)}</tbody></table></div>
         {!quote.installments.length ? <p>No unreserved installment is eligible for this payment date.</p> : null}
         <p className="text-xs">Only disbursed active loans with approved schedules qualify. Installments reserved by another active payroll are excluded. Balance fractions below one cent are never rounded up.</p>
-        <dl className="grid gap-2 rounded-xl border p-3 sm:grid-cols-3">{[["Gross salary", quote.gross], ["Automatic deduction", quote.automatic], ["Manual deduction", quote.manual], ["Total deduction", quote.deductions], ["Net salary", quote.net]].map(([label, value]) => <div key={String(label)}><dt>{label}</dt><dd className="font-semibold">{format(Number(value))}</dd></div>)}</dl>
+        <dl className="grid gap-2 rounded-xl border p-3 sm:grid-cols-3">{[["Gross salary", quote.gross], ["Loan deduction", quote.automatic], ["Attendance deduction", quote.attendance_deductions], ["Other manual deductions", quote.manual], ["Total deduction", quote.deductions], ["Net salary", quote.net]].map(([label, value]) => <div key={String(label)}><dt>{label}</dt><dd className="font-semibold">{format(Number(value))}</dd></div>)}</dl>
         {quote.net < 0 ? <p role="alert" className="text-red-700">Deductions cannot make net salary negative.</p> : null}
       </> : null}
     </div>

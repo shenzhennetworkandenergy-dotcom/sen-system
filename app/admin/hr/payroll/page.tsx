@@ -28,6 +28,7 @@ export default async function PayrollPage({ searchParams }: { searchParams: Prom
   ]);
   const generated = new Set(monthlyRun?.outcomes.filter((item) => item.status === "generated").map((item) => item.payroll_id));
   return <HrPage title="Payroll" subtitle="Prepare, approve and mark employee payroll records as paid." success={params.success} error={params.error}>
+    <div className="mb-4"><Link className={hrSecondary + " inline-block"} href="/admin/hr/payroll/attendance-deduction-rules">Attendance Deduction Rules</Link></div>
     <MonthlyPayrollSummary run={monthlyRun} employees={employees}/>
     <PayrollDraftForm employees={employees}/>
     <section className="mt-5 space-y-3">{rows.map(row => {
@@ -38,6 +39,7 @@ export default async function PayrollPage({ searchParams }: { searchParams: Prom
       const paymentProofs = (Array.isArray(row.hr_payroll_payment_proofs) ? row.hr_payroll_payment_proofs : []) as PaymentProof[];
       const automaticComponents = new Set(deductions.map(d => d.payroll_component_id));
       const amount = (name: string) => String(components.filter(c => c.name === name && !automaticComponents.has(c.id)).reduce((sum, c) => sum + Number(c.amount), 0));
+      const otherManual = Math.max(0, Number(amount("Deduction")) - Number(row.late_deduction ?? 0) - Number(row.absence_deduction ?? 0)).toFixed(2);
       return <article key={row.id} className={hrCard}>
         <div className="flex flex-wrap items-start justify-between gap-4">
           <div><strong>{employeeName}</strong>
@@ -46,7 +48,7 @@ export default async function PayrollPage({ searchParams }: { searchParams: Prom
             <p className="mt-1 text-sm">{generated.has(row.id) && row.status === "draft" ? "Proposed payment date" : "Payment effective date"}: <strong>{row.payment_effective_date || "Not recorded (historical / manual review required)"}</strong></p>
             {row.paid_at ? <p className="text-xs text-[var(--muted-text)]">Actual payment posting: {row.paid_at}</p> : null}
             {components.filter((component) => component.name === "Approved weekend overtime").map((component) =>
-              <p key={component.id} className="text-sm font-semibold text-teal-800">Approved weekend overtime · {row.currency} {component.amount}</p>)}
+              <p key={component.id} className="text-sm font-semibold text-teal-800">Weekend Duty Pay · {row.currency} {component.amount}</p>)}
           </div>
           <div className="flex flex-wrap items-center gap-2"><span className="capitalize">{row.status}</span>
             <Link href={`/admin/hr/payroll/${row.id}/voucher`} className={hrSecondary}>Print Payroll Voucher</Link>
@@ -70,7 +72,7 @@ export default async function PayrollPage({ searchParams }: { searchParams: Prom
           </ul>
         </div>}
         {deductions.length ? <div className="mt-3 overflow-x-auto"><table className="w-full text-left text-xs"><caption className="py-2 text-left font-semibold">Loan / advance installment snapshot (balance moves only at Paid)</caption><thead><tr>{["Reference", "Sequence", "Due date", "Original amount", "Scheduled deduction", "Outstanding at planning", "Reservation"].map(label => <th className="border-b p-2" key={label}>{label}</th>)}</tr></thead><tbody>{deductions.map(d => <tr key={d.id}><td className="p-2">{relation(d.receivable_accounts)?.receivable_number}</td><td className="p-2">{d.installment_number ?? "Legacy — review"}</td><td className="p-2">{d.installment_due_date ?? "Not recorded"}</td><td className="p-2">{d.original_installment_amount ?? "Not recorded"}</td><td className="p-2 font-semibold">{row.currency} {d.planned_deduction_amount}</td><td className="p-2">{d.outstanding_at_plan ?? "Not recorded"}</td><td className="p-2">{d.status}</td></tr>)}</tbody></table></div> : null}
-        {row.status === "draft" ? <details id={`edit-payroll-${row.id}`} open={params.edit === row.id} className="mt-4 scroll-mt-24"><summary className="cursor-pointer font-semibold">Edit draft / re-confirm payment date</summary><div className="mt-3"><PayrollDraftForm employees={employees} initial={{ id: row.id, employeeId: row.employee_record_id, start: row.period_start, end: row.period_end, effective: row.payment_effective_date || "", base: String(row.base_salary), allowance: amount("Allowance"), bonus: amount("Bonus"), manual: amount("Deduction"), currency: row.currency, notes: row.notes || "", updatedAt: row.updated_at }}/></div></details> : null}
+        {row.status === "draft" ? <details id={`edit-payroll-${row.id}`} open={params.edit === row.id} className="mt-4 scroll-mt-24"><summary className="cursor-pointer font-semibold">Edit draft / re-confirm payment date</summary><div className="mt-3"><PayrollDraftForm employees={employees} initial={{ id: row.id, employeeId: row.employee_record_id, start: row.period_start, end: row.period_end, effective: row.payment_effective_date || "", base: String(row.base_salary), allowance: amount("Allowance"), bonus: amount("Bonus"), manual: otherManual, lateDeduction: row.late_deduction == null ? "" : String(row.late_deduction), absenceDeduction: row.absence_deduction == null ? "" : String(row.absence_deduction), currency: row.currency, notes: row.notes || "", updatedAt: row.updated_at }}/></div></details> : null}
       </article>;
     })}{!rows.length ? <p className={hrCard}>No payroll records yet.</p> : null}</section>
   </HrPage>;

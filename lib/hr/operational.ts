@@ -1,6 +1,6 @@
 import "server-only";
 
-import { payrollVoucherNumber } from "@/lib/hr/payroll-voucher";
+import { payrollVoucherNumber, type PayrollVoucherAttendance, type PayrollVoucherLoan } from "@/lib/hr/payroll-voucher";
 import { createSupabaseAdminClient } from "@/lib/supabase/admin";
 import { buildEmployeeOptions } from "./form-options";
 import type { MonthlyPayrollRun } from "./payroll-autofill";
@@ -153,6 +153,14 @@ export async function getHrAttendance(date = new Date().toISOString().slice(0,10
   return { date, rows: rows.data ?? [], corrections: corrections.data ?? [], settings:settings.data };
 }
 
+export async function getPendingWeekendDuty() {
+  const result = await createSupabaseAdminClient().rpc("hr_pending_weekend_duty");
+  return (checked("Unable to load weekend duty awaiting review.",result) ?? []) as Array<{
+    employee_record_id: string; employee_number: string; full_name: string | null;
+    work_date: string; check_in: string; timezone: string;
+  }>;
+}
+
 export async function getHrLeave() {
   const db = createSupabaseAdminClient();
   const [requests, balances, types] = await Promise.all([
@@ -191,6 +199,8 @@ type VoucherPayrollRow = {
   base_salary: number | string;
   gross_pay: number | string;
   deductions: number | string;
+  late_deduction: number | string | null;
+  absence_deduction: number | string | null;
   net_pay: number | string;
   currency: string;
   status: string;
@@ -198,7 +208,7 @@ type VoucherPayrollRow = {
   created_at: string;
   created_by: string;
   approved_by: string | null;
-  hr_payroll_components: Array<{ id: string; component_type: string; name: string; amount: number | string }> | null;
+  hr_payroll_components: Array<{ id: string; component_type: string; name: string; amount: number | string; notes: string | null }> | null;
   hr_employee_records: VoucherRelation<{
     profile_id: string;
     employee_number: string;
@@ -215,7 +225,7 @@ type VoucherPayrollRow = {
 export async function getHrPayrollVoucher(payrollId: string, employeeProfileId?: string) {
   const db = createSupabaseAdminClient();
   const result = await db.from("hr_payroll_records").select(
-    "id,period_start,period_end,base_salary,gross_pay,deductions,net_pay,currency,status,notes,created_at,created_by,approved_by,hr_payroll_components(id,component_type,name,amount),hr_employee_records!inner(profile_id,employee_number,job_title,employment_type,hire_date,profiles:profiles!hr_employee_records_profile_id_fkey(full_name),hr_departments(name),hr_designations(name),work_locations(name))",
+    "id,period_start,period_end,base_salary,gross_pay,deductions,late_deduction,absence_deduction,net_pay,currency,status,notes,created_at,created_by,approved_by,hr_payroll_components(id,component_type,name,amount,notes),hr_employee_records!inner(profile_id,employee_number,job_title,employment_type,hire_date,profiles:profiles!hr_employee_records_profile_id_fkey(full_name),hr_departments(name),hr_designations(name),work_locations(name))",
   ).eq("id", payrollId).maybeSingle();
   const row = checked("Unable to load payroll voucher.", result) as VoucherPayrollRow | null;
   if (!row) return null;
@@ -223,9 +233,11 @@ export async function getHrPayrollVoucher(payrollId: string, employeeProfileId?:
   if (!employee || (employeeProfileId && employee.profile_id !== employeeProfileId)) return null;
 
   const actorIds = [row.created_by, row.approved_by].filter((id): id is string => Boolean(id));
-  const actorsResult = actorIds.length
-    ? await db.from("profiles").select("id,full_name,email").in("id", actorIds)
-    : { data: [], error: null };
+  const [actorsResult, loansResult, attendanceResult] = await Promise.all([
+    actorIds.length ? db.from("profiles").select("id,full_name,email").in("id", actorIds) : { data: [], error: null },
+    db.rpc("hr_payroll_voucher_loans", { requested_payroll_id: row.id }),
+    db.rpc("hr_payroll_voucher_attendance", { requested_payroll_id: row.id }),
+  ]);
   const actors = checked("Unable to load payroll voucher signatories.", actorsResult) ?? [];
   const actorNames = new Map(actors.map((actor) => [actor.id, actor.full_name || actor.email || "—"]));
   const profile = voucherRelation(employee.profiles);
@@ -247,11 +259,16 @@ export async function getHrPayrollVoucher(payrollId: string, employeeProfileId?:
     currency: row.currency,
     status: row.status,
     notes: row.notes,
+    loans: (checked("Unable to load payroll voucher loan details.", loansResult) ?? []) as PayrollVoucherLoan[],
+    attendance: checked("Unable to load payroll voucher attendance.", attendanceResult) as PayrollVoucherAttendance,
+    lateDeduction: row.late_deduction == null ? null : Number(row.late_deduction),
+    absenceDeduction: row.absence_deduction == null ? null : Number(row.absence_deduction),
     components: components.map((component) => ({
       id: component.id,
       type: component.component_type === "deduction" ? "deduction" as const : "earning" as const,
       name: component.name,
       amount: Number(component.amount),
+      notes: component.notes,
     })),
     employee: {
       number: employee.employee_number,

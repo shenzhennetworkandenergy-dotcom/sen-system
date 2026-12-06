@@ -20,6 +20,7 @@ const money = (value: string) => {
   if (!/^\d{1,14}(\.\d{1,2})?$/.test(value)) throw new Error("Enter a nonnegative amount with at most two decimal places.");
   return value;
 };
+const optionalMoney = (value: string) => value.trim() ? money(value.trim()) : null;
 const date = (value: string) => {
   if (!/^\d{4}-\d{2}-\d{2}$/.test(value)) throw new Error("Choose a valid date.");
   return value;
@@ -36,13 +37,17 @@ export async function getPayrollAutofillAction(employeeId: string): Promise<Payr
 
 export async function getPayrollQuoteAction(input: {
   employeeId: string; effective: string; currency: string; base: string;
-  allowance: string; bonus: string; manual: string; start: string; end: string; payrollId?: string;
+  allowance: string; bonus: string; manual: string; lateDeduction: string; absenceDeduction: string;
+  start: string; end: string; payrollId?: string;
 }): Promise<PayrollQuote> {
   const { profile } = await requireHrAdmin();
-  const { data, error } = await createSupabaseAdminClient().rpc("hr_payroll_quote_with_overtime", {
+  const { data, error } = await createSupabaseAdminClient().rpc("quote_hr_payroll_with_deduction_rules", {
     actor_profile_id: profile.id, requested_employee_id: uuid(input.employeeId),
     effective_date: date(input.effective), requested_currency: input.currency,
-    base: money(input.base), allowance: money(input.allowance || "0"), bonus: money(input.bonus || "0"), manual: money(input.manual || "0"),
+    base: money(input.base), allowance: money(input.allowance || "0"), bonus: money(input.bonus || "0"),
+    manual: money(input.manual || "0"),
+    manual_late: optionalMoney(input.lateDeduction),
+    manual_absence: optionalMoney(input.absenceDeduction),
     excluded_payroll_id: input.payrollId ? uuid(input.payrollId) : null,
     period_start: date(input.start), period_end: date(input.end),
   });
@@ -50,16 +55,51 @@ export async function getPayrollQuoteAction(input: {
   return data as PayrollQuote;
 }
 
+export async function saveAttendanceDeductionRuleAction(form: FormData) {
+  const { profile } = await requireHrAdmin();
+  const employee = field(form,"employee_record_id");
+  const month = field(form,"effective_month");
+  const query = new URLSearchParams({ employee, month });
+  let error: string | null = null;
+  try {
+    if (!/^[1-9]\d{3}-(?:0[1-9]|1[0-2])$/.test(month)) throw new Error("Choose a valid salary month.");
+    const lateMode = field(form,"late_mode");
+    const absenceMode = field(form,"absence_mode");
+    const modes = ["none","fixed","daily_rate"];
+    if (!modes.includes(lateMode) || !modes.includes(absenceMode)) throw new Error("Choose a deduction method.");
+    const lateEvery = Number(field(form,"late_every"));
+    if (lateMode !== "none" && (!Number.isInteger(lateEvery) || lateEvery<1 || lateEvery>2147483647)) {
+      throw new Error("Enter the number of late days per deduction.");
+    }
+    const result = await createSupabaseAdminClient().rpc("save_hr_attendance_deduction_rule", {
+      actor_profile_id: profile.id, requested_employee_id: uuid(employee), requested_month: month + "-01",
+      requested_late_every: lateMode === "none" ? null : lateEvery, requested_late_mode: lateMode,
+      requested_late_amount: lateMode === "fixed" ? money(field(form,"late_amount")) : null,
+      requested_absence_mode: absenceMode,
+      requested_absence_amount: absenceMode === "fixed" ? money(field(form,"absence_amount")) : null,
+    });
+    if (result.error) throw new Error(result.error.code === "P0001" ? result.error.message : "Unable to save attendance deduction rules.");
+  } catch (caught) {
+    error = caught instanceof Error ? caught.message : "Unable to save attendance deduction rules.";
+  }
+  query.set(error ? "error" : "success",error ?? "Attendance deduction rules saved.");
+  revalidatePath("/admin/hr/payroll");
+  revalidatePath("/admin/hr/payroll/attendance-deduction-rules");
+  redirect("/admin/hr/payroll/attendance-deduction-rules?" + query);
+}
+
 export async function savePayrollDraftV1(form: FormData) {
   const { profile } = await requireHrAdmin();
   let message = "Draft payroll saved. No repayment was posted."; let kind = "success";
   try {
     if (form.get("effective_date_confirmed") !== "on") throw new Error("Explicitly confirm the payment effective date.");
-    const { error } = await createSupabaseAdminClient().rpc("save_hr_payroll_draft_v1", {
+    const { error } = await createSupabaseAdminClient().rpc("save_hr_payroll_draft_with_attendance", {
       actor_profile_id: profile.id, requested_employee_id: uuid(field(form, "employee_record_id")),
       requested_start: date(field(form, "period_start")), requested_end: date(field(form, "period_end")),
       requested_base: money(field(form, "base_salary")), requested_allowance: money(field(form, "allowance") || "0"),
       requested_bonus: money(field(form, "bonus") || "0"), requested_manual: money(field(form, "deduction") || "0"),
+      requested_late_deduction: optionalMoney(field(form, "late_deduction")),
+      requested_absence_deduction: optionalMoney(field(form, "absence_deduction")),
       requested_currency: field(form, "currency"), requested_effective: date(field(form, "payment_effective_date")), date_confirmed: true,
       requested_notes: field(form, "notes") || null, requested_payroll_id: field(form, "payroll_id") ? uuid(field(form, "payroll_id")) : null,
       expected_updated_at: field(form, "expected_updated_at") || null,
