@@ -8,6 +8,7 @@ const quickAccessLinks = [
   { label: "Accounting", subtitle: "Open accounting", href: "/admin/accounting", icon: "accounting", gradient: "from-[#3730a3] to-[#5755e8]", dark: false },
   { label: "Cashbook Audit", subtitle: "Review cashbook entries", href: "/admin/accounting/audit", icon: "audit", gradient: "from-[#b91c67] to-[#ed4eaa]", dark: false },
   { label: "Work Scheduler", subtitle: "Manage today's work", href: "/admin/work-scheduler", icon: "calendar", gradient: "from-[#ffda4b] to-[#ffb514]", dark: true },
+  { label: "Mail Control", subtitle: "Manage mail on the VPS · opens in a new tab", href: "https://mail-admin.sen.com.bd/admin/", icon: "mail", gradient: "from-[#154c66] to-[#087c86]", dark: false },
 ] as const;
 
 function QuickAccessIcon({ name }: { name: (typeof quickAccessLinks)[number]["icon"] }) {
@@ -19,6 +20,7 @@ function QuickAccessIcon({ name }: { name: (typeof quickAccessLinks)[number]["ic
     : name === "payment" ? <><circle cx="12" cy="12" r="9"/><path d="M9 8h5a2 2 0 0 1 0 4h-4a2 2 0 0 0 0 4h5M12 6v12"/></>
     : name === "accounting" ? <><path d="M4 6h16M4 18h16M7 3v18M17 3v18M10 10h4M10 14h4"/></>
     : name === "audit" ? <><path d="M6 3h12v18H6zM9 8h6M9 12h3m-3 5 2 2 4-4"/></>
+    : name === "mail" ? <><rect x="3" y="5" width="18" height="14" rx="2"/><path d="m4 7 8 6 8-6"/></>
     : <><rect x="3" y="5" width="18" height="16" rx="2"/><path d="M8 3v4M16 3v4M3 10h18M8 14h3M8 18h3M15 14h3"/></>;
   return <svg aria-hidden="true" viewBox="0 0 24 24" className="h-6 w-6 shrink-0" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">{shape}</svg>;
 }
@@ -34,7 +36,7 @@ export function QuickAccessSection() {
       <span className="ml-auto hidden rounded-full bg-indigo-50 px-3 py-1.5 text-xs font-semibold text-indigo-800 sm:inline-flex">Admin Shortcuts</span>
     </div>
     <div className="grid grid-cols-1 gap-2 sm:grid-cols-2 xl:grid-cols-3">
-      {quickAccessLinks.map(({ label, subtitle, href, icon, gradient, dark }) => <a key={href} href={href} className={`group flex min-h-[76px] min-w-0 items-center gap-3 rounded-xl bg-gradient-to-r ${gradient} px-4 py-3 shadow-[0_3px_9px_rgba(15,23,42,0.14)] transition-[transform,box-shadow] duration-200 hover:-translate-y-0.5 hover:shadow-[0_8px_18px_rgba(15,23,42,0.2)] focus-visible:outline-3 focus-visible:outline-offset-2 focus-visible:outline-blue-800 motion-reduce:transform-none ${dark ? "text-slate-950" : "text-white"}`}>
+      {quickAccessLinks.map(({ label, subtitle, href, icon, gradient, dark }) => <a key={href} href={href} target={icon === "mail" ? "_blank" : undefined} rel={icon === "mail" ? "noopener noreferrer" : undefined} className={`group flex min-h-[76px] min-w-0 items-center gap-3 rounded-xl bg-gradient-to-r ${gradient} px-4 py-3 shadow-[0_3px_9px_rgba(15,23,42,0.14)] transition-[transform,box-shadow] duration-200 hover:-translate-y-0.5 hover:shadow-[0_8px_18px_rgba(15,23,42,0.2)] focus-visible:outline-3 focus-visible:outline-offset-2 focus-visible:outline-blue-800 motion-reduce:transform-none ${dark ? "text-slate-950" : "text-white"}`}>
         <span className="grid h-12 w-12 shrink-0 place-items-center rounded-full bg-white/25 ring-1 ring-white/20"><QuickAccessIcon name={icon}/></span>
         <span className="min-w-0"><span className="block text-sm font-bold leading-tight">{label}</span><span className={`mt-1 block text-xs leading-tight ${dark ? "text-slate-800" : "text-white/90"}`}>{subtitle}</span></span>
         <span aria-hidden="true" className="ml-auto grid h-8 w-8 shrink-0 place-items-center rounded-full bg-white/25 text-xl leading-none transition-transform group-hover:translate-x-0.5">→</span>
