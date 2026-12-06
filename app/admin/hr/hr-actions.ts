@@ -329,6 +329,8 @@ export async function reviewCorrectionAction(form: FormData) {
     requested_decision:decision, requested_note:text(form,"review_note"),
   });
   if (report("Correction review failed",error)) return finish(form,"error","Unable to review attendance correction.");
+  revalidatePath("/employee/hr/attendance");
+  revalidatePath("/admin/hr/payroll");
   finish(form,"success",`Attendance correction ${decision}.`);
 }
 
@@ -394,6 +396,7 @@ export async function approveWeekendOvertimeAction(form: FormData) {
     if (error) { kind = "error"; message = error.message; }
   }
   revalidatePath("/admin/hr/attendance");
+  revalidatePath("/employee/hr/attendance");
   revalidatePath("/admin/hr/payroll");
   query.set(kind, message);
   redirect(`/admin/hr/attendance?${query}#monthly-attendance`);

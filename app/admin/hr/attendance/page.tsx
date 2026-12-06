@@ -9,8 +9,8 @@ import { formatAttendanceVariance } from "@/lib/hr/attendance";
 import { resolveAttendanceMonth } from "@/lib/hr/attendance-monthly";
 import { getAdminMonthlyAttendance } from "@/lib/hr/attendance-monthly.server";
 import { attendanceStatuses } from "@/lib/hr/types";
-import { getHrAttendance, getHrEmployeeOptions } from "@/lib/hr/operational";
-import { deleteAttendanceAction, importAttendanceCsvAction, recordAttendanceAction } from "../hr-actions";
+import { getHrAttendance, getHrEmployeeOptions, getPendingWeekendDuty } from "@/lib/hr/operational";
+import { approveWeekendOvertimeAction, deleteAttendanceAction, importAttendanceCsvAction, recordAttendanceAction } from "../hr-actions";
 
 export const dynamic = "force-dynamic";
 
@@ -18,11 +18,26 @@ export default async function AttendancePage({ searchParams }: { searchParams: P
   await connection();
   const params = await searchParams;
   const date = params.date || new Date().toISOString().slice(0, 10);
-  const [data, employees, deletionMode] = await Promise.all([getHrAttendance(date), getHrEmployeeOptions(), getDeletionMode()]);
+  const [data, employees, deletionMode, weekendDuty] = await Promise.all([
+    getHrAttendance(date), getHrEmployeeOptions(), getDeletionMode(), getPendingWeekendDuty(),
+  ]);
   const employeeId = employees.find((employee) => employee.id === params.employee)?.id ?? "";
   const month = resolveAttendanceMonth(params.month, date);
   const monthly = employeeId ? await getAdminMonthlyAttendance(employeeId, month) : null;
   return <HrPage title="Attendance" subtitle="Record and review timezone-aware attendance from manual, CSV and device sources." success={params.success} error={params.error}>
+    {weekendDuty.length>0 && <section className={hrCard + " mb-4"} aria-label="Weekend duty awaiting approval">
+      <h2 className="font-bold">Weekend duty awaiting approval</h2>
+      <ul className="mt-2 divide-y">
+        {weekendDuty.map(day => <li key={day.employee_record_id + day.work_date} className="flex flex-wrap items-center justify-between gap-2 py-2">
+          <span><strong>{day.full_name || day.employee_number}</strong> · {day.work_date} · In {new Intl.DateTimeFormat("en", { timeStyle: "short", timeZone: day.timezone }).format(new Date(day.check_in))}</span>
+          <form action={approveWeekendOvertimeAction}>
+            <input type="hidden" name="employee_record_id" value={day.employee_record_id} />
+            <input type="hidden" name="work_date" value={day.work_date} />
+            <button className={hrPrimary}>Approve weekend duty</button>
+          </form>
+        </li>)}
+      </ul>
+    </section>}
     <AdminMonthlyAttendance employees={employees} employeeId={employeeId} month={month} monthly={monthly} grace={data.settings?.late_grace_minutes ?? 0} />
     <form action={importAttendanceCsvAction} className={`${hrCard} mb-4 flex flex-wrap items-end gap-3`}>
       <input type="hidden" name="return_to" value="/admin/hr/attendance" />

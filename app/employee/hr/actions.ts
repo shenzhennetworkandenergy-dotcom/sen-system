@@ -109,6 +109,26 @@ export async function requestAttendanceCorrectionAction(form: FormData) {
   finish(form, fallback, kind, message);
 }
 
+export async function requestLateReviewAction(form: FormData) {
+  const context = await requireEmployeeHrRecord();
+  const workDate = value(form,"work_date");
+  const reason = value(form,"reason");
+  const validDate = /^\d{4}-(?:0[1-9]|1[0-2])-(?:0[1-9]|[12]\d|3[01])$/.test(workDate);
+  const query = new URLSearchParams();
+  if (validDate) query.set("month",workDate.slice(0,7));
+  let error = !context.employee || !validDate ? "Choose one of your late attendance dates." : "";
+  if (!error) {
+    const result = await createSupabaseAdminClient().rpc("hr_request_late_review", {
+      actor_profile_id: context.profile.id, requested_work_date: workDate, requested_reason: reason,
+    });
+    if (result.error) error = result.error.code === "P0001" ? result.error.message : "Unable to submit the review. Try again.";
+  }
+  query.set(error ? "error" : "success",error || "Late review submitted for administrator approval.");
+  revalidatePath(routes.employeeHrAttendance);
+  revalidatePath("/admin/hr/attendance/corrections");
+  redirect(routes.employeeHrAttendance + "?" + query + "#monthly-attendance");
+}
+
 export async function requestLeaveAction(form: FormData) {
   const context = await requireEmployeeHrRecord();
   if (!context.employee) return finish(form, routes.employeeHrLeaves, "error", "Your employee HR record has not been configured.");

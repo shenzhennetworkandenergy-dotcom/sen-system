@@ -41,6 +41,8 @@ export type PayrollDraftValues = {
   allowance: string;
   bonus: string;
   manual: string;
+  lateDeduction: string;
+  absenceDeduction: string;
   currency: string;
   notes: string;
   updatedAt: string;
