@@ -28,6 +28,7 @@ export default async function PayrollPage({ searchParams }: { searchParams: Prom
   ]);
   const generated = new Set(monthlyRun?.outcomes.filter((item) => item.status === "generated").map((item) => item.payroll_id));
   return <HrPage title="Payroll" subtitle="Prepare, approve and mark employee payroll records as paid." success={params.success} error={params.error}>
+    <div className="mb-4"><Link className={hrSecondary + " inline-block"} href="/admin/hr/payroll/attendance-deduction-rules">Attendance Deduction Rules</Link></div>
     <MonthlyPayrollSummary run={monthlyRun} employees={employees}/>
     <PayrollDraftForm employees={employees}/>
     <section className="mt-5 space-y-3">{rows.map(row => {

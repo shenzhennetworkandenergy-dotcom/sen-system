@@ -26,10 +26,34 @@ export type PayrollQuote = {
   overtime_dates: string | null;
   automatic: number;
   manual: number;
+  attendance_deductions: number;
+  attendance: AttendanceDeductionBreakdown | null;
   deductions: number;
   gross: number;
   net: number;
   effective_date: string;
+};
+export type AttendanceDeductionMode = "none" | "fixed" | "daily_rate";
+export type AttendanceDeductionRule = {
+  currency: string;
+  effective_from: string;
+  late_every: number | null;
+  late_mode: AttendanceDeductionMode;
+  late_amount: number | null;
+  absence_mode: AttendanceDeductionMode;
+  absence_amount: number | null;
+};
+export type AttendanceDeductionBreakdown = {
+  rule: AttendanceDeductionRule;
+  review_reason: string | null;
+  late_days: number;
+  pending_late_days: number;
+  absent_days: number;
+  scheduled_workdays: number;
+  daily_rate: number;
+  late_units: number;
+  late_deduction: number;
+  absence_deduction: number;
 };
 export type PayrollDraftValues = {
   id: string;

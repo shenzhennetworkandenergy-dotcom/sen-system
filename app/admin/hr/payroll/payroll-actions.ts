@@ -21,14 +21,6 @@ const money = (value: string) => {
   return value;
 };
 const optionalMoney = (value: string) => value.trim() ? money(value.trim()) : null;
-function totalManualDeduction(...values: string[]) {
-  const centsPerUnit = BigInt(100);
-  const cents = values.reduce((sum, value) => {
-    const [whole, fraction = ""] = money(value.trim() || "0").split(".");
-    return sum + BigInt(whole) * centsPerUnit + BigInt(fraction.padEnd(2, "0"));
-  }, BigInt(0));
-  return money(`${cents / centsPerUnit}.${String(cents % centsPerUnit).padStart(2, "0")}`);
-}
 const date = (value: string) => {
   if (!/^\d{4}-\d{2}-\d{2}$/.test(value)) throw new Error("Choose a valid date.");
   return value;
@@ -49,16 +41,51 @@ export async function getPayrollQuoteAction(input: {
   start: string; end: string; payrollId?: string;
 }): Promise<PayrollQuote> {
   const { profile } = await requireHrAdmin();
-  const { data, error } = await createSupabaseAdminClient().rpc("hr_payroll_quote_with_overtime", {
+  const { data, error } = await createSupabaseAdminClient().rpc("quote_hr_payroll_with_deduction_rules", {
     actor_profile_id: profile.id, requested_employee_id: uuid(input.employeeId),
     effective_date: date(input.effective), requested_currency: input.currency,
     base: money(input.base), allowance: money(input.allowance || "0"), bonus: money(input.bonus || "0"),
-    manual: totalManualDeduction(input.manual, input.lateDeduction, input.absenceDeduction),
+    manual: money(input.manual || "0"),
+    manual_late: optionalMoney(input.lateDeduction),
+    manual_absence: optionalMoney(input.absenceDeduction),
     excluded_payroll_id: input.payrollId ? uuid(input.payrollId) : null,
     period_start: date(input.start), period_end: date(input.end),
   });
   if (error) throw new Error(error.message);
   return data as PayrollQuote;
+}
+
+export async function saveAttendanceDeductionRuleAction(form: FormData) {
+  const { profile } = await requireHrAdmin();
+  const employee = field(form,"employee_record_id");
+  const month = field(form,"effective_month");
+  const query = new URLSearchParams({ employee, month });
+  let error: string | null = null;
+  try {
+    if (!/^[1-9]\d{3}-(?:0[1-9]|1[0-2])$/.test(month)) throw new Error("Choose a valid salary month.");
+    const lateMode = field(form,"late_mode");
+    const absenceMode = field(form,"absence_mode");
+    const modes = ["none","fixed","daily_rate"];
+    if (!modes.includes(lateMode) || !modes.includes(absenceMode)) throw new Error("Choose a deduction method.");
+    const lateEvery = Number(field(form,"late_every"));
+    if (lateMode !== "none" && (!Number.isInteger(lateEvery) || lateEvery<1 || lateEvery>2147483647)) {
+      throw new Error("Enter the number of late days per deduction.");
+    }
+    const result = await createSupabaseAdminClient().rpc("save_hr_attendance_deduction_rule", {
+      actor_profile_id: profile.id, requested_employee_id: uuid(employee), requested_month: month + "-01",
+      requested_late_every: lateMode === "none" ? null : lateEvery, requested_late_mode: lateMode,
+      requested_late_amount: lateMode === "fixed" ? money(field(form,"late_amount")) : null,
+      requested_absence_mode: absenceMode,
+      requested_absence_amount: absenceMode === "fixed" ? money(field(form,"absence_amount")) : null,
+    });
+    if (result.error) throw new Error(result.error.code === "P0001" ? result.error.message : "Unable to save attendance deduction rules.");
+  } catch (caught) {
+    error = caught instanceof Error ? caught.message : "Unable to save attendance deduction rules.";
+  }
+  query.set(error ? "error" : "success",error ?? "Attendance deduction rules saved.");
+  revalidatePath("/admin/hr/payroll");
+  revalidatePath("/admin/hr/payroll/attendance-deduction-rules");
+  redirect("/admin/hr/payroll/attendance-deduction-rules?" + query);
 }
 
 export async function savePayrollDraftV1(form: FormData) {
