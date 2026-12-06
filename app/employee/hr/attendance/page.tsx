@@ -15,8 +15,8 @@ export default async function EmployeeAttendancePage({ searchParams }: { searchP
   const monthly = await getEmployeeMonthlyAttendance(params.month);
   const instant = new Date().toISOString();
   const rows = monthly?.clockRows ?? [];
-  const attendance = rows.find(row => row.check_in && !row.check_out)
-    ?? rows.find(row => row.work_date === resolveAttendanceWorkDate(instant,row.timezone)) ?? null;
+  const openAttendance = rows.find(row => row.check_in && !row.check_out);
+  const attendance = openAttendance ?? rows.find(row => row.work_date === resolveAttendanceWorkDate(instant,row.timezone)) ?? null;
   return <EmployeeHrShell title="My attendance" subtitle="Check in, check out and review your monthly attendance." success={params.success} error={params.error}>
     {monthly ? <>
       <AttendanceClockControls {...getSelfAttendanceAvailability(attendance)} checkIn={attendance?.check_in ?? null}

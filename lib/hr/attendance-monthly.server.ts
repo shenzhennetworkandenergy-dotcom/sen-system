@@ -63,7 +63,7 @@ async function loadMonthlyAttendance(employeeId: string, hireDate: string | null
       .lte("start_date", endDate)
       .gte("end_date", startDate)
       .order("start_date"),
-    db.from("hr_weekend_overtime").select("work_date").eq("employee_record_id", employeeId)
+    db.from("hr_weekend_overtime").select("work_date,duty_kind,recorded_source").eq("employee_record_id", employeeId)
       .gte("work_date", startDate).lte("work_date", endDate),
     db.from("hr_attendance_correction_requests").select("work_date,status,request_kind")
       .eq("employee_record_id", employeeId).gte("work_date", startDate).lte("work_date", endDate)
@@ -96,7 +96,7 @@ async function loadMonthlyAttendance(employeeId: string, hireDate: string | null
     attendance,
     approvedLeave,
     schedules,
-    approvedOvertime: new Set((overtime.data ?? []).map((row) => row.work_date)),
+    approvedDuty: new Map((overtime.data ?? []).map((row) => [row.work_date, row])),
     lateReviews,
     ...buildMonthlyAttendance({
       month,

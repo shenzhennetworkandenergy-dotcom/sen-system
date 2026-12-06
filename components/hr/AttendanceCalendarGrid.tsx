@@ -9,8 +9,9 @@ const statuses = {
   leave: { label: "Leave", tone: "bg-violet-700 text-white" },
   weekend: { label: "Weekend", tone: "bg-slate-600 text-white" },
   vacation: { label: "Vacation", tone: "bg-blue-700 text-white" },
-  overtime: { label: "Overtime", tone: "bg-teal-700 text-white" },
+  weekend_approved: { label: "Weekend duty approved", tone: "bg-teal-700 text-white" },
   weekend_review: { label: "Weekend duty pending", tone: "bg-cyan-100 text-cyan-950" },
+  extra_duty: { label: "Extra duty recorded", tone: "bg-cyan-100 text-cyan-950" },
   holiday: { label: "Holiday", tone: "bg-indigo-700 text-white" },
   pending: { label: "Pending", tone: "border border-slate-200 bg-slate-50 text-slate-600" },
   not_recorded: { label: "Not recorded", tone: "border border-slate-200 bg-slate-50 text-slate-700" },
@@ -35,7 +36,8 @@ function calendarDays(monthly: MonthlyAttendance, grace: number, pendingFuture: 
   return monthly.days.map((day) => {
     const workDate = new Date(day.date + "T00:00:00Z");
     const row = punches.get(day.date);
-    const approved = monthly.approvedOvertime.has(day.date);
+    const duty = monthly.approvedDuty.get(day.date);
+    const approved = duty?.duty_kind === "weekly_off";
     const isOffDay = row?.scheduled_weekly_off ?? offDays.has(workDate.getUTCDay());
     const canApprove = Boolean(!approved && !day.isFuture && isOffDay && row?.check_in && punchStatuses.has(row.status));
     const review = monthly.lateReviews.get(day.date);
@@ -46,16 +48,17 @@ function calendarDays(monthly: MonthlyAttendance, grace: number, pendingFuture: 
 
     let status: CalendarStatus = isLeave ? "leave" : originalStatus;
     if (pendingFuture && day.isFuture) status = "pending";
-    else if (approved) status = "overtime";
+    else if (approved) status = "weekend_approved";
     else if (canApprove) status = "weekend_review";
     else if (isOffDay) status = "weekend";
     else if (vacation) status = "vacation";
     else if (late && row && punchStatuses.has(row.status)) status = "late";
+    else if (duty?.duty_kind === "workday_extra" && status === "not_recorded") status = "extra_duty";
 
     const label = status === "recorded" ? day.statusLabel : statuses[status].label;
     const time = new Intl.DateTimeFormat("en", { hour: "numeric", minute: "2-digit", timeZone: row?.timezone || monthly.timeZone });
     return {
-      ...day, status, label, canApprove, review, weekday: weekdayFormat.format(workDate),
+      ...day, status, label, canApprove, review, duty, weekday: weekdayFormat.format(workDate),
       checkIn: row?.check_in && status !== "pending" ? time.format(new Date(row.check_in)) : null,
       checkOut: row?.check_out && status !== "pending" ? time.format(new Date(row.check_out)) : null,
     };
@@ -77,6 +80,7 @@ export function AttendanceCalendarGrid({ monthly, grace, pendingFuture = false, 
       {(Object.keys(statuses) as CalendarStatus[]).map((status) => {
         const {label,tone} = statuses[status];
         const count = totals.get(status) ?? 0;
+        if (status === "weekend_approved" || status === "extra_duty") return null;
         if (!count && ["holiday","recorded","not_recorded","pending","weekend_review"].includes(status)) return null;
         return <div key={status} className={'flex min-w-24 flex-1 items-center justify-between gap-2 rounded-xl px-3 py-2 ' + tone}>
           <dt className="text-sm font-semibold">{label}</dt>
@@ -98,6 +102,8 @@ export function AttendanceCalendarGrid({ monthly, grace, pendingFuture = false, 
           {day.checkIn && <span>In {day.checkIn}</span>}{day.checkOut && <span>Out {day.checkOut}</span>}
         </p>}
         {day.review === "approved" && <p className="mt-1 text-xs font-semibold">Late excused</p>}
+        {day.status === "weekend_approved" && day.duty?.recorded_source === "admin" && <p className="mt-1 text-xs">Recorded by admin</p>}
+        {day.duty?.duty_kind === "workday_extra" && day.status !== "extra_duty" && <p className="mt-1 text-xs font-semibold">Extra duty recorded</p>}
         {renderAction?.(day)}
       </li>)}
     </ol>

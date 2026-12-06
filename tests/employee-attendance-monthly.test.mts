@@ -39,14 +39,20 @@ test("approved leave uses its authoritative paid classification and weekly off u
   assert.equal(result.days.find((day) => day.date === "2026-08-07")?.status, "weekend");
 });
 
-test("Attendance page keeps write controls and history while monthly reads are self scoped and bounded", async () => {
-  const [page, server, calendar] = await Promise.all([
+test("Attendance page keeps clock and correction actions with one self-scoped monthly calendar", async () => {
+  const [page, server, calendar, grid] = await Promise.all([
     readFile("app/employee/hr/attendance/page.tsx", "utf8"),
     readFile("lib/hr/attendance-monthly.server.ts", "utf8"),
     readFile("components/hr/EmployeeAttendanceMonthlyCalendar.tsx", "utf8"),
+    readFile("components/hr/AttendanceCalendarGrid.tsx", "utf8"),
   ]);
-  assert.match(page, /AttendanceClockControls/); assert.match(page, /Request correction/); assert.match(page, /<table/);
-  assert.match(page, /EmployeeAttendanceMonthlyCalendar/); assert.match(calendar, /Monthly summary/); assert.match(calendar, /Previous month/);
+  assert.match(page, /AttendanceClockControls/);
+  assert.match(page, /routes\.employeeHrAttendanceCorrection/);
+  assert.doesNotMatch(page, /<table/);
+  assert.match(page, /EmployeeAttendanceMonthlyCalendar/);
+  assert.match(calendar, /AttendanceLateReview/);
+  assert.match(calendar, /Previous month/);
+  assert.match(grid, /Monthly attendance totals/);
   assert.match(server, /requireEmployeeHrRecord/); assert.doesNotMatch(server, /employee_id.*requested|searchParams.*employee/i);
   assert.match(server, /\.gte\("work_date", startDate\)/); assert.match(server, /\.lte\("work_date", endDate\)/);
   assert.match(server, /\.eq\("employee_record_id", employeeId\)/);

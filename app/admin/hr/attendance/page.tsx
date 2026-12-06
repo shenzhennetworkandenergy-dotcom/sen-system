@@ -10,11 +10,11 @@ import { resolveAttendanceMonth } from "@/lib/hr/attendance-monthly";
 import { getAdminMonthlyAttendance } from "@/lib/hr/attendance-monthly.server";
 import { attendanceStatuses } from "@/lib/hr/types";
 import { getHrAttendance, getHrEmployeeOptions, getPendingWeekendDuty } from "@/lib/hr/operational";
-import { approveWeekendOvertimeAction, deleteAttendanceAction, importAttendanceCsvAction, recordAttendanceAction } from "../hr-actions";
+import { approveWeekendOvertimeAction, deleteAttendanceAction, importAttendanceCsvAction, recordAttendanceAction, recordManualDutyAction } from "../hr-actions";
 
 export const dynamic = "force-dynamic";
 
-export default async function AttendancePage({ searchParams }: { searchParams: Promise<{ date?: string; employee?: string; month?: string; success?: string; error?: string }> }) {
+export default async function AttendancePage({ searchParams }: { searchParams: Promise<{ date?: string; employee?: string; month?: string; success?: string; error?: string; duty_review?: string; duty_date?: string; duty_type?: string }> }) {
   await connection();
   const params = await searchParams;
   const date = params.date || new Date().toISOString().slice(0, 10);
@@ -38,6 +38,27 @@ export default async function AttendancePage({ searchParams }: { searchParams: P
         </li>)}
       </ul>
     </section>}
+    <details id="record-employee-duty" open={params.duty_review === "1"} className={hrCard + " mb-4 scroll-mt-24"}>
+      <summary className="cursor-pointer font-bold">Record verified employee duty</summary>
+      <form action={recordManualDutyAction} className="mt-3 grid items-end gap-3 sm:grid-cols-2 lg:grid-cols-4">
+        <label className="text-sm font-semibold">Employee
+          <EmployeeCombobox employees={employees} defaultValue={employeeId} required className={hrField} />
+        </label>
+        <label className="text-sm font-semibold">Duty date
+          <input type="date" name="work_date" defaultValue={params.duty_date} required className={hrField} />
+        </label>
+        <label className="text-sm font-semibold">Duty type
+          <select name="duty_kind" defaultValue={params.duty_type === "workday_extra" ? "workday_extra" : "weekly_off"} className={hrField}>
+            <option value="weekly_off">Weekend duty</option>
+            <option value="workday_extra">Extra duty on a workday</option>
+          </select>
+        </label>
+        <label className="text-sm font-semibold">Note (optional)
+          <input name="duty_note" maxLength={1000} className={hrField} />
+        </label>
+        <button className={hrPrimary + " justify-self-start"}>Record duty</button>
+      </form>
+    </details>
     <AdminMonthlyAttendance employees={employees} employeeId={employeeId} month={month} monthly={monthly} grace={data.settings?.late_grace_minutes ?? 0} />
     <form action={importAttendanceCsvAction} className={`${hrCard} mb-4 flex flex-wrap items-end gap-3`}>
       <input type="hidden" name="return_to" value="/admin/hr/attendance" />

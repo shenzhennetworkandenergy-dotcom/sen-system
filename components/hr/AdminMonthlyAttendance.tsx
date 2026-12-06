@@ -28,7 +28,7 @@ export function AdminMonthlyAttendance({ employees, employeeId, month, monthly, 
           <input type="hidden" name="employee_record_id" value={employeeId} />
           <input type="hidden" name="work_date" value={day.date} />
           <button className="w-full rounded-lg bg-white px-2 py-1.5 text-xs font-semibold text-slate-900 hover:bg-slate-100"
-            aria-label={"Approve overtime for " + day.date}>Approve overtime</button>
+            aria-label={"Approve weekend duty for " + day.date}>Approve weekend duty</button>
         </form>} />
     </div>}
   </section>;
