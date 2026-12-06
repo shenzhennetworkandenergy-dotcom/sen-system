@@ -34,7 +34,7 @@ export async function POST(request: Request) {
   try {
     const target = await whatsappDocumentRecipient(profile, document, config.phoneId);
     if (!target) return json({ error: isPayroll
-      ? "Check that the employee has a valid WhatsApp number that is unique in SEN ERP."
+      ? "Check the employee’s Personal phone in HR and confirm that it is a valid WhatsApp number assigned to this employee."
       : "Check that you have access to the document and that its active customer has a valid, uniquely linked WhatsApp number." }, 422);
     const windowOpen = await hasOpenWhatsappReplyWindow(config.phoneId, target.recipient);
     if (input.mode === "prepare") {
