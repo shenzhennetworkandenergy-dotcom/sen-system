@@ -9,6 +9,7 @@ const quickAccessLinks = [
   { label: "Cashbook Audit", subtitle: "Review cashbook entries", href: "/admin/accounting/audit", icon: "audit", gradient: "from-[#b91c67] to-[#ed4eaa]", dark: false },
   { label: "Work Scheduler", subtitle: "Manage today's work", href: "/admin/work-scheduler", icon: "calendar", gradient: "from-[#ffda4b] to-[#ffb514]", dark: true },
   { label: "Mail Control", subtitle: "Manage mail on the VPS · opens in a new tab", href: "https://mail-admin.sen.com.bd/admin/", icon: "mail", gradient: "from-[#154c66] to-[#087c86]", dark: false },
+  { label: "SEN Webmail", subtitle: "Open Inbox in a new tab", href: "https://inbox.sen.com.bd/?_task=mail&_mbox=INBOX", icon: "mail", gradient: "from-[#3340a8] to-[#4963d5]", dark: false },
 ] as const;
 
 function QuickAccessIcon({ name }: { name: (typeof quickAccessLinks)[number]["icon"] }) {
