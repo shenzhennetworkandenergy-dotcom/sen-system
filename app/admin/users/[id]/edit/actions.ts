@@ -32,7 +32,7 @@ export async function saveUserProfileAction(profileId: string, form: FormData) {
     redirect(failure(id, error instanceof Error ? error.message : "Invalid profile information."));
   }
   if (Object.keys(patch).length) {
-    const { data, error } = await db.from("profiles").update({ ...patch, updated_at: new Date().toISOString() }).eq("id", id).is("archived_at", null).select("id").maybeSingle();
+    const { data, error } = await db.from("profiles").update({ ...patch, updated_at: new Date().toISOString() }).eq("id", id).eq("role", target.role).is("archived_at", null).select("id").maybeSingle();
     if (error || !data) {
       console.error("Admin profile update failed", { code: error?.code, message: error?.message });
       redirect(failure(id, "Unable to save profile changes."));
