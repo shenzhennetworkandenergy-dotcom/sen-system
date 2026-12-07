@@ -93,13 +93,21 @@ export async function getPermissionTemplates(includeInactive = false) {
   })) as PermissionTemplate[];
 }
 
-export async function getPermissionMatrix(profileId: string): Promise<PermissionMatrix> {
+async function getConfiguredEmployeePermissions(profileId: string) {
+  await requireProfile(["admin"]);
+  const { data, error } = await createSupabaseAdminClient().rpc("employee_portal_permissions_for_profile", { requested_profile_id: profileId });
+  safeDatabaseError("Employee portal permission query failed", error);
+  if (error) throw new Error("Unable to resolve employee portal permissions.");
+  return new Set<string>((data ?? []).map((row: { permission_key: string }) => row.permission_key));
+}
+
+export async function getPermissionMatrix(profileId: string, scope: "session" | "employee" = "session"): Promise<PermissionMatrix> {
   const supabase = createSupabaseAdminClient();
   const [{ data: assignment, error: assignmentError }, { data: overrides, error: overrideError }, templates, effective] = await Promise.all([
     supabase.from("profile_permission_templates").select("template_id").eq("profile_id", profileId).eq("is_active", true).maybeSingle(),
     supabase.from("profile_permission_overrides").select("effect,permissions(key)").eq("profile_id", profileId).eq("is_active", true),
     getPermissionTemplates(true),
-    getEffectivePermissions(profileId),
+    scope === "employee" ? getConfiguredEmployeePermissions(profileId) : getEffectivePermissions(profileId),
   ]);
   safeDatabaseError("Permission assignment query failed", assignmentError ?? overrideError);
   if (assignmentError || overrideError) throw new Error("Unable to load employee permissions.");

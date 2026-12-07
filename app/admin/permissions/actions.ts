@@ -8,6 +8,7 @@ import { writeAuditLog } from "@/lib/audit/log";
 import { createSupabaseAdminClient } from "@/lib/supabase/admin";
 import { routes } from "@/lib/constants/routes";
 import { uniqueStrings } from "@/lib/auth/access-validation";
+import { accountRolesForPortal } from "@/lib/auth/portals";
 
 function templateKey(name: string) {
   return name.toLowerCase().trim().replace(/[^a-z0-9]+/g, "_").replace(/^_|_$/g, "").slice(0, 48);
@@ -27,11 +28,11 @@ export async function saveEmployeePermissionsAction(formData: FormData) {
   const templateId = String(formData.get("templateId") ?? "");
   const supabase = createSupabaseAdminClient();
   const [{ data: employee }, catalogue, templates] = await Promise.all([
-    supabase.from("profiles").select("id,role,status").eq("id", employeeId).maybeSingle(),
+    supabase.from("profiles").select("id").eq("id", employeeId).in("role", accountRolesForPortal("employee")).is("archived_at", null).maybeSingle(),
     getPermissionCatalogue(),
     getPermissionTemplates(),
   ]);
-  if (!employee || employee.role !== "employee") redirect(`${routes.adminPermissions}?error=${encodeURIComponent("Select a valid employee before assigning permissions.")}`);
+  if (!employee) redirect(`${routes.adminPermissions}?error=${encodeURIComponent("Select an account with Employee portal access.")}`);
   const template = templates.find((item) => item.id === templateId);
   if (!template) redirect(`${routes.adminPermissions}?employee=${employeeId}&error=${encodeURIComponent("Select an active baseline template.")}`);
   const validKeys = new Set(catalogue.flatMap((module) => module.permissions.map((permission) => permission.key)));

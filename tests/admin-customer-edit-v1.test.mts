@@ -45,17 +45,21 @@ test("legacy missing country or phone does not force unrelated edits", () => {
 test("forged role, status, and email fields are rejected", () => {
   for (const field of ["role", "status", "email", "id"]) assert.throws(() => rejectUnexpectedCustomerFields([...customerEditFields, field], customerEditFields), /unsupported field/);
 });
-test("Admin-only edit route and both actions validate target role", () => {
+test("Admin-only edit route and both actions validate the target account", () => {
   const page = source("../app/admin/users/[id]/edit/page.tsx");
   const actions = source("../app/admin/users/[id]/edit/actions.ts");
   assert.match(page, /requireProfile\(\["admin"\]\)/);
   assert.equal((actions.match(/requireProfile\(\["admin"\]\)/g) ?? []).length, 2);
-  assert.equal((actions.match(/customer\.role !== "customer"/g) ?? []).length, 2);
+  assert.match(page, /!isAccountPortal\(customer\.role\)/);
+  assert.match(actions, /!isAccountPortal\(target\.role\)/);
+  assert.match(actions, /!isAccountPortal\(customer\.role\)/);
+  assert.equal((actions.match(/\.eq\("id", id\)\.is\("archived_at", null\)\.maybeSingle\(\)/g) ?? []).length, 2);
 });
-test("button is customer-only and edit form prefills saved values", () => {
+test("unarchived accounts have a profile edit link and the form prefills saved values", () => {
   const detail = source("../app/admin/users/[id]/page.tsx");
   const edit = source("../app/admin/users/[id]/edit/page.tsx");
-  assert.match(detail, /isCustomer \? <a href=\{`\/admin\/users\/\$\{id\}\/edit`\}/);
+  assert.match(detail, /!user\.archived_at \? <a href=\{`\/admin\/users\/\$\{id\}\/edit`\}/);
+  assert.match(detail, /isCustomer \? "Edit Customer" : "Edit profile"/);
   assert.match(edit, /defaultValue=\{customer\.full_name/);
   assert.match(edit, /defaultValue=\{address\.address_line_1/);
 });
@@ -67,7 +71,7 @@ test("email editing is excluded and authentication phone is guarded", () => {
 });
 test("updates keep original IDs and only write profile or saved address rows", () => {
   const actions = source("../app/admin/users/[id]/edit/actions.ts");
-  assert.match(actions, /\.eq\("id", id\)\.eq\("role", "customer"\)/);
+  assert.match(actions, /\.eq\("id", id\)\.eq\("role", target\.role\)\.is\("archived_at", null\)/);
   assert.match(actions, /\.eq\("id", address\)\.eq\("profile_id", id\)/);
   assert.doesNotMatch(actions, /\.insert\(|\.delete\(|sales_orders|quotation_requests|work_scheduler|customer_business_category_assignments/);
 });
