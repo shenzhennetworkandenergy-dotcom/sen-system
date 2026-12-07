@@ -18,6 +18,7 @@ export default async function NotificationsPage() {
     .from("customer_notifications")
     .select("id,title,message,href,notification_type,read_at,created_at")
     .eq("profile_id", profile.id)
+    .eq("notification_portal", "customer")
     .order("created_at", { ascending: false })
     .limit(100);
   const unread = (data ?? []).filter((item) => !item.read_at).length;

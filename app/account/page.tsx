@@ -74,6 +74,7 @@ export default async function AccountPage() {
       .from("customer_notifications")
       .select("id", { count: "exact", head: true })
       .eq("profile_id", profile.id)
+      .eq("notification_portal", "customer")
       .is("read_at", null),
   ]);
   const signed = fullProfile?.avatar_path
@@ -84,7 +85,7 @@ export default async function AccountPage() {
 
   return (
     <DashboardShell
-      title="My Account"
+      title="Customer Dashboard"
       subtitle="Manage your SEN profile, delivery information and customer services."
     >
       <section className="grid gap-6 lg:grid-cols-3">

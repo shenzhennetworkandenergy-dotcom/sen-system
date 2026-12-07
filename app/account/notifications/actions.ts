@@ -16,7 +16,8 @@ export async function openNotificationAction(
     .from("customer_notifications")
     .update({ read_at: new Date().toISOString() })
     .eq("id", notificationId)
-    .eq("profile_id", profile.id);
+    .eq("profile_id", profile.id)
+    .eq("notification_portal", "customer");
   revalidatePath("/account");
   revalidatePath("/account/notifications");
   redirect(safeHref);
@@ -28,6 +29,7 @@ export async function markAllNotificationsReadAction() {
     .from("customer_notifications")
     .update({ read_at: new Date().toISOString() })
     .eq("profile_id", profile.id)
+    .eq("notification_portal", "customer")
     .is("read_at", null);
   revalidatePath("/account");
   revalidatePath("/account/notifications");

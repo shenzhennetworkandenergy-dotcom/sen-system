@@ -22,12 +22,15 @@ type DashboardShellProps = {
 };
 
 export async function DashboardShell({ title, subtitle, children, admin = false, employeePermissions, whatsappDraft }: DashboardShellProps) {
-  const permissionSet = new Set(employeePermissions ?? []);
-  const navigation = admin ? adminNavigation : visibleEmployeeNavigation(permissionSet);
   const { profile } = await getCurrentProfile();
+  const isCustomer = profile?.role === "customer";
+  const isEmployee = profile?.role === "employee";
+  const showAdminNavigation = admin && profile?.role === "admin";
+  const permissionSet = new Set(employeePermissions ?? []);
+  const navigation = showAdminNavigation ? adminNavigation : isEmployee ? visibleEmployeeNavigation(permissionSet) : [];
   let workCounts: Record<string, number> = {};
   try {
-    if (admin) {
+    if (showAdminNavigation) {
       workCounts = await getDashboardWorkCounts();
     } else if (profile?.role === "employee" && profile.status === "active") {
       workCounts = await getEmployeeInventoryWorkCounts(profile.id, permissionSet);
@@ -58,7 +61,11 @@ export async function DashboardShell({ title, subtitle, children, admin = false,
         </a>
         <ProductSearch compact className="hidden w-full max-w-md md:block" />
         <nav aria-label="Account navigation" className="flex shrink-0 items-center gap-1 text-xs font-semibold sm:gap-2 sm:text-sm">
-          <a href={routes.home} className="rounded-lg px-2.5 py-2 !text-slate-100 hover:bg-white/10 hover:!text-white sm:px-3">Public website</a>
+          {isCustomer ? <>
+            <a href={routes.account} className="rounded-lg px-2.5 py-2 !text-slate-100 hover:bg-white/10 hover:!text-white">Dashboard</a>
+            <a href={routes.cart} className="rounded-lg px-2.5 py-2 !text-slate-100 hover:bg-white/10 hover:!text-white">Cart</a>
+          </> : null}
+          <a href={routes.home} className={`rounded-lg px-2.5 py-2 !text-slate-100 hover:bg-white/10 hover:!text-white sm:px-3 ${isCustomer ? "hidden sm:inline-flex" : ""}`}>Public website</a>
           <a href={routes.profile} className="flex items-center gap-2 rounded-lg px-2 py-1.5 !text-slate-100 hover:bg-white/10 hover:!text-white">
             <ProfileAvatar imageUrl={avatarUrl} emoji={profile?.avatar_emoji} name={profile?.full_name} size={28} className="ring-1 ring-white/30" />
             <span className="hidden sm:inline">My Profile</span>
@@ -68,7 +75,7 @@ export async function DashboardShell({ title, subtitle, children, admin = false,
       </div>
     </header>
     <div className={`mx-auto grid max-w-[100rem] gap-3 px-3 py-3 sm:px-5 sm:py-4 ${navigation.length ? "lg:grid-cols-[15rem_minmax(0,1fr)]" : ""}`}>
-      {navigation.length ? <DashboardNavigation items={navigation} workCounts={workCounts} workCountsEndpoint={admin ? undefined : "/api/employee/inventory/work-counts"}/> : null}
+      {navigation.length ? <DashboardNavigation items={navigation} workCounts={workCounts} workCountsEndpoint={isEmployee ? "/api/employee/inventory/work-counts" : undefined}/> : null}
       <main className="sen-dashboard-content min-w-0">
         <div className="sen-dashboard-title mb-3 flex flex-col gap-0.5 rounded-xl border px-4 py-3 shadow-sm sm:flex-row sm:items-end sm:justify-between sm:gap-4">
           <div className="min-w-0"><h1 className="text-2xl font-bold tracking-tight sm:text-[1.7rem]">{title}</h1><p className="mt-0.5 max-w-4xl text-sm text-[var(--muted-text)]">{subtitle}</p></div>
