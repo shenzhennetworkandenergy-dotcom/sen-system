@@ -2,9 +2,10 @@ import { notFound } from "next/navigation";
 import { connection } from "next/server";
 
 import { DashboardShell } from "@/components/dashboard/Shell";
+import { isAccountPortal } from "@/lib/auth/portals";
 import { requireProfile } from "@/lib/auth/session";
 import { createSupabaseAdminClient } from "@/lib/supabase/admin";
-import { saveCustomerAddressAction, saveCustomerProfileAction } from "./actions";
+import { saveCustomerAddressAction, saveUserProfileAction } from "./actions";
 
 export const dynamic = "force-dynamic";
 
@@ -17,9 +18,10 @@ export default async function EditCustomerPage({ params, searchParams }: { param
   const [{ id }, message] = await Promise.all([params, searchParams]);
   if (!/^[0-9a-f-]{36}$/i.test(id)) notFound();
   const db = createSupabaseAdminClient();
-  const { data: customer, error } = await db.from("profiles").select("id,role,email,full_name,company_name,customer_type,phone,alternate_phone,country,country_name,country_code,address_line,city,region,postal_code").eq("id", id).maybeSingle();
-  if (error) throw new Error("Unable to load customer information.");
-  if (!customer || customer.role !== "customer") notFound();
+  const { data: customer, error } = await db.from("profiles").select("id,role,email,full_name,company_name,customer_type,phone,alternate_phone,country,country_name,country_code,address_line,city,region,postal_code").eq("id", id).is("archived_at", null).maybeSingle();
+  if (error) throw new Error("Unable to load profile information.");
+  if (!customer || !isAccountPortal(customer.role)) notFound();
+  const isCustomer = customer.role === "customer";
   const [{ data: addresses, error: addressError }, auth] = await Promise.all([
     db.from("customer_addresses").select("id,profile_id,recipient_name,phone,alternate_phone,address_line_1,address_line_2,area,city,region,postal_code,country_code,delivery_instructions,map_label,is_default_shipping").eq("profile_id", id).order("updated_at", { ascending: false }),
     db.auth.admin.getUserById(id),
@@ -27,16 +29,16 @@ export default async function EditCustomerPage({ params, searchParams }: { param
   if (addressError) throw new Error("Unable to load customer addresses.");
   const phoneIsAuthIdentity = !auth.error && Boolean(auth.data.user?.phone);
   const phoneEditUnavailable = Boolean(auth.error || !auth.data.user || phoneIsAuthIdentity);
-  const saveProfile = saveCustomerProfileAction.bind(null, id);
+  const saveProfile = saveUserProfileAction.bind(null, id);
 
-  return <DashboardShell admin title="Edit Customer" subtitle="Correct current customer details without changing account identity or historical transactions.">
+  return <DashboardShell admin title={isCustomer ? "Edit Customer" : "Edit profile"} subtitle="Update account contact details and saved addresses.">
     <div className="mb-4 flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-blue-200 bg-blue-50 p-4 text-sm text-blue-950">
-      <p>Customer ID stays unchanged. Business Categories and District are managed separately on the customer detail page.</p>
+      <p>{isCustomer ? "Edit Business Categories and District on the customer detail page." : "These profile details are shared across this account’s portals."}</p>
       <a href={`/admin/users/${id}`} className="rounded-lg border border-blue-300 bg-white px-3 py-2 font-semibold hover:bg-blue-100">Cancel and return</a>
     </div>
     {message.error ? <p role="alert" className="mb-4 rounded-xl border border-red-300 bg-red-50 p-4 text-sm font-medium text-red-950">{message.error}</p> : null}
     <form action={saveProfile} className="rounded-2xl border bg-[var(--surface)] p-5 shadow-sm sm:p-6">
-      <h2 className="text-xl font-bold">Customer profile</h2>
+      <h2 className="text-xl font-bold">{isCustomer ? "Customer profile" : "Account profile"}</h2>
       <p className="mt-1 text-sm text-[var(--muted-text)]">Change only what needs correction. Unchanged fields are not written again.</p>
       <div className="mt-5 grid gap-4 sm:grid-cols-2">
         <label className={label}>Full Name<input name="full_name" defaultValue={customer.full_name ?? ""} maxLength={160} className={field} /></label>
@@ -74,7 +76,7 @@ export default async function EditCustomerPage({ params, searchParams }: { param
         </div>
         <div className="mt-5 flex flex-wrap gap-3"><button type="submit" className="rounded-xl bg-[var(--primary)] px-5 py-3 font-bold text-[var(--primary-foreground)]">Save Address</button><a href={`/admin/users/${id}`} className="rounded-xl border px-5 py-3 font-semibold">Cancel</a></div>
       </form>)}
-      {!addresses?.length ? <p className="rounded-2xl border bg-[var(--surface)] p-5 text-sm text-[var(--muted-text)]">No saved billing or delivery address exists for this customer. The profile address above can still be corrected.</p> : null}
+      {!addresses?.length ? <p className="rounded-2xl border bg-[var(--surface)] p-5 text-sm text-[var(--muted-text)]">This account has no saved billing or delivery addresses.</p> : null}
     </section>
   </DashboardShell>;
 }
