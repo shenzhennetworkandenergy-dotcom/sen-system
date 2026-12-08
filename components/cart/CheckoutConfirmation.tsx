@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { useId, useMemo, useRef, useState } from "react";
 import { useFormStatus } from "react-dom";
+import { OrderNowButton } from "@/components/orders/OrderNowButton";
 import { checkoutPhoneOptions, hasEpsShippingLocation, isValidCheckoutPhone, normalizeCheckoutPhone } from "@/lib/orders/checkout-contact";
 
 export type CheckoutAddress = {
@@ -74,7 +75,8 @@ export function CheckoutConfirmation({
   const [email, setEmail] = useState(initialEmail);
   // Use the selected delivery contact initially, just as when the address changes.
   const [phone, setPhone] = useState(
-    selectedAddress?.phone || initialPhone || "",
+    () => [selectedAddress?.phone, initialPhone].find((number) => number && isValidCheckoutPhone(number))
+      ?? selectedAddress?.phone ?? initialPhone,
   );
   const [notes, setNotes] = useState("");
   const [error, setError] = useState("");
@@ -114,7 +116,33 @@ export function CheckoutConfirmation({
   };
 
   return (
-    <div className="mt-5 space-y-4">
+    <form
+      noValidate
+      data-checkout-review
+      action={action}
+      className="mt-5 space-y-4"
+      onSubmit={(event) => {
+        const message = validate();
+        if (!message) return;
+        event.preventDefault();
+        setError(message);
+        const invalidContact = email.trim() && !emailPattern.test(email.trim())
+          ? emailInput.current
+          : !isValidCheckoutPhone(phone) ? phoneInput.current : null;
+        if (invalidContact && paymentAvailable && !validateAddress()) {
+          if (!dialog.current?.open) dialog.current?.showModal();
+          invalidContact.focus({ preventScroll: true });
+          invalidContact.scrollIntoView({ block: "nearest" });
+        }
+      }}
+    >
+      <input type="hidden" name="address_id" value={addressId} />
+      <input type="hidden" name="notes" value={notes} />
+      <input type="hidden" name="payment_method" value={paymentMethod} />
+      {selectedItemIds.map((id) => <input key={id} type="hidden" name="selected_item_id" value={id} />)}
+      <input type="hidden" name="operation_id" value={operationId} />
+      <input type="hidden" name="expected_total" value={total.toFixed(2)} />
+      <input type="hidden" name="confirmed" value="yes" />
       <label className="block text-sm font-semibold">
         Shipping address
         <select
@@ -125,7 +153,8 @@ export function CheckoutConfirmation({
               (address) => address.id === nextId,
             );
             setAddressId(nextId);
-            if (nextAddress?.phone) setPhone(nextAddress.phone);
+            setPhone([nextAddress?.phone, initialPhone].find((number) => number && isValidCheckoutPhone(number))
+              ?? nextAddress?.phone ?? initialPhone);
             setError("");
           }}
           required
@@ -226,14 +255,16 @@ export function CheckoutConfirmation({
           {error}
         </p>
       ) : null}
-      <button
-        type="button"
+      <CheckoutStart
+        direct={online && paymentAvailable}
         disabled={!addresses.length || !selectedItemIds.length}
-        onClick={openReview}
-        className="w-full rounded-xl bg-slate-950 px-5 py-3 font-bold text-white disabled:opacity-40"
-      >
-        এখনই অর্ডার করুন
-      </button>
+        onReview={openReview}
+      />
+      {online && paymentAvailable && selectedItemIds.length > 0 ? (
+        <button type="button" onClick={openReview} className="mx-auto block text-sm font-semibold text-blue-700 underline">
+          Edit billing contact
+        </button>
+      ) : null}
 
       <dialog
         ref={dialog}
@@ -241,31 +272,7 @@ export function CheckoutConfirmation({
         onClose={() => setError("")}
         className="m-auto max-h-[90dvh] w-[min(94vw,42rem)] overflow-hidden rounded-3xl border-0 bg-white p-0 text-slate-950 shadow-2xl backdrop:bg-slate-950/70"
       >
-        <form
-          noValidate
-          data-checkout-review
-          action={action}
-          className="flex max-h-[90dvh] flex-col p-6 sm:p-8"
-          onSubmit={(event) => {
-            const message = validate();
-            if (message) {
-              event.preventDefault();
-              setError(message);
-              const input = email.trim() && !emailPattern.test(email.trim())
-                ? emailInput.current
-                : !isValidCheckoutPhone(phone) ? phoneInput.current : null;
-              input?.focus({ preventScroll: true });
-              input?.scrollIntoView({ block: "nearest" });
-            }
-          }}
-        >
-          <input type="hidden" name="address_id" value={addressId} />
-          <input type="hidden" name="notes" value={notes} />
-          <input type="hidden" name="payment_method" value={paymentMethod} />
-          {selectedItemIds.map((id) => <input key={id} type="hidden" name="selected_item_id" value={id} />)}
-          <input type="hidden" name="operation_id" value={operationId} />
-          <input type="hidden" name="expected_total" value={total.toFixed(2)} />
-          <input type="hidden" name="confirmed" value="yes" />
+        <div className="flex max-h-[90dvh] flex-col p-6 sm:p-8">
           <div className="flex shrink-0 items-start justify-between gap-4">
             <div>
               <p className="text-xs font-bold uppercase tracking-[.18em] text-cyan-700">
@@ -403,8 +410,18 @@ export function CheckoutConfirmation({
             </button>
             <CheckoutSubmit online={online} paymentAvailable={paymentAvailable} />
           </div>
-        </form>
+        </div>
       </dialog>
+    </form>
+  );
+}
+
+function CheckoutStart({ direct, disabled, onReview }: { direct: boolean; disabled: boolean; onReview: () => void }) {
+  const { pending } = useFormStatus();
+  return (
+    <div>
+      <OrderNowButton type={direct ? "submit" : "button"} onClick={direct ? undefined : onReview} disabled={disabled || pending} />
+      {pending ? <p role="status" className="text-center text-sm font-semibold">Preparing checkout…</p> : null}
     </div>
   );
 }

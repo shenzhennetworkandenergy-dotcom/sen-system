@@ -1,5 +1,7 @@
 "use client";
 
+import { OrderNowButton } from "@/components/orders/OrderNowButton";
+
 import { useEffect, useMemo, useState } from "react";
 import { publicStockLabel } from "@/lib/catalog/product-display";
 import { epsProductTotal, type EpsProductSelection } from "@/lib/orders/eps-product-checkout";
@@ -160,9 +162,7 @@ export function ProductPurchasePanel({
           {!reviewedTotal ? <form action={orderAction} className="self-end">
             <input name="quantity" type="hidden" value={quantity} />
             {selected ? <input name="variation_id" type="hidden" value={selected.id} /> : null}
-            <button className="sen-button-glow min-h-12 w-full rounded-xl px-5 font-semibold">
-              Order now
-            </button>
+            <OrderNowButton />
           </form> : null}
         </div>
       ) : (

@@ -1,9 +1,9 @@
 "use client";
 
-import Image from "next/image";
 import { useActionState, useEffect, useRef, useState } from "react";
 import type { EpsProductCheckoutState } from "@/app/products/[slug]/eps-actions";
 import { QuickShippingFields } from "@/components/orders/QuickShippingFields";
+import { OrderNowButton } from "@/components/orders/OrderNowButton";
 import { hasEpsShippingLocation, isValidCheckoutPhone } from "@/lib/orders/checkout-contact";
 import type { EpsProductSelection, EpsShippingAddress } from "@/lib/orders/eps-product-checkout";
 import { EpsCheckoutProgress } from "./EpsCheckoutProgress";
@@ -124,21 +124,7 @@ export function EpsProductOrderForm({ details, selection, total, action, express
           {pending ? "Opening EPS…" : "Continue to EPS"}{details.testMode ? " · Sandbox" : ""}
         </button>
       ) : (
-        <button
-          type="submit"
-          disabled={busy}
-          aria-label="এখনই অর্ডার করুন"
-          className="flex w-full cursor-pointer flex-col items-center rounded-xl px-2 py-1 transition hover:brightness-105 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-700 disabled:cursor-wait disabled:opacity-60"
-        >
-          <Image
-            src="/payments/order-now-bn.webp"
-            alt=""
-            width={1500}
-            height={762}
-            unoptimized
-            className="h-auto w-full max-w-56"
-          />
-        </button>
+        <OrderNowButton disabled={busy} />
       )}
       {!express && busy ? <EpsCheckoutProgress checkoutUrl={checkoutUrl} /> : null}
     </form>
