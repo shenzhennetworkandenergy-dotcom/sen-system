@@ -87,6 +87,11 @@ export default async function AccountPage() {
     <DashboardShell
       title="Customer Dashboard"
       subtitle="Manage your SEN profile, delivery information and customer services."
+      headingActions={
+        <Link href="/account/quotations/new" className="mt-2 inline-flex w-fit shrink-0 rounded-lg bg-[var(--primary)] px-4 py-2.5 text-sm font-bold text-[var(--primary-foreground)] sm:mt-0">
+          Create Quotation
+        </Link>
+      }
     >
       <section className="grid gap-6 lg:grid-cols-3">
         <div className="rounded-xl border bg-[var(--surface)] p-6 lg:col-span-2">

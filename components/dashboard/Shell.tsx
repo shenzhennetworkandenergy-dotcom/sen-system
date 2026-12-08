@@ -16,12 +16,13 @@ type DashboardShellProps = {
   title: string;
   subtitle: string;
   children: React.ReactNode;
+  headingActions?: React.ReactNode;
   admin?: boolean;
   employeePermissions?: Iterable<string>;
   whatsappDraft?: WhatsappDraft;
 };
 
-export async function DashboardShell({ title, subtitle, children, admin = false, employeePermissions, whatsappDraft }: DashboardShellProps) {
+export async function DashboardShell({ title, subtitle, children, headingActions, admin = false, employeePermissions, whatsappDraft }: DashboardShellProps) {
   const { profile } = await getCurrentProfile();
   const isCustomer = profile?.role === "customer";
   const isEmployee = profile?.role === "employee";
@@ -53,13 +54,13 @@ export async function DashboardShell({ title, subtitle, children, admin = false,
 
   return <div className="sen-dashboard-shell min-h-screen">
     <header className="sen-dashboard-header sticky top-0 z-30 border-b bg-[#07152f] text-white shadow-lg backdrop-blur">
-      <div className="mx-auto flex h-14 max-w-[100rem] items-center justify-between gap-4 px-3 sm:px-5">
+      <div className="mx-auto flex min-h-14 max-w-[100rem] flex-wrap items-center justify-between gap-x-4 gap-y-2 px-3 py-2 sm:px-5 md:flex-nowrap">
         <a href={routes.home} className="flex min-w-0 items-center gap-2.5 rounded-lg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--focus-ring)]">
           <span className="grid h-9 w-9 shrink-0 overflow-hidden rounded-lg border border-[var(--border)] bg-white shadow-sm">
             <Image src="/brand/sen-official-logo.png" alt="SEN logo" width={144} height={144} className="h-full w-full object-contain" priority />
           </span>
         </a>
-        <ProductSearch compact className="hidden w-full max-w-md md:block" />
+        <ProductSearch compact className="order-last w-full md:order-none md:max-w-md" />
         <nav aria-label="Account navigation" className="flex shrink-0 items-center gap-1 text-xs font-semibold sm:gap-2 sm:text-sm">
           {isCustomer ? <>
             <a href={routes.account} className="rounded-lg px-2.5 py-2 !text-slate-100 hover:bg-white/10 hover:!text-white">Dashboard</a>
@@ -79,6 +80,7 @@ export async function DashboardShell({ title, subtitle, children, admin = false,
       <main className="sen-dashboard-content min-w-0">
         <div className="sen-dashboard-title mb-3 flex flex-col gap-0.5 rounded-xl border px-4 py-3 shadow-sm sm:flex-row sm:items-end sm:justify-between sm:gap-4">
           <div className="min-w-0"><h1 className="text-2xl font-bold tracking-tight sm:text-[1.7rem]">{title}</h1><p className="mt-0.5 max-w-4xl text-sm text-[var(--muted-text)]">{subtitle}</p></div>
+          {headingActions}
         </div>
         {children}
       </main>

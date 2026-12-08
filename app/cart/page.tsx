@@ -3,15 +3,16 @@ import { connection } from "next/server";
 
 import { PublicFooter } from "@/components/layout/PublicFooter";
 import { PublicHeader } from "@/components/layout/PublicHeader";
-import { CheckoutConfirmation } from "@/components/cart/CheckoutConfirmation";
-import { CartQuantityForm } from "@/components/cart/CartQuantityForm";
+import { CartCheckout, type CartLine } from "@/components/cart/CartCheckout";
 import { SavedCheckoutActions } from "@/components/cart/SavedCheckoutActions";
 import { Container } from "@/components/ui/Container";
 import { QuickShippingFields } from "@/components/orders/QuickShippingFields";
 import { requireProfile } from "@/lib/auth/session";
 import { createSupabaseAdminClient } from "@/lib/supabase/admin";
 import { availableEpsGateway, getPendingEpsCheckoutChanges, getRecoverableEpsCheckouts, hasEpsCheckoutExpired } from "@/lib/payments/eps-server";
+import { customerCashOnDeliveryEnabled } from "@/lib/payments/customer-cod";
 import { money } from "@/lib/orders/types";
+import { checkoutUnitPriceCents } from "@/lib/orders/eps-product-checkout";
 import { shippingContact } from "@/lib/orders/quick-shipping";
 import { manageEpsCheckoutAction } from "@/app/account/orders/[id]/pay/actions";
 import { saveAddressAction } from "@/app/account/addresses/actions";
@@ -47,8 +48,9 @@ export default async function CartPage({
   const { profile } = await requireProfile(["customer", "admin"]);
   const notice = await searchParams;
   const db = createSupabaseAdminClient();
-  const [eps, savedCheckouts, { requests }] = await Promise.all([
+  const [eps, codEnabled, savedCheckouts, { requests }] = await Promise.all([
     availableEpsGateway(),
+    customerCashOnDeliveryEnabled(),
     getRecoverableEpsCheckouts(profile.id),
     getPendingEpsCheckoutChanges(profile.id),
   ]);
@@ -78,22 +80,17 @@ export default async function CartPage({
       .order("is_default_shipping", { ascending: false }),
   ]);
 
-  const total = (items ?? []).reduce((sum, item) => {
+  const cartLines: CartLine[] = (items ?? []).map((item) => {
     const product = item.products as unknown as CartProduct;
-    const variation =
-      item.product_variations as unknown as CartVariation | null;
-    return (
-      sum +
-      Number(item.quantity) *
-        Number(
-          variation?.sale_price ??
-            variation?.regular_price ??
-            product.sale_price ??
-            product.regular_price ??
-            0,
-        )
-    );
-  }, 0);
+    const variation = item.product_variations as unknown as CartVariation | null;
+    const price = Number((variation ? variation.sale_price ?? variation.regular_price : product.sale_price ?? product.regular_price) ?? 0);
+    const quantity = Number(item.quantity);
+    return {
+      id: item.id, slug: product.slug, name: product.name, quantity,
+      sku: variation?.sku ?? product.sku, configuration: variation?.combination_key,
+      lineTotal: Math.round((checkoutUnitPriceCents(price) ?? Math.round(price * 100)) * quantity) / 100,
+    };
+  });
 
   return (
     <>
@@ -151,94 +148,23 @@ export default async function CartPage({
               </ul>
             </section>
           ) : null}
-          <div className="mt-6 grid gap-6 lg:grid-cols-[1fr_24rem]">
-            <section className="min-w-0 space-y-3">
-              {(items ?? []).map((item) => {
-                const product = item.products as unknown as CartProduct;
-                const variation =
-                  item.product_variations as unknown as CartVariation | null;
-                const price = Number(
-                  variation?.sale_price ??
-                    variation?.regular_price ??
-                    product.sale_price ??
-                    product.regular_price ??
-                    0,
-                );
-                return (
-                  <article
-                    key={item.id}
-                    className="flex flex-wrap items-center justify-between gap-4 rounded-2xl border bg-white p-5"
-                  >
-                    <div className="min-w-0 max-w-full [overflow-wrap:anywhere]">
-                      <Link
-                        href={`/products/${product.slug}`}
-                        className="text-lg font-bold text-slate-950"
-                      >
-                        {product.name}
-                      </Link>
-                      {variation ? (
-                        <p className="mt-1 text-sm font-medium text-blue-700">
-                          {variation.combination_key}
-                        </p>
-                      ) : null}
-                      <p className="text-sm text-slate-500">
-                        {variation?.sku ?? product.sku}
-                      </p>
-                    </div>
-                    <CartQuantityForm
-                      action={updateCartAction}
-                      itemId={item.id}
-                      quantity={Number(item.quantity)}
-                      productName={product.name}
-                    />
-                    <b>
-                      {new Intl.NumberFormat("en-BD", {
-                        style: "currency",
-                        currency: "BDT",
-                        maximumFractionDigits: 2,
-                      }).format(price * Number(item.quantity))}
-                    </b>
-                  </article>
-                );
-              })}
-              {!items?.length ? (
-                <p className="rounded-2xl border bg-white p-10 text-center">
-                  {savedCheckouts.length ? "Items from your EPS checkout are saved with the order above." : "Your cart is empty."}{" "}
-                  <Link href="/products" className="font-bold text-blue-700">
-                    Browse products
-                  </Link>
-                </p>
-              ) : null}
-            </section>
-            {items?.length ? <aside className="rounded-2xl border bg-white p-5">
-              <h2 className="text-xl font-bold">Order summary</h2>
-              <p className="mt-4 flex justify-between">
-                <span>Subtotal</span>
-                <b>
-                  {new Intl.NumberFormat("en-BD", {
-                    style: "currency",
-                    currency: "BDT",
-                    maximumFractionDigits: 2,
-                  }).format(total)}
-                </b>
-              </p>
-              {addresses?.length ? <CheckoutConfirmation
-                  action={checkoutAction}
-                  addresses={addresses ?? []}
-                  email={profile.email ?? ""}
-                  phone={profile.phone ?? ""}
-                  eps={eps ? { testMode: eps.test_mode } : null}
-                  operationId={crypto.randomUUID()}
-                  total={total}
-              /> : (
+          {cartLines.length ? (
+            <CartCheckout items={cartLines} updateAction={updateCartAction} checkoutAction={checkoutAction}
+              addresses={addresses ?? []} email={profile.email ?? ""} phone={profile.phone ?? ""}
+              eps={eps ? { testMode: eps.test_mode } : null} codEnabled={codEnabled} operationId={crypto.randomUUID()}
+              shippingForm={
                 <form action={saveAddressAction.bind(null, "cart")} className="mt-5 space-y-3">
                   <h3 className="font-bold">Shipping address</h3>
                   <QuickShippingFields {...shippingContact(profile)} />
                   <button className="w-full rounded-xl bg-slate-950 px-5 py-3 font-bold text-white">Save address</button>
                 </form>
-              )}
-            </aside> : null}
-          </div>
+              } />
+          ) : (
+            <p className="mt-6 rounded-2xl border bg-white p-10 text-center">
+              {savedCheckouts.length ? "Items from your EPS checkout are saved with the order above." : "Your cart is empty."}{" "}
+              <Link href="/products" className="font-bold text-blue-700">Browse products</Link>
+            </p>
+          )}
         </Container>
       </main>
       <PublicFooter />

@@ -129,17 +129,19 @@ export async function PublicHeader() {
             ))}
           </ul>
         </nav>
-        <ProductSearch mobileFriendly compact className="sen-header-search hidden w-full max-w-xs xl:block" />
         <div className="sen-header-actions hidden items-center gap-2 lg:flex">
           {dash ? (
             <>
-              {profile?.role === "customer" ? <Link href="/request-quote/general" className="sen-menu-box">Request a Quote</Link> : null}
+              {profile?.role === "customer" ? (
+                <span className="hidden xl:block"><Link href="/request-quote/general" className="sen-menu-box">Request a Quote</Link></span>
+              ) : null}
               <Link href={routes.cart} className={`sen-menu-box sen-cart-link ${cartCount > 0 ? "has-items" : ""}`}>
                 Cart {cartCount > 0 ? <span>{cartCount}</span> : null}
               </Link>
               <Link href={dash} className="sen-menu-box">
                 {label}
               </Link>
+              {profile?.role === "customer" ? <Link href="/account/quotations/new" className="sen-menu-box">Create Quotation</Link> : null}
               <Link href={routes.profile} className="sen-menu-box sen-profile-box">
                 <ProfileAvatar
                   imageUrl={avatarUrl}
@@ -182,10 +184,11 @@ export async function PublicHeader() {
           dashboardHref={dash ?? undefined}
           dashboardLabel={label}
           cartCount={cartCount}
+          createQuotation={profile?.role === "customer"}
         />
           </Container>
-          <Container className="pb-3 xl:hidden">
-            <ProductSearch mobileFriendly compact className="sen-header-search" />
+          <Container className="pb-3">
+            <ProductSearch compact className="sen-header-search mx-auto w-full max-w-xl" />
           </Container>
         </div>
       </header>

@@ -5,7 +5,7 @@ import { useId, useMemo, useRef, useState } from "react";
 import { useFormStatus } from "react-dom";
 import { checkoutPhoneOptions, hasEpsShippingLocation, isValidCheckoutPhone, normalizeCheckoutPhone } from "@/lib/orders/checkout-contact";
 
-type Address = {
+export type CheckoutAddress = {
   id: string;
   recipient_name: string;
   phone: string;
@@ -21,7 +21,7 @@ type Address = {
 
 const emailPattern = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/;
 
-function addressLabel(address: Address) {
+function addressLabel(address: CheckoutAddress) {
   return [
     address.recipient_name,
     address.address_line_1,
@@ -42,14 +42,18 @@ export function CheckoutConfirmation({
   email: initialEmail,
   phone: initialPhone,
   eps = null,
+  codEnabled,
+  selectedItemIds,
   operationId,
   total,
 }: {
   action: (formData: FormData) => void | Promise<void>;
-  addresses: Address[];
+  addresses: CheckoutAddress[];
   email: string;
   phone: string;
   eps?: { testMode: boolean } | null;
+  codEnabled: boolean;
+  selectedItemIds: string[];
   operationId: string;
   total: number;
 }) {
@@ -72,14 +76,18 @@ export function CheckoutConfirmation({
   );
   const [notes, setNotes] = useState("");
   const [error, setError] = useState("");
-  const [paymentMethod, setPaymentMethod] = useState("cash_on_delivery");
+  const [paymentChoice, setPaymentChoice] = useState(codEnabled ? "cash_on_delivery" : "eps");
+  const paymentMethod = codEnabled && (!eps || paymentChoice === "cash_on_delivery") ? "cash_on_delivery" : "eps";
   const online = paymentMethod === "eps";
+  const paymentAvailable = Boolean(eps || codEnabled);
   const phoneOptions = useMemo(
     () => checkoutPhoneOptions([initialPhone, selectedAddress?.phone ?? ""]),
     [initialPhone, selectedAddress?.phone],
   );
 
   const validateAddress = () => {
+    if (!selectedItemIds.length) return "Select the cart items you want to order.";
+    if (!paymentAvailable) return "Online payment is temporarily unavailable.";
     if (!selectedAddress) return "Choose a saved shipping address.";
     if (online && !hasEpsShippingLocation(selectedAddress))
       return "Choose a shipping address with a valid location for online payment.";
@@ -166,7 +174,7 @@ export function CheckoutConfirmation({
               value="eps"
               checked={online}
               onChange={() => {
-                setPaymentMethod("eps");
+                setPaymentChoice("eps");
                 setError("");
               }}
             />
@@ -181,7 +189,7 @@ export function CheckoutConfirmation({
             </span>
           </label>
         ) : null}
-        <label
+        {codEnabled ? <label
           className={`flex cursor-pointer items-start gap-3 rounded-xl border p-4 ${!online ? "border-blue-600 bg-blue-50" : "bg-white"}`}
         >
           <input
@@ -191,7 +199,7 @@ export function CheckoutConfirmation({
             value="cash_on_delivery"
             checked={!online}
             onChange={() => {
-              setPaymentMethod("cash_on_delivery");
+              setPaymentChoice("cash_on_delivery");
               setError("");
             }}
           />
@@ -201,7 +209,12 @@ export function CheckoutConfirmation({
               Pay when your order is delivered.
             </span>
           </span>
-        </label>
+        </label> : null}
+        {!paymentAvailable ? (
+          <p role="status" className="rounded-xl border bg-slate-50 p-4 text-sm text-slate-700">
+            Online payment is temporarily unavailable. Please contact SEN for assistance.
+          </p>
+        ) : null}
       </fieldset>
       {error ? (
         <p
@@ -213,7 +226,7 @@ export function CheckoutConfirmation({
       ) : null}
       <button
         type="button"
-        disabled={!addresses.length}
+        disabled={!addresses.length || !selectedItemIds.length || !paymentAvailable}
         onClick={openReview}
         className="w-full rounded-xl bg-slate-950 px-5 py-3 font-bold text-white disabled:opacity-40"
       >
@@ -246,6 +259,7 @@ export function CheckoutConfirmation({
           <input type="hidden" name="address_id" value={addressId} />
           <input type="hidden" name="notes" value={notes} />
           <input type="hidden" name="payment_method" value={paymentMethod} />
+          {selectedItemIds.map((id) => <input key={id} type="hidden" name="selected_item_id" value={id} />)}
           <input type="hidden" name="operation_id" value={operationId} />
           <input type="hidden" name="expected_total" value={total.toFixed(2)} />
           <input type="hidden" name="confirmed" value="yes" />
