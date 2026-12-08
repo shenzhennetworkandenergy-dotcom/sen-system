@@ -37,11 +37,16 @@ export function safeEpsProductResume(value: unknown) {
   return selection ? epsProductResumePath(match[1], selection) : null;
 }
 
-export function epsProductTotal(unitPrice: number | null, quantity: number) {
+export function checkoutUnitPriceCents(unitPrice: number | null) {
   const price = /^(\d{1,12})(?:\.(\d{1,4}))?$/.exec(String(unitPrice));
-  if (!price || !Number.isInteger(quantity) || quantity < 1 || quantity > 99) return null;
+  if (!price) return null;
   const fraction = (price[2] ?? "").padEnd(3, "0");
-  const cents = Number(price[1]) * 100 + Number(fraction.slice(0, 2)) + Number(Number(fraction[2]) >= 5);
+  return Number(price[1]) * 100 + Number(fraction.slice(0, 2)) + Number(Number(fraction[2]) >= 5);
+}
+
+export function epsProductTotal(unitPrice: number | null, quantity: number) {
+  const cents = checkoutUnitPriceCents(unitPrice);
+  if (cents === null || !Number.isInteger(quantity) || quantity < 1 || quantity > 99) return null;
   const total = cents * quantity;
   if (total <= 0 || total > 99_999_999_999_999) return null;
   return (total / 100).toFixed(2);

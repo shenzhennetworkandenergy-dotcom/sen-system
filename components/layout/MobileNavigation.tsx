@@ -11,12 +11,14 @@ export function MobileNavigation({
   dashboardLabel = "My Account",
   profileHref = routes.profile,
   cartCount = 0,
+  createQuotation = false,
 }: {
   isAuthenticated?: boolean;
   dashboardHref?: string;
   dashboardLabel?: string;
   profileHref?: string;
   cartCount?: number;
+  createQuotation?: boolean;
 }) {
   const menu = useRef<HTMLDetailsElement>(null);
 
@@ -80,6 +82,7 @@ export function MobileNavigation({
             >
               {dashboardLabel}
             </Link>
+            {createQuotation ? <Link href="/account/quotations/new" className="sen-mobile-menu-link">Create Quotation</Link> : null}
             <Link href={profileHref} className="sen-mobile-menu-link">
               My Profile
             </Link>

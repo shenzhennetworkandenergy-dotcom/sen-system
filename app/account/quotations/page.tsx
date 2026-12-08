@@ -28,7 +28,8 @@ export default async function QuotationsPage({
   return (
     <DashboardShell
       title="My quotations"
-      subtitle="Track pricing and sourcing requests submitted to SEN."
+      subtitle="View saved catalogue quotations and track pricing requests."
+      headingActions={<Link href="/account/quotations/new" className="mt-2 inline-flex w-fit shrink-0 rounded-lg bg-[var(--primary)] px-4 py-2.5 text-sm font-bold text-[var(--primary-foreground)] sm:mt-0">Create Quotation</Link>}
     >
       {notice.success ? (
         <p className="rounded-xl bg-emerald-50 p-4 text-emerald-900">
@@ -53,7 +54,7 @@ export default async function QuotationsPage({
                 <h2 className="text-lg font-bold">{quotation.subject}</h2>
               </div>
               <span className="h-fit rounded-full bg-blue-50 px-3 py-1 text-sm font-bold text-blue-800">
-                {quotation.status.replaceAll("_", " ")}
+                {quotation.reference.startsWith("CQ-") && quotation.status === "draft" ? "Saved" : quotation.status.replaceAll("_", " ")}
               </span>
             </div>
             <p className="mt-2 text-sm text-[var(--muted-text)]">
@@ -79,6 +80,11 @@ export default async function QuotationsPage({
                   className="font-bold text-[var(--primary)]"
                 >
                   Open converted order →
+                </Link>
+              ) : null}
+              {quotation.reference.startsWith("CQ-") ? (
+                <Link href={`/account/quotations/${quotation.id}`} className="font-bold text-[var(--primary)]">
+                  View quotation →
                 </Link>
               ) : null}
             </div>

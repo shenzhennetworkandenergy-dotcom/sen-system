@@ -10,6 +10,7 @@ import { hasEpsShippingLocation, isValidCheckoutPhone } from "@/lib/orders/check
 import { createHash } from "node:crypto";
 import { availableEpsGateway, startEpsPayment } from "@/lib/payments/eps-server";
 import { bdtAmount } from "@/lib/payments/eps";
+import { customerCashOnDeliveryEnabled } from "@/lib/payments/customer-cod";
 
 const uuid=(value:unknown)=>{const id=String(value??"");if(!/^[0-9a-f-]{36}$/i.test(id))throw new Error("Invalid product.");return id;};
 async function addProductToCart(productId:string,form:FormData){
@@ -73,13 +74,29 @@ export async function updateCartAction(form:FormData){
   redirect(quantity === 0 ? "/cart?success=Item%20removed." : "/cart?success=Cart%20updated.");
 }
 export async function checkoutAction(form:FormData){
-  const {profile}=await requireProfile(["customer","admin"]),db=await createSupabaseServerClient(),addressId=uuid(form.get("address_id"));
-  const email=String(form.get("billing_email")??"").trim().toLowerCase().slice(0,254);
-  const phone=String(form.get("billing_phone")??"").trim().slice(0,40);
-  const validEmail=/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(email);
-  const validPhone=isValidCheckoutPhone(phone);
+  const {profile}=await requireProfile(["customer","admin"]);
   const paymentMethod=String(form.get("payment_method")??"");
   if(form.get("confirmed")!=="yes"||!["cash_on_delivery","eps"].includes(paymentMethod))redirect("/cart?error=Review%20and%20confirm%20your%20billing%20information.");
+  if(paymentMethod==="cash_on_delivery" && !(await customerCashOnDeliveryEnabled()))redirect("/cart?error=Cash%20on%20delivery%20is%20temporarily%20unavailable.");
+  const originalSelection=form.getAll("selected_item_id");
+  const selectedItemIds=[...new Set(originalSelection.map(String))].sort();
+  if(!selectedItemIds.length || selectedItemIds.length!==originalSelection.length ||
+    selectedItemIds.some(id=>!/^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(id))) {
+    redirect("/cart?error=Select%20the%20cart%20items%20you%20want%20to%20order.");
+  }
+  let expectedTotal:string;
+  const submittedTotal = form.get("expected_total");
+  try {
+    expectedTotal = paymentMethod === "cash_on_delivery" && submittedTotal === "0.00" ? "0.00" : bdtAmount(submittedTotal);
+  } catch {
+    redirect("/cart?error=Review%20your%20current%20cart%20total%20before%20paying.");
+  }
+  const addressId=uuid(form.get("address_id"));
+  const email=String(form.get("billing_email")??"").trim().toLowerCase().slice(0,254);
+  const phone=String(form.get("billing_phone")??"").trim().slice(0,40);
+  const notes=String(form.get("notes")??"").slice(0,4000);
+  const validEmail=/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(email);
+  const validPhone=isValidCheckoutPhone(phone);
   if(email&&!validEmail)redirect("/cart?error=Enter%20a%20valid%20billing%20email.");
   if(!validPhone)redirect("/cart?error=Enter%20a%20valid%20contact%20phone%20number.");
   if(paymentMethod==="eps"){
@@ -89,17 +106,20 @@ export async function checkoutAction(form:FormData){
     const {data:address}=await admin.from("customer_addresses").select("postal_code,city,country_code").eq("id",addressId).eq("profile_id",profile.id).maybeSingle();
     if(!address||!hasEpsShippingLocation(address))redirect("/cart?error=Choose%20a%20valid%20shipping%20district%20for%20online%20payment.");
     const operationId=uuid(form.get("operation_id"));
-    const notes=String(form.get("notes")??"").slice(0,4000);
-    let expectedTotal:string;
-    try{expectedTotal=bdtAmount(form.get("expected_total"));}catch{redirect("/cart?error=Review%20your%20current%20cart%20total%20before%20paying.");}
-    const fingerprint=createHash("sha256").update(JSON.stringify([profile.id,addressId,email,phone,notes,expectedTotal])).digest("hex");
-    const {data:orderId,error}=await admin.rpc("customer_checkout_cart_eps",{actor_profile_id:profile.id,requested_address_id:addressId,requested_notes:notes,requested_email:email||null,requested_phone:phone,requested_operation_id:operationId,requested_fingerprint:fingerprint,requested_expected_total:expectedTotal});
+    const fingerprint=createHash("sha256").update(JSON.stringify([profile.id,addressId,email,phone,notes,expectedTotal,selectedItemIds])).digest("hex");
+    const {data:orderId,error}=await admin.rpc("customer_checkout_selected_cart_eps",{actor_profile_id:profile.id,requested_address_id:addressId,requested_notes:notes,requested_email:email||null,requested_phone:phone,requested_operation_id:operationId,requested_fingerprint:fingerprint,requested_expected_total:expectedTotal,requested_item_ids:selectedItemIds});
     if(error||!orderId)redirect(`/cart?error=${encodeURIComponent(checkoutErrorMessage(error))}`);
     revalidatePath("/cart");revalidatePath("/account/orders");
-    try{await startEpsPayment(orderId,profile.id);}catch{redirect(`/account/orders/${orderId}/pay?error=Could%20not%20prepare%20EPS.%20Check%20the%20payment%20status%20or%20return%20to%20your%20cart.`);}
-    redirect(`/account/orders/${orderId}/pay`);
+    let checkoutUrl: string;
+    try {
+      checkoutUrl = await startEpsPayment(orderId, profile.id);
+    } catch {
+      redirect(`/account/orders/${orderId}/pay?error=Could%20not%20prepare%20EPS.%20Check%20the%20payment%20status%20or%20return%20to%20your%20cart.`);
+    }
+    redirect(checkoutUrl);
   }
-  const {data:orderId,error}=await db.rpc("customer_checkout_cart_cod",{actor_profile_id:profile.id,requested_address_id:addressId,requested_notes:String(form.get("notes")??"").slice(0,4000),requested_email:email||null,requested_phone:phone});
+  const db=await createSupabaseServerClient();
+  const {data:orderId,error}=await db.rpc("customer_checkout_selected_cart_cod",{actor_profile_id:profile.id,requested_address_id:addressId,requested_notes:notes,requested_email:email||null,requested_phone:phone,requested_expected_total:expectedTotal,requested_item_ids:selectedItemIds});
   if(error||!orderId){
     if(!isExpectedCheckoutRejection(error)){
       console.error("COD checkout failed",{code:error?.code,message:error?.message});
