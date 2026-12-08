@@ -20,6 +20,7 @@ export type CheckoutAddress = {
 };
 
 const emailPattern = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/;
+const paymentUnavailable = "Online payment is temporarily unavailable. Please contact SEN for assistance.";
 
 function addressLabel(address: CheckoutAddress) {
   return [
@@ -62,6 +63,7 @@ export function CheckoutConfirmation({
   const phoneInput = useRef<HTMLInputElement>(null);
   const phoneHintId = useId();
   const errorId = useId();
+  const reviewTitleId = useId();
   const defaultAddress =
     addresses.find((address) => address.is_default_shipping) ?? addresses[0];
   const [addressId, setAddressId] = useState(defaultAddress?.id ?? "");
@@ -87,14 +89,14 @@ export function CheckoutConfirmation({
 
   const validateAddress = () => {
     if (!selectedItemIds.length) return "Select the cart items you want to order.";
-    if (!paymentAvailable) return "Online payment is temporarily unavailable.";
     if (!selectedAddress) return "Choose a saved shipping address.";
-    if (online && !hasEpsShippingLocation(selectedAddress))
+    if (paymentAvailable && online && !hasEpsShippingLocation(selectedAddress))
       return "Choose a shipping address with a valid location for online payment.";
     return "";
   };
 
   const validate = () => {
+    if (!paymentAvailable) return paymentUnavailable;
     const addressError = validateAddress();
     if (addressError) return addressError;
     if (email.trim() && !emailPattern.test(email.trim())) return "Enter a valid email address.";
@@ -212,7 +214,7 @@ export function CheckoutConfirmation({
         </label> : null}
         {!paymentAvailable ? (
           <p role="status" className="rounded-xl border bg-slate-50 p-4 text-sm text-slate-700">
-            Online payment is temporarily unavailable. Please contact SEN for assistance.
+            {paymentUnavailable}
           </p>
         ) : null}
       </fieldset>
@@ -226,15 +228,16 @@ export function CheckoutConfirmation({
       ) : null}
       <button
         type="button"
-        disabled={!addresses.length || !selectedItemIds.length || !paymentAvailable}
+        disabled={!addresses.length || !selectedItemIds.length}
         onClick={openReview}
         className="w-full rounded-xl bg-slate-950 px-5 py-3 font-bold text-white disabled:opacity-40"
       >
-        {online ? "Review & pay online" : "Confirm Cash On Delivery Order"}
+        এখনই অর্ডার করুন
       </button>
 
       <dialog
         ref={dialog}
+        aria-labelledby={reviewTitleId}
         onClose={() => setError("")}
         className="m-auto max-h-[90dvh] w-[min(94vw,42rem)] overflow-hidden rounded-3xl border-0 bg-white p-0 text-slate-950 shadow-2xl backdrop:bg-slate-950/70"
       >
@@ -268,13 +271,13 @@ export function CheckoutConfirmation({
               <p className="text-xs font-bold uppercase tracking-[.18em] text-cyan-700">
                 Final order confirmation
               </p>
-              <h2 className="mt-2 text-2xl font-bold">
+              <h2 id={reviewTitleId} className="mt-2 text-2xl font-bold">
                 Check your billing information
               </h2>
               <p className="mt-1 text-sm text-slate-600">
-                {online
+                {paymentAvailable && online
                   ? "Review your order before continuing to EPS. Pay within 30 minutes to keep your stock reserved."
-                  : "We will use these details to confirm and deliver your COD order."}
+                  : "Review your order total, billing information and delivery address."}
               </p>
             </div>
             <button
@@ -366,7 +369,7 @@ export function CheckoutConfirmation({
                   : "No address selected"}
               </p>
             </div>
-            <div className="rounded-2xl border border-emerald-200 bg-emerald-50 p-4">
+            {paymentAvailable ? <div className="rounded-2xl border border-emerald-200 bg-emerald-50 p-4">
               <p className="font-bold text-emerald-950">
                 {online
                   ? `EPS secure online payment${eps?.testMode ? " · Sandbox" : ""}`
@@ -379,7 +382,11 @@ export function CheckoutConfirmation({
                     : "You will leave SEN to complete payment securely on EPS. Your order is marked paid only after verification."
                   : "Payment will be collected when the order is delivered. No online payment is required now."}
               </p>
-            </div>
+            </div> : (
+              <p role="status" className="rounded-2xl border bg-slate-50 p-4 text-sm text-slate-700">
+                {paymentUnavailable}
+              </p>
+            )}
             {error ? (
               <p id={errorId} className="text-sm font-semibold text-red-700" role="alert">
                 {error}
@@ -394,7 +401,7 @@ export function CheckoutConfirmation({
             >
               Go back
             </button>
-            <CheckoutSubmit online={online} />
+            <CheckoutSubmit online={online} paymentAvailable={paymentAvailable} />
           </div>
         </form>
       </dialog>
@@ -402,18 +409,16 @@ export function CheckoutConfirmation({
   );
 }
 
-function CheckoutSubmit({ online }: { online: boolean }) {
+function CheckoutSubmit({ online, paymentAvailable }: { online: boolean; paymentAvailable: boolean }) {
   const { pending } = useFormStatus();
+  const label = online ? "Confirm & continue to EPS" : "Confirm";
   return (
     <button
-      disabled={pending}
+      type="submit"
+      disabled={pending || !paymentAvailable}
       className="rounded-xl bg-slate-950 px-6 py-3 font-bold text-white disabled:opacity-50"
     >
-      {pending
-        ? "Processing…"
-        : online
-          ? "Confirm & continue to EPS"
-          : "Confirm"}
+      {pending ? "Processing…" : paymentAvailable ? label : "Payment unavailable"}
     </button>
   );
 }
