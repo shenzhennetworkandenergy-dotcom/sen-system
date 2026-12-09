@@ -1,18 +1,8 @@
 import "server-only";
 
-import { existsSync } from "node:fs";
-import path from "node:path";
-import { chromium } from "playwright-core";
+import { launchPdfBrowser } from "@/lib/pdf/chromium";
 import { WhatsappFailure } from "./cloud";
 import { payrollPrintProofHeader } from "./document-link";
-
-function browserPath() {
-  const configured = process.env.WHATSAPP_PDF_BROWSER_PATH?.trim();
-  const candidates = configured ? [configured] : process.platform === "win32"
-    ? [path.join(process.env.ProgramFiles ?? "C:\\Program Files", "Google", "Chrome", "Application", "chrome.exe")]
-    : ["/usr/bin/chromium", "/usr/bin/google-chrome", "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome"];
-  return candidates.find((candidate) => path.isAbsolute(candidate) && existsSync(candidate));
-}
 
 function printPageUrl(token: string) {
   const origin = new URL(process.env.WHATSAPP_PDF_RENDER_ORIGIN ?? "http://127.0.0.1:3000");
@@ -24,16 +14,9 @@ function printPageUrl(token: string) {
 }
 
 export async function renderWhatsappDocumentPdf(token: string, payrollPrintProof?: string) {
-  const executablePath = browserPath();
-  if (!executablePath) throw new WhatsappFailure("unavailable", "The ERP PDF renderer is unavailable. Contact your administrator.");
   try {
     const url = printPageUrl(token);
-    const env = Object.fromEntries(Object.entries(process.env).filter(([key]) =>
-      /^(?:PATH|SYSTEMROOT|WINDIR|HOME|USERPROFILE|LOCALAPPDATA|TEMP|TMP|TMPDIR|LANG|LC_ALL)$/i.test(key),
-    ));
-    const browser = await chromium.launch({
-      executablePath, env, chromiumSandbox: true, timeout: 15_000, args: ["--no-proxy-server"],
-    });
+    const browser = await launchPdfBrowser();
     try {
       const page = await browser.newPage({ colorScheme: "light", serviceWorkers: "block" });
       page.setDefaultTimeout(15_000);

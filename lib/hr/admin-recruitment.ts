@@ -1,10 +1,11 @@
 import "server-only";
 
-import { requirePermission } from "@/lib/auth/permissions";
+import { hasPermission, isAdmin, requirePermission } from "@/lib/auth/permissions";
 import { createSupabaseAdminClient } from "@/lib/supabase/admin";
 
 export const ADMIN_RECRUITMENT_PERMISSION = "hr.manage_recruitment";
 export const ADMIN_RECRUITMENT_PAGE_SIZE = 25;
+const reviewStatuses = ["SUBMITTED", "VERIFIED", "APPROVED"];
 
 export type AdminRecruitmentFilters = { query?: string; position?: string; from?: string; to?: string; page?: number };
 
@@ -26,8 +27,8 @@ export async function getSubmittedRecruitmentApplications(filters: AdminRecruitm
   const page = Math.max(1, Number(filters.page) || 1);
   const offset = (page - 1) * ADMIN_RECRUITMENT_PAGE_SIZE;
   let query = db.from("hr_recruitment_job_applications")
-    .select("id,application_number,full_name,position_applied_for,phone,status,submitted_at", { count: "exact" })
-    .eq("status", "SUBMITTED")
+    .select("id,application_number,full_name,position_applied_for,phone,status,submitted_at,applicant_signed_at", { count: "exact" })
+    .in("status", reviewStatuses)
     .order("submitted_at", { ascending: false })
     .range(offset, offset + ADMIN_RECRUITMENT_PAGE_SIZE - 1);
   const search = normalizeAdminRecruitmentSearch(filters.query);
@@ -42,26 +43,28 @@ export async function getSubmittedRecruitmentApplications(filters: AdminRecruitm
 }
 
 export async function getSubmittedRecruitmentApplication(applicationId: string) {
-  await requireAdminRecruitmentAccess();
+  const { profile } = await requireAdminRecruitmentAccess();
   const db = createSupabaseAdminClient();
-  const application = await db.from("hr_recruitment_job_applications").select("*").eq("id", applicationId).eq("status", "SUBMITTED").maybeSingle();
+  const application = await db.from("hr_recruitment_job_applications").select("*").eq("id", applicationId).in("status", reviewStatuses).maybeSingle();
   if (application.error) throw new Error("Unable to load the Recruitment application.");
   if (!application.data) return null;
-  const [education, experience, qualifications, skills, documents] = await Promise.all([
+  const [education, experience, qualifications, skills, documents, employee, canApprove] = await Promise.all([
     db.from("hr_recruitment_job_education").select("*").eq("application_id", applicationId).order("sort_order"),
     db.from("hr_recruitment_job_experience").select("*").eq("application_id", applicationId).order("sort_order"),
     db.from("hr_recruitment_job_qualifications").select("*").eq("application_id", applicationId).order("sort_order"),
     db.from("hr_recruitment_job_skills").select("*").eq("application_id", applicationId).order("sort_order"),
     db.from("hr_recruitment_job_documents").select("id,document_type,related_record_id,title,original_name,mime_type,size_bytes,created_at").eq("application_id", applicationId).order("created_at"),
+    db.from("hr_employee_records").select("id,employee_number,employment_status,probation_end_date").eq("profile_id", application.data.profile_id).maybeSingle(),
+    isAdmin(profile) || hasPermission(profile.id, "hr.manage_employees"),
   ]);
-  if ([education, experience, qualifications, skills, documents].some((item) => item.error)) throw new Error("Unable to load the complete Recruitment application.");
-  return { application: application.data, education: education.data ?? [], experience: experience.data ?? [], qualifications: qualifications.data ?? [], skills: skills.data ?? [], documents: documents.data ?? [] };
+  if ([education, experience, qualifications, skills, documents, employee].some((item) => item.error)) throw new Error("Unable to load the complete Recruitment application.");
+  return { application: application.data, education: education.data ?? [], experience: experience.data ?? [], qualifications: qualifications.data ?? [], skills: skills.data ?? [], documents: documents.data ?? [], employee: employee.data, canApprove };
 }
 
 export async function getAdminRecruitmentDocument(documentId: string) {
   await requireAdminRecruitmentAccess();
   const result = await createSupabaseAdminClient().from("hr_recruitment_job_documents")
     .select("id,application_id,storage_path,original_name,mime_type,hr_recruitment_job_applications!inner(status)")
-    .eq("id", documentId).eq("hr_recruitment_job_applications.status", "SUBMITTED").maybeSingle();
+    .eq("id", documentId).in("hr_recruitment_job_applications.status", reviewStatuses).maybeSingle();
   return result.error || !result.data ? null : result.data;
 }
