@@ -1,3 +1,4 @@
+import Link from "next/link";
 import { connection } from "next/server";
 import { EmployeeHrShell } from "@/components/hr/EmployeeHrShell";
 import { RecruitmentJobApplicationForm } from "@/components/hr/RecruitmentJobApplicationForm";
@@ -24,8 +25,8 @@ export default async function RecruitmentJobApplicationPage({searchParams}:{sear
           <div className="mt-5 border-t pt-4">
             <p className="font-semibold">Employee ID {state.employee.employee_number}</p>
             <div className="mt-2 flex flex-wrap gap-4">
-              <a className="font-semibold underline" href="/employee/hr/recruitment/application/cards/id-card">Download Employee ID Card</a>
-              <a className="font-semibold underline" href="/employee/hr/recruitment/application/cards/visiting-card">Download Visiting Card</a>
+              <Link className="font-semibold underline" href="/employee/hr/recruitment/application/cards/id-card" prefetch={false} download>Download Employee ID Card</Link>
+              <Link className="font-semibold underline" href="/employee/hr/recruitment/application/cards/visiting-card" prefetch={false} download>Download Visiting Card</Link>
               <a className="font-semibold underline" href="/employee/hr/attendance">Open Attendance</a>
             </div>
           </div>
