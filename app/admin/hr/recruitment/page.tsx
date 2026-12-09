@@ -1,5 +1,6 @@
 import { connection } from "next/server";
 import { HrPage, hrCard, hrField, hrPrimary } from "@/components/hr/HrPage";
+import { recruitmentTemplatePath } from "@/lib/hr/recruitment-template-design";
 import { getSubmittedRecruitmentApplications } from "@/lib/hr/admin-recruitment";
 
 export const dynamic = "force-dynamic";
@@ -22,6 +23,7 @@ export default async function AdminRecruitmentPage({ searchParams }: { searchPar
   const data = await getSubmittedRecruitmentApplications({ ...params, query: params.q, page: Number(params.page) || 1 });
   const pages = Math.max(1, Math.ceil(data.count / data.pageSize));
   return <HrPage title="Recruitment" subtitle="Review submitted applications and track verification and onboarding.">
+    <div className="mb-4"><a href={recruitmentTemplatePath} className={hrPrimary}>Document Templates</a></div>
     <section className={hrCard}>
       <div className="flex flex-wrap items-end justify-between gap-3"><div><p className="text-xs font-bold uppercase tracking-[0.14em] text-blue-700">Applications</p><h2 className="text-xl font-bold">Submitted Recruitment Applications</h2></div><strong>{data.count} submitted</strong></div>
       <form className="mt-4 grid gap-3 md:grid-cols-5">

@@ -8,6 +8,10 @@ import { type getRecruitmentJobApplication } from "./recruitment-job-application
 import { RECRUITMENT_DOCUMENT_BUCKET } from "./recruitment-job-application";
 import { recruitmentTerms, recruitmentTermsNotice, RECRUITMENT_TERMS_VERSION } from "./recruitment-terms";
 
+import { getRecruitmentTemplate, type RecruitmentTemplate } from "./recruitment-template-data";
+import { type EmployeeCardKind } from "./recruitment-template-design";
+import { type EmployeeCardDetails } from "./recruitment-card-data";
+
 type ApplicationState = Awaited<ReturnType<typeof getRecruitmentJobApplication>>;
 type Value = [string, unknown];
 const entities: Record<string, string> = { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" };
@@ -51,17 +55,35 @@ const documentStyles = `
 
 const cardStyles = `
   * { box-sizing: border-box; }
-  body { margin:0; font: 9pt/1.2 Arial, SENBengali, SENArabic, sans-serif; color:#14223b; }
-  article { height:var(--card-height); padding: 4mm; border: .3mm solid #17375d; border-top:2mm solid #17375d; }
-  header { display:flex; align-items:center; gap:2.2mm; border-bottom:.2mm solid #adbed1; padding-bottom:2mm; }
-  header img { width:9mm; height:9mm; object-fit:contain; }
-  h1 { font-size:12pt; margin:0 0 1.3mm; overflow-wrap:anywhere; }
-  p { margin: 1mm 0; overflow-wrap:anywhere; }
-  .company { font-size:8pt; font-weight:bold; }
-  .type { font-size:7pt; letter-spacing:.06em; color:#40536a; }
-  .details { padding-top: 3mm; }
-  .photo { width:16mm; height:20mm; object-fit:contain; float:right; margin-left: 2mm; }
+  body { margin: 0; font: 9pt/1.2 Arial, SENBengali, SENArabic, sans-serif; color: var(--ink); }
+  article { position: relative; height: 53.5mm; overflow: hidden; border: .25mm solid var(--accent); }
+  .card-art { position: absolute; width: 100%; height: 100%; inset: 0; object-fit: cover; }
+  header { margin: 3mm 4mm 0; display: flex; align-items: center; gap: 2mm; border-bottom: .2mm solid var(--accent); padding-bottom: 2mm; }
+  header img { width: 8mm; height: 8mm; object-fit: contain; }
+  .company { font-size: 8pt; font-weight: bold; }
+  .type { font-size: 7pt; letter-spacing: .05em; }
+  .details { position: absolute; left: var(--left); top: var(--top); width: var(--width); text-align: var(--align); }
+  h1, p, .company, .type { overflow-wrap: anywhere; }
+  h1 { font-size: var(--name-size); margin: 0 0 1.1mm; line-height: 1.12; }
+  p { margin: .85mm 0; }
+  .photo { position: absolute; top: 36%; width: 18%; height: 37%; border: .2mm solid var(--accent); object-fit: cover; }
+  .photo-left { left: 5%; }
+  .photo-right { right: 5%; }
+  .dummy-photo { display: grid; place-items: center; background: #ecf2f8; font-size: 7pt; }
+  .sample-label { position: absolute; right: 2mm; bottom: 1mm; font-size: 6pt; color: var(--ink); }
 `;
+
+function templateArtwork(template: RecruitmentTemplate) {
+  const image = template.artwork_png;
+  return typeof image === "string" && /^[A-Za-z0-9+/]+={0,2}$/.test(image) ? `data:image/png;base64,${image}` : "";
+}
+
+async function photoData(bucket: string, objectPath: string) {
+  const download = await createSupabaseAdminClient().storage.from(bucket).download(objectPath);
+  if (!download.data || download.error || !["image/jpeg", "image/png", "image/webp"].includes(download.data.type)) return "";
+  const encoded = Buffer.from(await download.data.arrayBuffer()).toString("base64");
+  return `data:${download.data.type};base64,${encoded}`;
+}
 
 async function pdfAssets() {
   const [bangla, arabic, logo] = await Promise.all([
@@ -81,10 +103,7 @@ async function applicantPhoto(applicationId: string) {
   if (result.error) throw new Error("Unable to load the applicant photo.");
   const photo = result.data;
   if (!photo || !["image/jpeg", "image/png"].includes(photo.mime_type)) return "";
-  const download = await db.storage.from(RECRUITMENT_DOCUMENT_BUCKET).download(photo.storage_path);
-  if (!download.data || download.error) throw new Error("Unable to load the applicant photo.");
-  const encoded = Buffer.from(await download.data.arrayBuffer()).toString("base64");
-  return `<img class="photo" src="data:${photo.mime_type};base64,${encoded}" alt="Applicant photograph">`;
+  return photoData(RECRUITMENT_DOCUMENT_BUCKET, photo.storage_path);
 }
 
 async function renderPdf(title: string, content: string, styles: string, footer?: string) {
@@ -110,33 +129,49 @@ async function renderPdf(title: string, content: string, styles: string, footer?
   }
 }
 
-export function recruitmentPdfResponse(pdf: Uint8Array, filename: string) {
+export function recruitmentPdfResponse(pdf: Uint8Array, filename: string, disposition: "inline" | "attachment" = "attachment") {
   return new Response(new Uint8Array(pdf), { headers: {
     "Content-Type": "application/pdf",
-    "Content-Disposition": `attachment; filename="${filename}"`,
+    "Content-Disposition": `${disposition}; filename="${filename}"`,
     "Cache-Control": "private, no-store",
     "X-Content-Type-Options": "nosniff",
+    "Content-Security-Policy": "frame-ancestors 'self'",
+    "X-Frame-Options": "SAMEORIGIN",
   } });
 }
 
-export async function renderRecruitmentApplicationPdf(state: ApplicationState) {
+type ApplicationDocument = Pick<ApplicationState, "application" | "education" | "experience" | "qualifications" | "skills" | "documents">;
+
+export async function renderRecruitmentApplicationPdf(state: ApplicationState, template: RecruitmentTemplate) {
   const a = state.application;
   if (!a) throw new Error("No job application exists.");
-  const db = createSupabaseAdminClient();
-  const [asset, photo, acceptance] = await Promise.all([
-    pdfAssets(), applicantPhoto(a.id),
-    db.from("hr_recruitment_term_acceptances").select("step_number,accepted_at")
+  const [photo, acceptance] = await Promise.all([
+    applicantPhoto(a.id),
+    createSupabaseAdminClient().from("hr_recruitment_term_acceptances").select("step_number,accepted_at")
       .eq("process_id", a.process_id).eq("profile_id", a.profile_id).order("step_number"),
   ]);
   if (acceptance.error) throw new Error("Unable to load the accepted terms.");
-  const timestamps = new Map((acceptance.data ?? []).map((row) => [row.step_number, row.accepted_at]));
-  const reference = `${String(a.id).toUpperCase()} / R${a.signing_revision}`;
+  const timestamps = new Map<number, string | null>((acceptance.data ?? []).map((row) => [row.step_number, row.accepted_at]));
+  return renderApplicationDocument(state, template, photo, timestamps);
+}
+
+async function renderApplicationDocument(
+  state: ApplicationDocument, template: RecruitmentTemplate, photo: string, timestamps: Map<number, string | null>, sample = false,
+) {
+  const a = state.application;
+  if (!a) throw new Error("No job application exists.");
+  const asset = await pdfAssets();
+  const { design } = template;
+  const artwork = templateArtwork(template);
+  const reference = sample ? "DEMO ONLY" : `${String(a.id).toUpperCase()} / R${a.signing_revision}`;
+
   const relatedFile = (kind: string, id: string) =>
     state.documents.find((doc) => doc.document_type === kind && doc.related_record_id === id)?.original_name;
   const content = `
-    <header><img src="${asset.logo}" alt="SEN"><div><strong>Shenzhen Energy &amp; Networks</strong><h1>Job Application Form</h1></div></header>
-    <p class="meta">Signing reference ${escape(reference)}${a.application_number ? ` · ${escape(a.application_number)}` : ""}</p>
-    ${photo}
+    ${artwork ? `<img class="letterhead" src="${artwork}" alt="">` : ""}
+    <header>${design.showBrand ? `<img src="${asset.logo}" alt="SEN">` : ""}<div><strong>${escape(design.company)}</strong><h1>${escape(design.title)}</h1></div></header>
+    <p class="meta">${sample ? "DEMO · SAMPLE ONLY" : `Signing reference ${escape(reference)}${a.application_number ? ` · ${escape(a.application_number)}` : ""}`} · Template v${template.version}</p>
+    ${photo ? `<img class="photo" src="${photo}" alt="Applicant photograph">` : ""}
     ${block("Personal details", fields([
       ["Full name", a.full_name], ["Date of birth", a.date_of_birth], ["Father's name", a.father_name],
       ["Mother's name", a.mother_name], ["Gender", a.gender], ["Marital status", a.marital_status],
@@ -191,25 +226,82 @@ export async function renderRecruitmentApplicationPdf(state: ApplicationState) {
       <div class="signature-line">HR signature and date</div><div class="signature-line">Official seal</div>
     </section>
   `;
-  const pdf = await renderPdf("SEN Job Application Form", content, asset.fonts + documentStyles, `SEN · ${reference}`);
+  const style = `body { color:${design.ink}; } header { border-color:${design.accent}; }
+    h2 { border-inline-start: 2pt solid ${design.accent}; } dl { columns: ${design.columns}; }
+    .letterhead { width: 100%; max-height: 32mm; object-fit: contain; object-position: center; }`;
+  const pdf = await renderPdf(design.title, content, asset.fonts + documentStyles + style, `SEN · ${reference} · Template v${template.version}`);
   return { pdf, filename: `SEN-Job-Application-${String(a.id).slice(0, 8)}-R${a.signing_revision}.pdf` };
 }
 
-export async function renderRecruitmentCardPdf(applicationId: string, employee: {
-  employee_number: string; job_title: string; employment_status: string; display_name: string; probation_end_date: string | null;
-}, kind: "id-card" | "visiting-card") {
+export async function renderRecruitmentCardPdf(
+  applicationId: string | null,
+  employee: EmployeeCardDetails,
+  kind: EmployeeCardKind,
+  disposition: "inline" | "attachment" = "attachment",
+  selectedTemplate?: RecruitmentTemplate,
+  sample = false,
+) {
+  const [asset, template] = await Promise.all([pdfAssets(), selectedTemplate ?? getRecruitmentTemplate(kind)]);
+  if (!template) throw new Error("No card template exists.");
+  const { design } = template;
   const isId = kind === "id-card";
-  const [asset, photo] = await Promise.all([pdfAssets(), isId ? applicantPhoto(applicationId) : ""]);
-  const title = isId ? "Employee ID Card" : "Visiting Card";
-  const content = `<article><header><img src="${asset.logo}" alt="SEN"><div>
-    <div class="company">Shenzhen Energy &amp; Networks</div><div class="type">${title.toUpperCase()}</div>
-    </div></header><div class="details">${photo}
-    <h1 dir="auto">${escape(employee.display_name)}</h1><p dir="auto">${escape(employee.job_title)}</p>
-    ${isId ? `<p><strong>${escape(employee.employee_number)}</strong>${employee.employment_status === "probation" ? " · Probation" : ""}</p>
-      ${employee.employment_status === "probation" && employee.probation_end_date ? `<p>Probation ends ${escape(employee.probation_end_date)}</p>` : ""}`
-    : "<p>sen.com.bd · info@sen.com.bd</p><p>+880 1805-226599 · Dhaka, Bangladesh</p>"}
-    </div></article>`;
+  const showPhoto = isId && design.photoSide !== "none";
+  const photo = showPhoto && !sample
+    ? (employee.avatar_path && await photoData("profile-avatars", employee.avatar_path)) || (applicationId ? await applicantPhoto(applicationId) : "")
+    : "";
+  const picture = photo
+    ? `<img class="photo photo-${design.photoSide}" src="${photo}" alt="Employee photograph">`
+    : sample && showPhoto ? `<span class="photo photo-${design.photoSide} dummy-photo">Photo</span>` : "";
+  const artwork = templateArtwork(template);
+  const text = (value: string, className?: string) => value ? `<p dir="auto"${className ? ` class="${className}"` : ""}>${escape(value)}</p>` : "";
+  const idLine = `${employee.employee_number}${employee.employment_status === "probation" ? " · Probation" : ""}`;
+  const workEmail = sample ? "work-email@example.test"
+    : employee.work_email && /@sen\.com\.bd$/i.test(employee.work_email) ? employee.work_email : "";
+  const fitNameSize = employee.display_name.length > 32 ? Math.min(design.nameSize, 10) : design.nameSize;
+  const content = `<article>
+    ${artwork ? `<img class="card-art" src="${artwork}" alt="">` : ""}
+    ${design.showBrand ? `<header style="position:relative"><img src="${asset.logo}" alt="SEN"><div>
+      <div class="company">${escape(design.company)}</div><div class="type">${escape(design.title.toUpperCase())}</div></div></header>` : ""}
+    ${picture}
+    <div class="details"><h1 dir="auto">${escape(employee.display_name)}</h1>${text(employee.job_title)}
+      ${isId ? `<p><strong>${escape(idLine)}</strong></p>
+        ${employee.employment_status === "probation" && employee.probation_end_date ? text(`Probation ends ${employee.probation_end_date}`) : ""}`
+        : `${text(design.contactLine)}${text(design.addressLine)}${design.showWorkEmail ? text(workEmail) : ""}`}
+    </div>${sample ? '<span class="sample-label">DEMO · SAMPLE ONLY</span>' : ""}
+    </article>`;
   const size = isId ? "85.6mm 54mm" : "90mm 54mm";
-  const pdf = await renderPdf(title, content, `${asset.fonts}${cardStyles}@page { size:${size}; margin:0; }:root { --card-height:53.5mm; }`);
-  return recruitmentPdfResponse(pdf, `SEN-${kind}-${employee.employee_number.replace(/[^a-zA-Z0-9-]/g, "")}.pdf`);
+  const variables = `:root { --accent:${design.accent}; --ink:${design.ink}; --left:${design.textLeft}%;
+    --top:${design.textTop}%; --width:${design.textWidth}%; --align:${design.alignment}; --name-size:${fitNameSize}pt; }`;
+  const pdf = await renderPdf(design.title, content, `${asset.fonts}${cardStyles}@page { size:${size}; margin:0; }${variables}`);
+  const cardNumber = employee.employee_number.replace(/[^a-zA-Z0-9-]/g, "");
+  return recruitmentPdfResponse(pdf, `SEN-${kind}-${cardNumber}.pdf`, disposition);
+}
+
+export async function renderRecruitmentTemplateSample(template: RecruitmentTemplate, kind: "application" | EmployeeCardKind, download: boolean) {
+  const disposition = download ? "attachment" : "inline";
+  if (kind !== "application") {
+    return renderRecruitmentCardPdf(null, {
+      employee_number: "DEMO-0001", display_name: "সামিয়া আক্তার", job_title: "Service Engineer",
+      employment_status: "probation", probation_end_date: "2027-03-31", avatar_path: null, work_email: "samia@example.sen.test",
+    }, kind, disposition, template, true);
+  }
+  const state: ApplicationDocument = {
+    application: {
+      full_name: "সামিয়া আক্তার", date_of_birth: "2000-01-01", father_name: "Sample Father", mother_name: "Sample Mother",
+      gender: "Female", marital_status: "Single", nationality: "Bangladeshi", phone: "01700000000",
+      email: "applicant@example.test", present_address: "ডেমো ঠিকানা, ঢাকা", permanent_address: "ডেমো ঠিকানা, ঢাকা",
+      emergency_contact_name: "Sample Contact", emergency_contact_phone: "01700000001", emergency_contact_relationship: "Sibling",
+      nid_number: "0000000000", position_applied_for: "Service Engineer", preferred_joining_date: "2027-01-01",
+      employment_status: "Unemployed", expected_salary: 25000, salary_currency: "BDT",
+      introduction: "This is a fictional application used to check layout, pagination and signature placement.",
+      has_experience: false, has_qualification: false,
+    },
+    education: [{ id: "demo-education", degree: "Diploma", institution: "Sample Institute", subject: "Engineering", result: "3.50", completion_year: 2024 }],
+    experience: [], qualifications: [], skills: [{ skill_name: "Technical support", proficiency: "Intermediate" }],
+    documents: [{ id: "demo-cv", document_type: "cv", related_record_id: null, title: "CV",
+      original_name: "sample-cv.pdf", mime_type: "application/pdf", size_bytes: 1000, created_at: "2026-12-09T06:00:00Z" }],
+  };
+  const dates = new Map(Array.from({ length: 9 }, (_, i) => [i + 1, "2026-12-09T06:00:00Z"]));
+  const { pdf } = await renderApplicationDocument(state, template, "", dates, true);
+  return recruitmentPdfResponse(pdf, "SEN-sample-job-application.pdf", disposition);
 }

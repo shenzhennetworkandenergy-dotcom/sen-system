@@ -1,5 +1,7 @@
 import { notFound } from "next/navigation";
 import { connection } from "next/server";
+import { EmployeeCardLinks } from "@/components/hr/EmployeeCardLinks";
+import { employeeCardStatuses } from "@/lib/hr/recruitment-card-data";
 import { EmployeeForm } from "@/components/hr/EmployeeForm";
 import { HrPage, hrCard, hrPrimary, hrSecondary, relation } from "@/components/hr/HrPage";
 import { ConfirmSubmitButton } from "@/components/ui/ConfirmSubmitButton";
@@ -23,6 +25,7 @@ export default async function EmployeeDetailPage({ params, searchParams }: { par
         <article className={hrCard}><p className="text-sm text-[var(--muted-text)]">Primary workplace</p><strong>{workLocation?.name ?? "Not assigned"}</strong></article>
         <article className={hrCard}><p className="text-sm text-[var(--muted-text)]">Primary warehouse</p><strong>{warehouse ? `${warehouse.name} (${warehouse.code})` : "Not assigned"}</strong>{warehouse?.address ? <p className="text-sm text-[var(--muted-text)]">{warehouse.address}</p> : null}</article>
       </section>
+      {!data.record.archived_at && employeeCardStatuses.includes(data.record.employment_status) && <EmployeeCardLinks basePath={`/admin/hr/employees/${id}/cards`} />}
       <EmployeeForm refs={refs} record={data.record} personal={data.personal} schedule={data.schedule}/>
       <form action={archiveEmployeeAction} className={`${hrCard} mt-5 flex flex-wrap items-center justify-between gap-3`}>
         <input type="hidden" name="employee_id" value={id}/><input type="hidden" name="return_to" value={`/admin/hr/employees/${id}`}/><input type="hidden" name="operation" value={data.record.archived_at ? "restore":"archive"}/>
