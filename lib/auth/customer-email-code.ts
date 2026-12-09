@@ -4,8 +4,6 @@ import { createHmac, randomInt } from "node:crypto";
 import { createTransport } from "nodemailer";
 import { powerSemiAuthDomain } from "@/lib/auth/powersemi-credentials";
 
-const alphabet = "23456789ABCDEFGHJKLMNPQRSTUVWXYZ";
-
 export const customerEmailChallengeCookie = "sen-email-code-challenge";
 
 export function normalizeSignInEmail(value: unknown) {
@@ -15,7 +13,7 @@ export function normalizeSignInEmail(value: unknown) {
 }
 
 export function newCustomerEmailCode() {
-  return Array.from({ length: 4 }, () => alphabet[randomInt(alphabet.length)]).join("");
+  return randomInt(10_000).toString().padStart(4, "0");
 }
 
 export function customerEmailCodeHash(challenge: string, code: string) {

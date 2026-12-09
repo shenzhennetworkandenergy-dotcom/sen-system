@@ -1,6 +1,7 @@
 import { cookies } from "next/headers";
 import { createServerClient } from "@supabase/ssr";
-import { isPrivatePortalCookie, privatePortalCookie } from "@/lib/auth/portals";
+import { isPrivatePortalCookie } from "@/lib/auth/portals";
+import { senSessionCookieOptions } from "@/lib/supabase/session-cookies";
 
 export async function createSupabaseServerClient(options?: { privatePortal: boolean }) {
   const cookieStore = await cookies();
@@ -9,8 +10,7 @@ export async function createSupabaseServerClient(options?: { privatePortal: bool
     process.env.NEXT_PUBLIC_SUPABASE_URL!,
     process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY!,
     {
-      cookieOptions: privatePortal ? { name: privatePortalCookie, httpOnly: true, sameSite: "lax",
-        secure: process.env.NODE_ENV === "production", path: "/" } : undefined,
+      cookieOptions: senSessionCookieOptions(privatePortal),
       cookies: {
         getAll() { return cookieStore.getAll(); },
         setAll(cookiesToSet) {

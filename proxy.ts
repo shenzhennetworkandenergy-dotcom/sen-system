@@ -3,7 +3,8 @@ import { createServerClient } from "@supabase/ssr";
 import { ACCOUNTS_REQUEST_PATH, accountsHost, isAccountsRoute } from "@/lib/murshida-manzil/accounts-routing";
 import { propertiesCookieHeader } from "@/lib/murshida-manzil/properties-access";
 import { accountDeletionPath } from "@/lib/auth/account-deletion";
-import { isPrivatePortalCookie, privatePortalCookie } from "@/lib/auth/portals";
+import { isPrivatePortalCookie } from "@/lib/auth/portals";
+import { isSenSessionCookie, senSessionCookieOptions } from "@/lib/supabase/session-cookies";
 
 async function refreshSenSession(request: NextRequest, incoming: Headers) {
   let response = NextResponse.next({ request: { headers: incoming } });
@@ -12,8 +13,7 @@ async function refreshSenSession(request: NextRequest, incoming: Headers) {
     process.env.NEXT_PUBLIC_SUPABASE_URL!,
     process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY!,
     {
-      cookieOptions: privatePortal ? { name: privatePortalCookie, httpOnly: true, sameSite: "lax",
-        secure: process.env.NODE_ENV === "production", path: "/" } : undefined,
+      cookieOptions: senSessionCookieOptions(privatePortal),
       cookies: {
         getAll: () => request.cookies.getAll(),
         setAll(cookiesToSet, cacheHeaders) {
@@ -35,9 +35,11 @@ export async function proxy(request: NextRequest) {
   const incoming = new Headers(request.headers);
   incoming.delete(ACCOUNTS_REQUEST_PATH);
   if (!accountsHost(request.headers)) {
-    if (request.method === "GET" &&
-        ["/checkout/powersemi", "/checkout/fashion", accountDeletionPath].includes(request.nextUrl.pathname) &&
-        request.cookies.getAll().some(({ name }) => isPrivatePortalCookie(name) || /^sb-[\w-]+-auth-token(?:\.\d+)?$/.test(name))) {
+    const pageRequest = request.headers.get("accept")?.includes("text/html") ||
+      request.headers.get("rsc") === "1" ||
+      ["/checkout/powersemi", "/checkout/fashion", accountDeletionPath].includes(request.nextUrl.pathname);
+    // Refresh before rendering so the renewed cookies are returned to this device.
+    if (request.method === "GET" && pageRequest && request.cookies.getAll().some(({ name }) => isSenSessionCookie(name))) {
       return refreshSenSession(request, incoming);
     }
     return NextResponse.next({ request: { headers: incoming } });

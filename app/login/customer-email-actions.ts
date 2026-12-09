@@ -9,28 +9,62 @@ import {
   customerEmailChallengeCookie, customerEmailCodeHash, newCustomerEmailCode, normalizeSignInEmail, sendCustomerEmailCode,
 } from "@/lib/auth/customer-email-code";
 import { accountForLogin, createLoginClient, establishPortalSession } from "@/lib/auth/portal-session";
+import { accountPortals, isAccountPortal } from "@/lib/auth/portals";
 import { clientIpHash, rateLimit } from "@/lib/chatbot/security";
+import { dashboardPathForRole, type AccountRole } from "@/lib/constants/routes";
 import { safeEpsProductResume } from "@/lib/orders/eps-product-checkout";
 import { createSupabaseAdminClient } from "@/lib/supabase/admin";
 
-export type SendEmailCodeState = { email?: string; sentAt?: number; error?: string };
+export type EmailSignInState = { email?: string; sentAt?: number; portals?: readonly AccountRole[]; error?: string };
 
-export async function requestCustomerEmailCode(previous: SendEmailCodeState, form: FormData): Promise<SendEmailCodeState> {
+async function staffRoleForEmail(db: ReturnType<typeof createSupabaseAdminClient>, email: string) {
+  const { data, error } = await db.rpc("staff_role_for_sign_in_email", { requested_email: email });
+  if (error) throw error;
+  return data === "admin" || data === "employee" ? data : null;
+}
+
+async function clearCodeChallenge() {
+  (await cookies()).set(customerEmailChallengeCookie, "", { path: "/login", maxAge: 0 });
+}
+
+async function finishPublicSignIn(
+  account: { id: string; role: AccountRole },
+  portal: AccountRole,
+  method: "email_code" | "password",
+  next: string | null,
+): Promise<never> {
+  await writeAuditLog({ actorId: account.id, actorRole: portal, action: "auth.login", module: "auth",
+    entityType: "profile", entityId: account.id, targetProfileId: account.id, description: "User signed in.",
+    metadata: { account_role: account.role, portal, method } });
+  revalidatePath("/", "layout");
+  const destination = portal === "customer" && (next === "/cart" ? next : safeEpsProductResume(next));
+  redirect(destination || dashboardPathForRole(portal));
+}
+
+export async function startEmailSignIn(previous: EmailSignInState, form: FormData): Promise<EmailSignInState> {
   const email = normalizeSignInEmail(form.get("email"));
   if (!email) return { ...previous, error: "Enter a valid email address." };
 
   const ip = clientIpHash({ headers: await headers() });
-  const wait = "Please wait a minute before requesting another code.";
-  if (!rateLimit([`customer-email-code-send:${ip}`], 20, 900_000)) return { ...previous, error: "Too many requests. Try again in a few minutes." };
+  if (!rateLimit([`customer-email-code-send:${ip}`], 20, 900_000)) {
+    return { ...previous, error: "Too many requests. Try again in a few minutes." };
+  }
+
   try {
+    const db = createSupabaseAdminClient();
+    const staffRole = await staffRoleForEmail(db, email);
+    if (staffRole) {
+      await clearCodeChallenge();
+      return { email, portals: accountPortals(staffRole) };
+    }
+
     const code = newCustomerEmailCode();
     const challenge = randomUUID();
-    const db = createSupabaseAdminClient();
     const { data: issued, error } = await db.rpc("issue_customer_email_sign_in_code", {
       requested_email: email, requested_challenge: challenge, requested_hash: customerEmailCodeHash(challenge, code),
     });
     if (error) throw error;
-    if (!issued) return { ...previous, error: wait };
+    if (!issued) return { ...previous, error: "Please wait before requesting another code." };
 
     await sendCustomerEmailCode(email, code);
     (await cookies()).set(customerEmailChallengeCookie, challenge, {
@@ -38,25 +72,51 @@ export async function requestCustomerEmailCode(previous: SendEmailCodeState, for
     });
     return { email, sentAt: Date.now() };
   } catch {
-    return { ...previous, error: "We couldn't send a code. Please try again shortly." };
+    return { ...previous, error: "We couldn't start sign-in. Please try again shortly." };
   }
 }
 
+export async function signInStaffFromEmail(emailInput: string, next: string | null, _previous: string, form: FormData) {
+  const email = normalizeSignInEmail(emailInput);
+  const password = form.get("password");
+  const portal = form.get("portal");
+  const invalid = "Unable to sign in. Check your password and selected portal.";
+  if (!email || typeof password !== "string" || !password || password.length > 4096 || !isAccountPortal(portal)) return invalid;
+
+  const ip = clientIpHash({ headers: await headers() });
+  if (!rateLimit([`staff-email-login:${ip}`], 18, 300_000)) return "Too many attempts. Please try again shortly.";
+  const auth = createLoginClient().auth;
+  const { data, error } = await auth.signInWithPassword({ email, password });
+  if (error || !data.session || !data.user) return invalid;
+
+  const account = await accountForLogin(data.user.id);
+  if (!account || account.role === "customer" || !accountPortals(account.role).includes(portal) ||
+      !await establishPortalSession(auth, data.session, account, portal)) {
+    await auth.signOut({ scope: "local" });
+    return invalid;
+  }
+
+  await clearCodeChallenge();
+  return finishPublicSignIn(account, portal, "password", next);
+}
+
 export async function verifyCustomerEmailCode(next: string | null, _previous: string, form: FormData) {
-  const code = String(form.get("code") ?? "").trim().toUpperCase();
+  const code = form.get("code");
   const invalid = "This code is incorrect or expired. Check it or request a new code.";
-  const jar = await cookies();
-  const challenge = jar.get(customerEmailChallengeCookie)?.value;
-  if (!/^[2-9A-HJ-NP-Z]{4}$/.test(code) || !challenge || !/^[a-f0-9-]{36}$/.test(challenge)) return invalid;
+  const challenge = (await cookies()).get(customerEmailChallengeCookie)?.value;
+  if (typeof code !== "string" || !/^[0-9]{4}$/.test(code) || !challenge || !/^[a-f0-9-]{36}$/.test(challenge)) return invalid;
 
   const db = createSupabaseAdminClient();
   const { data: email, error } = await db.rpc("consume_customer_email_sign_in_code", {
     requested_challenge: challenge, requested_hash: customerEmailCodeHash(challenge, code),
   });
   if (error || typeof email !== "string") return invalid;
-  jar.set(customerEmailChallengeCookie, "", { path: "/login", maxAge: 0 });
+  await clearCodeChallenge();
 
-  // Exchange the verified mailbox for a Supabase session entirely on the server.
+  // A staff account may have gained its role after the code was sent.
+  const { data: staffRole, error: roleError } = await db.rpc("staff_role_for_sign_in_email", { requested_email: email });
+  if (roleError || staffRole) return "Start again with your email to sign in.";
+
   const link = await db.auth.admin.generateLink({ type: "magiclink", email });
   if (link.error || !link.data.properties.hashed_token) return "Unable to sign in. Request a new code.";
   const auth = createLoginClient().auth;
@@ -66,15 +126,10 @@ export async function verifyCustomerEmailCode(next: string | null, _previous: st
   if (authError || !verified.user || !verified.session) return "Unable to sign in. Request a new code.";
 
   const account = await accountForLogin(verified.user.id);
-  if (!account || !await establishPortalSession(auth, verified.session, account, "customer")) {
+  if (!account || account.role !== "customer" || !await establishPortalSession(auth, verified.session, account, "customer")) {
     await auth.signOut({ scope: "local" });
     return "Unable to sign in with this email.";
   }
 
-  await writeAuditLog({ actorId: account.id, actorRole: "customer", action: "auth.login", module: "auth",
-    entityType: "profile", entityId: account.id, targetProfileId: account.id, description: "User signed in.",
-    metadata: { account_role: account.role, portal: "customer", method: "email_code" } });
-
-  revalidatePath("/", "layout");
-  redirect(next === "/cart" ? next : safeEpsProductResume(next) ?? "/account");
+  return finishPublicSignIn(account, "customer", "email_code", next);
 }
