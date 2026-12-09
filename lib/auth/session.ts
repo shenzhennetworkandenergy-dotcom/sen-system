@@ -47,7 +47,10 @@ export const getCurrentProfile = cache(async function getCurrentProfile() {
 
 export async function requireProfile(roles?: AccountRole[]) {
   const ctx = await getCurrentProfile();
-  if (!ctx.user) redirect(`${routes.login}?next=${encodeURIComponent(routes.account)}`);
+  if (!ctx.user) {
+    const staffOnly = roles && !roles.includes("customer");
+    redirect(staffOnly ? `${routes.login}?portal=staff` : routes.login);
+  }
   if (!ctx.profile || ctx.profile.status !== "active") redirect(routes.logout);
   if (roles && !roles.includes(ctx.profile.role)) redirect(dashboardPathForRole(ctx.profile.role));
   return ctx as typeof ctx & { user: NonNullable<typeof ctx.user>; profile: Profile };

@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { CustomerPurchaseDocuments } from "@/components/sales/CustomerPurchaseDocuments";
 import { notFound } from "next/navigation";
 import { connection } from "next/server";
 
@@ -57,6 +58,7 @@ export default async function CustomerOrderPage({
         </Link>
       </div>
       <OrderProgress status={customerStatus} />
+      <CustomerPurchaseDocuments orderId={id} customerId={profile.id} />
       <OrderOnlinePayment orderId={id} customerId={profile.id} total={data.order.total_amount} paid={data.order.paid_amount} />
       <section className="mt-5 grid gap-4 lg:grid-cols-[1.2fr_.8fr]">
         <div className="rounded-2xl border bg-[var(--surface)] p-5">

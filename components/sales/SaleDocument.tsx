@@ -6,6 +6,7 @@ import { PrintDocumentButton } from "@/components/sales/PrintDocumentButton";
 import { WhatsappDocumentButton } from "@/components/whatsapp/WhatsappDocumentButton";
 import { requireAnyPermission } from "@/lib/auth/permissions";
 import { calculateDocumentDiscounts } from "@/lib/documents/commercial-totals";
+import { isVerifiedEpsPayment } from "@/lib/sales/payment-receipt";
 import { dateTime, label, money } from "@/lib/orders/types";
 import { createSupabaseAdminClient } from "@/lib/supabase/admin";
 import { assertCustomerVisibleToActor } from "@/lib/customers/visibility";
@@ -173,7 +174,7 @@ export default async function SaleDocument({
   }
   const { data: payments, error: paymentsError } = draftInvoice ? { data: [], error: null } : await db
     .from("sale_payments")
-    .select("id,amount,payment_date,method,reference_number,created_at")
+    .select("id,amount,payment_date,method,reference_number,created_at,eps:eps_payment_attempts(status)")
     .eq("order_id", saleId)
     .eq("status", "received")
     .order("created_at", { ascending: true });
@@ -423,7 +424,7 @@ export default async function SaleDocument({
                                 {money(payment.amount, currency)}
                               </td>
                               <td className="border px-2 py-1">
-                                {label(payment.method)}
+                                {isVerifiedEpsPayment(payment.eps) ? "EPS" : label(payment.method)}
                               </td>
                               <td className="border px-2 py-1">
                                 {dateTime(payment.created_at)}

@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { redirect } from "next/navigation";
 import { connection } from "next/server";
 
 import { PublicFooter } from "@/components/layout/PublicFooter";
@@ -7,7 +8,7 @@ import { CartCheckout, type CartLine } from "@/components/cart/CartCheckout";
 import { SavedCheckoutActions } from "@/components/cart/SavedCheckoutActions";
 import { Container } from "@/components/ui/Container";
 import { QuickShippingFields } from "@/components/orders/QuickShippingFields";
-import { requireProfile } from "@/lib/auth/session";
+import { getCurrentProfile, requireProfile } from "@/lib/auth/session";
 import { createSupabaseAdminClient } from "@/lib/supabase/admin";
 import { availableEpsGateway, getPendingEpsCheckoutChanges, getRecoverableEpsCheckouts, hasEpsCheckoutExpired } from "@/lib/payments/eps-server";
 import { customerCashOnDeliveryEnabled } from "@/lib/payments/customer-cod";
@@ -45,6 +46,7 @@ export default async function CartPage({
   searchParams: Promise<{ success?: string; error?: string; checkout?: string }>;
 }) {
   await connection();
+  if (!(await getCurrentProfile()).user) redirect("/login?next=%2Fcart");
   const { profile } = await requireProfile(["customer", "admin"]);
   const notice = await searchParams;
   const db = createSupabaseAdminClient();

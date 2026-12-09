@@ -6,20 +6,26 @@ import { redirectAuthenticatedUser } from "@/lib/auth/session";
 import { safeEpsProductResume } from "@/lib/orders/eps-product-checkout";
 import { accountDeletionPath } from "@/lib/auth/account-deletion";
 import { LoginForm } from "./LoginForm";
+import { CustomerEmailSignIn } from "./CustomerEmailSignIn";
 
 export default async function LoginPage({
   searchParams,
 }: {
-  searchParams: Promise<{ error?: string; message?: string; next?: string; method?: string }>;
+  searchParams: Promise<{ error?: string; message?: string; next?: string; method?: string; portal?: string }>;
 }) {
   const params = await searchParams;
   const accountDeletion = params.next === accountDeletionPath;
-  const next = accountDeletion ? accountDeletionPath : safeEpsProductResume(params.next);
-  const phoneEnabled = customerPhoneAuthEnabled();
+  const next = accountDeletion ? accountDeletionPath : params.next === "/cart" ? "/cart" : safeEpsProductResume(params.next);
   const requestedMethod = params.method === "email" || params.method === "phone" || params.method === "username" ? params.method : null;
   const powerSemiOrder = next?.startsWith("/checkout/powersemi?");
+  await redirectAuthenticatedUser(next);
+  if (!accountDeletion && !powerSemiOrder && !requestedMethod && params.portal !== "staff") {
+    const loginHref = next ? `/login?${new URLSearchParams({ next })}` : "/login";
+    return <CustomerEmailSignIn next={next} loginHref={loginHref} />;
+  }
+  const phoneEnabled = customerPhoneAuthEnabled();
   const remembered = await lastCustomerLoginMethod();
-  const method = requestedMethod ?? (powerSemiOrder || accountDeletion ? "username" : remembered ?? (phoneEnabled ? "phone" : "email"));
+  const method = requestedMethod ?? (params.portal === "staff" ? "email" : powerSemiOrder || accountDeletion ? "username" : remembered ?? (phoneEnabled ? "phone" : "email"));
   const useUsername = method === "username";
   const usePhone = phoneEnabled && method === "phone";
   const bangla = usePhone || useUsername;
@@ -28,7 +34,6 @@ export default async function LoginPage({
   const registerQuery = new URLSearchParams(next ? { next } : {});
   if (useUsername) registerQuery.set("source", "powersemi");
   const registerHref = registerQuery.size ? `/register?${registerQuery}` : "/register";
-  await redirectAuthenticatedUser(next);
 
   return (
     <main className="mx-auto max-w-md px-6 py-16">

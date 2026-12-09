@@ -93,10 +93,7 @@ export function MobileNavigation({
         ) : (
           <>
             <Link href={routes.login} className="sen-mobile-menu-link">
-              Login
-            </Link>
-            <Link href={routes.register} className="sen-mobile-menu-link">
-              Create account
+              Sign in
             </Link>
             <Link href="/#contact" className="sen-mobile-menu-link is-primary">
               Request a Quote
