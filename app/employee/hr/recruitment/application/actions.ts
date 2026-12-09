@@ -5,8 +5,9 @@ import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 
 import { createSupabaseAdminClient } from "@/lib/supabase/admin";
-import { createSupabaseServerClient } from "@/lib/supabase/server";
-import { requireCompletedRecruitmentTerms } from "@/lib/hr/recruitment-job-application-data";
+import { getRecruitmentReviewErrors } from "@/lib/hr/recruitment-application-review";
+import { applicantSignatureType, withSignedRecruitmentPdf } from "@/lib/hr/recruitment-signatures";
+import { getRecruitmentJobApplication, requireCompletedRecruitmentTerms } from "@/lib/hr/recruitment-job-application-data";
 import { MAX_RECRUITMENT_FILE_BYTES, RECRUITMENT_DOCUMENT_BUCKET, validateRecruitmentDraft, validateRecruitmentFile, type RecruitmentDraft } from "@/lib/hr/recruitment-job-application";
 
 const applicationPath = "/employee/hr/recruitment/application";
@@ -46,11 +47,11 @@ async function uploadDocuments(form:FormData,applicationId:string,profileId:stri
     ["photograph","photograph",null,true],["cv","cv",null,false],["nid_copy","nid_copy",null,false],["passport_copy","passport_copy",null,false],
   ] as const;
   for(const [field,type,related,photo] of specs) await uploadOne(form,field,type,related,photo,applicationId,profileId,db);
-  for(const [field,value] of form.entries()) {
+  for(const [field] of form.entries()) {
     const match=/^(education_certificate|experience_certificate|qualification_certificate):(.+)$/.exec(field);
     if(match && allowedRelations.has(match[2])) await uploadOne(form,field,match[1],match[2],false,applicationId,profileId,db);
-    if(field==="other_documents" && value instanceof File && value.size) await uploadOne(form,field,"other",null,false,applicationId,profileId,db,true);
   }
+  await uploadOne(form,"other_documents","other",null,false,applicationId,profileId,db,true);
 }
 
 async function uploadOne(form:FormData,field:string,type:string,related:string|null,photo:boolean,applicationId:string,profileId:string,db:ReturnType<typeof createSupabaseAdminClient>,multiple=false) {
@@ -66,7 +67,18 @@ async function uploadOne(form:FormData,field:string,type:string,related:string|n
       let oldQuery=db.from("hr_recruitment_job_documents").select("id,storage_path").eq("application_id",applicationId).eq("profile_id",profileId).eq("document_type",type);
       oldQuery=related?oldQuery.eq("related_record_id",related):oldQuery.is("related_record_id",null);
       const old=await oldQuery.maybeSingle();
-      if(old.data){await db.from("hr_recruitment_job_documents").delete().eq("id",old.data.id).eq("profile_id",profileId);await db.storage.from(RECRUITMENT_DOCUMENT_BUCKET).remove([old.data.storage_path]);}
+      if (old.error) {
+        await db.storage.from(RECRUITMENT_DOCUMENT_BUCKET).remove([path]);
+        throw new Error("Unable to load the previous Recruitment document.");
+      }
+      if (old.data) {
+        const deleted = await db.from("hr_recruitment_job_documents").delete().eq("id", old.data.id).eq("profile_id", profileId);
+        if (deleted.error) {
+          await db.storage.from(RECRUITMENT_DOCUMENT_BUCKET).remove([path]);
+          throw new Error("Unable to replace the previous Recruitment document.");
+        }
+        await db.storage.from(RECRUITMENT_DOCUMENT_BUCKET).remove([old.data.storage_path]);
+      }
     }
     const saved=await db.from("hr_recruitment_job_documents").insert({application_id:applicationId,profile_id:profileId,document_type:type,related_record_id:related,title:type==="other"?(text(form,"other_document_title")||raw.name):type.replaceAll("_"," "),storage_path:path,original_name:raw.name.slice(0,255),mime_type:raw.type,size_bytes:raw.size});
     if(saved.error){await db.storage.from(RECRUITMENT_DOCUMENT_BUCKET).remove([path]);throw new Error("Unable to associate Recruitment document.");}
@@ -78,7 +90,7 @@ async function saveDraft(form:FormData) {
   const malformed=validateRecruitmentDraft(input,false); if(Object.keys(malformed).length) throw new Error(Object.values(malformed)[0]);
   const existing=await db.from("hr_recruitment_job_applications").select("id,status").eq("profile_id",context.profile.id).maybeSingle();
   if(existing.error) throw new Error("Unable to load the Job Application draft.");
-  if(existing.data?.status==="SUBMITTED") throw new Error("A submitted application is locked.");
+  if(existing.data && existing.data.status!=="DRAFT") throw new Error("A submitted application is locked.");
   const core={process_id:context.process.id,profile_id:context.profile.id,full_name:nullable(input.fullName),father_name:nullable(input.fatherName),mother_name:nullable(input.motherName),date_of_birth:nullable(input.dateOfBirth),gender:nullable(input.gender),marital_status:nullable(input.maritalStatus),nationality:nullable(input.nationality),phone:nullable(input.phone),email:nullable(input.email),present_address:nullable(input.presentAddress),permanent_address:nullable(input.permanentAddress),emergency_contact_name:nullable(input.emergencyContactName),emergency_contact_phone:nullable(input.emergencyContactPhone),emergency_contact_relationship:nullable(input.emergencyContactRelationship),spouse_name:nullable(input.spouseName),spouse_contact_number:nullable(input.spouseContactNumber),nid_number:nullable(input.nidNumber),passport_number:nullable(input.passportNumber),passport_expiry_date:nullable(input.passportExpiryDate),position_applied_for:nullable(input.positionAppliedFor),preferred_joining_date:nullable(input.joiningDate),employment_status:nullable(input.employmentStatus),current_employer:nullable(input.currentEmployer),current_designation:nullable(input.currentDesignation),expected_salary:input.expectedSalary?Number(input.expectedSalary):null,salary_currency:input.salaryCurrency||"BDT",introduction:nullable(input.introduction),has_experience:input.hasExperience,has_qualification:input.hasQualification,updated_at:new Date().toISOString()};
   const saved=existing.data?await db.from("hr_recruitment_job_applications").update(core).eq("id",existing.data.id).eq("profile_id",context.profile.id).eq("status","DRAFT").select("id").single():await db.from("hr_recruitment_job_applications").insert({...core,status:"DRAFT"}).select("id").single();
   if(saved.error||!saved.data) throw new Error("Unable to save the Job Application draft."); const applicationId=saved.data.id;
@@ -91,7 +103,13 @@ async function saveDraft(form:FormData) {
   const keep=new Set([...input.education,...input.experience,...input.qualifications,...input.skills].map((r)=>r.id));
   for(const [table,rows] of sets){const ids=rows.map((row)=>String(row.id));if(!ids.length)continue;const collisions=await db.from(table).select("id,application_id,profile_id").in("id",ids);if(collisions.error)throw new Error("Unable to validate repeatable application records.");if((collisions.data??[]).some((row)=>row.application_id!==applicationId||row.profile_id!==context.profile.id))throw new Error("Application record ownership validation failed.");}
   const removedDocs=await db.from("hr_recruitment_job_documents").select("id,storage_path,related_record_id").eq("application_id",applicationId).eq("profile_id",context.profile.id).not("related_record_id","is",null);
-  for(const doc of removedDocs.data??[]) if(doc.related_record_id&&!keep.has(doc.related_record_id)){await db.from("hr_recruitment_job_documents").delete().eq("id",doc.id);await db.storage.from(RECRUITMENT_DOCUMENT_BUCKET).remove([doc.storage_path]);}
+  if (removedDocs.error) throw new Error("Unable to load related Recruitment documents.");
+  for (const document of removedDocs.data ?? []) {
+    if (!document.related_record_id || keep.has(document.related_record_id)) continue;
+    const deleted = await db.from("hr_recruitment_job_documents").delete().eq("id", document.id);
+    if (deleted.error) throw new Error("Unable to remove an outdated Recruitment document.");
+    await db.storage.from(RECRUITMENT_DOCUMENT_BUCKET).remove([document.storage_path]);
+  }
   for(const [table,rows] of sets){const ids=rows.map((row)=>String(row.id));let deletion=db.from(table).delete().eq("application_id",applicationId).eq("profile_id",context.profile.id);if(ids.length)deletion=deletion.not("id","in",`(${ids.join(",")})`);const deleted=await deletion;if(deleted.error)throw new Error("Unable to update repeatable application records.");if(rows.length){const upserted=await db.from(table).upsert(rows,{onConflict:"id"});if(upserted.error)throw new Error("Unable to save repeatable application records.");}}
   await uploadDocuments(form,applicationId,context.profile.id,keep);
   return { applicationId,input };
@@ -118,14 +136,38 @@ export async function saveAndReviewRecruitmentJobAction(form:FormData) {
   revalidatePath(reviewPath);
   redirect(reviewPath);
 }
-export async function submitRecruitmentJobApplicationAction(form:FormData) {
-  const context=await requireCompletedRecruitmentTerms(); const db=createSupabaseAdminClient();
-  const state=await import("@/lib/hr/recruitment-job-application-data").then((m)=>m.getRecruitmentJobApplication());
-  if(!state.application||state.application.status!=="DRAFT")go(reviewPath,"error","Only your own draft application may be submitted.");
-  const input:RecruitmentDraft={fullName:state.application.full_name??"",fatherName:state.application.father_name??"",motherName:state.application.mother_name??"",dateOfBirth:state.application.date_of_birth??"",gender:state.application.gender??"",maritalStatus:state.application.marital_status??"",nationality:state.application.nationality??"",phone:state.application.phone??"",email:state.application.email??"",presentAddress:state.application.present_address??"",permanentAddress:state.application.permanent_address??"",emergencyContactName:state.application.emergency_contact_name??"",emergencyContactPhone:state.application.emergency_contact_phone??"",emergencyContactRelationship:state.application.emergency_contact_relationship??"",spouseName:state.application.spouse_name??"",spouseContactNumber:state.application.spouse_contact_number??"",nidNumber:state.application.nid_number??"",passportNumber:state.application.passport_number??"",passportExpiryDate:state.application.passport_expiry_date??"",positionAppliedFor:state.application.position_applied_for??"",joiningDate:state.application.preferred_joining_date??"",employmentStatus:state.application.employment_status??"",currentEmployer:state.application.current_employer??"",currentDesignation:state.application.current_designation??"",expectedSalary:String(state.application.expected_salary??""),salaryCurrency:state.application.salary_currency??"BDT",introduction:state.application.introduction??"",hasExperience:state.application.has_experience,hasQualification:state.application.has_qualification,education:state.education.map((r:any)=>({id:r.id,degree:r.degree??"",institution:r.institution??"",subject:r.subject??"",result:r.result??"",completionYear:String(r.completion_year??"")})),experience:state.experience.map((r:any)=>({id:r.id,company:r.company??"",designation:r.designation??"",fromDate:r.from_date??"",toDate:r.to_date??"",currentlyWorking:r.currently_working,responsibilities:r.responsibilities??""})),qualifications:state.qualifications.map((r:any)=>({id:r.id,name:r.qualification_name??"",institution:r.institution??"",subject:r.subject??"",completionYear:String(r.completion_year??""),details:r.details??""})),skills:state.skills.map((r:any)=>({id:r.id,name:r.skill_name??"",proficiency:r.proficiency??"",details:r.details??""}))};
-  const documentTypes=new Set(state.documents.map((d:any)=>`${d.document_type}${d.related_record_id?`:${d.related_record_id}`:""}`)); const errors=validateRecruitmentDraft(input,true,documentTypes);
-  if(Object.keys(errors).length)goToValidation(errors);
-  if(form.get("information_confirmed")!=="yes")go(`${reviewPath}#agreement`,"error","Final confirmation is required.");
-  const userDb=await createSupabaseServerClient(); const submitted=await userDb.rpc("submit_hr_recruitment_job_application",{requested_application_id:state.application.id,requested_profile_id:context.profile.id,requested_confirmed:true});
-  if(submitted.error||!submitted.data)go(reviewPath,"error",submitted.error?.message??"Unable to submit application."); revalidatePath(applicationPath);redirect(`${applicationPath}?submitted=1`);
+export async function submitRecruitmentJobApplicationAction(form: FormData) {
+  const state = await getRecruitmentJobApplication();
+  const application = state.application;
+  if (!application || !["DRAFT", "SUBMITTED"].includes(application.status)) {
+    go(reviewPath, "error", "This application cannot be submitted.");
+  }
+  if (application.applicant_signed_at) redirect(`${applicationPath}?submitted=1`);
+  const errors = getRecruitmentReviewErrors(state);
+  if (Object.keys(errors).length) goToValidation(errors);
+  if (form.get("information_confirmed") !== "yes") go(`${reviewPath}#agreement`, "error", "Final confirmation is required.");
+  const revision = Number(form.get("signing_revision"));
+  if (revision !== application.signing_revision || revision !== application.prepared_revision) {
+    go(`${reviewPath}#agreement`, "error", "Download the current application PDF before uploading the signed copy.");
+  }
+
+  try {
+    await withSignedRecruitmentPdf(form.get("signed_application"), application, applicantSignatureType, async (metadata) => {
+      const submitted = await createSupabaseAdminClient().rpc("finalize_hr_recruitment_job_application", {
+        requested_application_id: application.id,
+        requested_profile_id: state.profile.id,
+        requested_confirmed: true,
+        requested_revision: revision,
+        ...metadata,
+      });
+      if (submitted.error || !submitted.data) {
+        throw new Error(submitted.error?.code === "P0001" ? submitted.error.message : "Unable to submit the signed application.");
+      }
+    });
+  } catch (error) {
+    go(`${reviewPath}#agreement`, "error", error instanceof Error ? error.message : "Unable to submit the signed application.");
+  }
+  revalidatePath(applicationPath);
+  revalidatePath("/admin/hr/recruitment");
+  redirect(`${applicationPath}?submitted=1`);
 }

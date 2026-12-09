@@ -55,7 +55,7 @@ test("final checkbox required server-side",()=>assert.match(actions,/information
 test("application number format",()=>{assert.ok(recruitmentApplicationNumberIsValid("JOB-2026-0001"));assert.ok(!recruitmentApplicationNumberIsValid("JOB-26-1"))});
 test("application number is unique and atomic",()=>{assert.match(migration,/application_number text unique/);assert.match(migration,/on conflict\(application_year\) do update/)});
 test("submission RPC qualifies the application year variable",()=>{assert.match(submitRpcFix,/v_application_year integer/);assert.match(submitRpcFix,/values\(v_application_year,1\)/);assert.doesNotMatch(submitRpcFix,/values\(application_year,1\)/)});
-test("submitted application is locked server-side",()=>{assert.match(actions,/status===\"SUBMITTED\"/);assert.match(actions,/eq\("status",\"DRAFT\"\)/)});
+test("submitted application is locked server-side",()=>{assert.match(actions,/status!==\"DRAFT\"/);assert.match(actions,/eq\("status",\"DRAFT\"\)/)});
 test("submitted document mutation denied by draft-only save",()=>assert.match(actions,/A submitted application is locked/));
 test("private bucket and ownership storage policy",()=>{assert.match(migration,/hr-recruitment-documents','hr-recruitment-documents',false/);assert.match(migration,/storage\.foldername\(name\)\)\[1\]=auth\.uid/)});
 test("Terms V2 remains exactly nine with 49 ইনশাআল্লাহ occurrences",()=>{assert.match(terms,/SEN-RECRUITMENT-LITE-V2/);assert.equal((terms.match(/ইনশাআল্লাহ/g)??[]).length,49);assert.match(terms,/Total Steps:\\n9/)});

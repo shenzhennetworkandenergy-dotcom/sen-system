@@ -16,6 +16,11 @@ const nextConfig: NextConfig = {
       ] },
     ];
   },
+  outputFileTracingIncludes: {
+    "/employee/hr/recruitment/application/pdf": ["./lib/hr/assets/*.ttf", "./public/brand/sen-official-logo.png"],
+    "/employee/hr/recruitment/application/cards/*": ["./lib/hr/assets/*.ttf", "./public/brand/sen-official-logo.png"],
+    "/admin/hr/recruitment/applications/*/cards/*": ["./lib/hr/assets/*.ttf", "./public/brand/sen-official-logo.png"],
+  },
   turbopack: {
     root: process.cwd(),
   },
