@@ -1,5 +1,5 @@
 "use server";
-import { createClient } from "@supabase/supabase-js";
+import { accountForLogin, createLoginClient, establishPortalSession } from "@/lib/auth/portal-session";
 import { accountPortals, isAccountPortal } from "@/lib/auth/portals";
 import { revalidatePath } from "next/cache";
 import { headers } from "next/headers";
@@ -12,16 +12,10 @@ import { normalizeCustomerPin } from "@/lib/auth/customer-pin-format";
 import { normalizePowerSemiUsername, powerSemiAuthDomain } from "@/lib/auth/powersemi-credentials";
 import { clientIpHash, rateLimit } from "@/lib/chatbot/security";
 import { createSupabaseAdminClient } from "@/lib/supabase/admin";
-import { createSupabaseServerClient } from "@/lib/supabase/server";
 import { dashboardPathForRole } from "@/lib/constants/routes";
 import { writeAuditLog } from "@/lib/audit/log";
 import { safeEpsProductResume } from "@/lib/orders/eps-product-checkout";
 import { accountDeletionPath } from "@/lib/auth/account-deletion";
-
-function passwordClient() {
-  return createClient(process.env.NEXT_PUBLIC_SUPABASE_URL!, process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY!,
-    { auth: { persistSession: false, autoRefreshToken: false, detectSessionInUrl: false } });
-}
 
 async function loginEmail(identifier: string) {
   if (identifier.length > 254) return null;
@@ -36,13 +30,6 @@ async function loginEmail(identifier: string) {
   return profile?.email ?? null;
 }
 
-async function accountForLogin(profileId: string) {
-  const { data, error } = await createSupabaseAdminClient().from("profiles").select("id,role,status,archived_at")
-    .eq("id", profileId).maybeSingle();
-  return !error && data && isAccountPortal(data.role) && data.status === "active" && !data.archived_at
-    ? { ...data, role: data.role } : null;
-}
-
 export async function previewStaffPortals(form: FormData) {
   const identifier = String(form.get("email") ?? "").trim();
   const password = String(form.get("password") ?? "");
@@ -51,7 +38,7 @@ export async function previewStaffPortals(form: FormData) {
   if (!rateLimit([`login-portal:${ip}`], 18, 300_000)) return [];
   const email = await loginEmail(identifier);
   if (!email || email.endsWith(powerSemiAuthDomain)) return [];
-  const auth = passwordClient().auth;
+  const auth = createLoginClient().auth;
   const { data, error } = await auth.signInWithPassword({ email, password });
   if (error || !data.user) return [];
   try {
@@ -73,7 +60,7 @@ export async function loginAction(formData: FormData) {
     if (next) query.set("next", next);
     redirect(`/login?${query}`);
   }
-  const auth = passwordClient().auth;
+  const auth = createLoginClient().auth;
   const phone = normalizeAccountPhone(phoneInput);
   let email = String(formData.get("email") ?? "").trim();
   const password = String(formData.get("password") ?? "");
@@ -136,28 +123,7 @@ export async function loginAction(formData: FormData) {
     await auth.signOut({ scope: "local" });
     fail("This account does not have access to the selected portal.");
   }
-  const claims = await auth.getClaims(signIn.session.access_token);
-  const sessionId = claims.data?.claims.session_id;
-  if (typeof sessionId !== "string") {
-    await auth.signOut({ scope: "local" });
-    fail("Unable to start this portal session.");
-  }
-  const binding = await createSupabaseAdminClient().rpc("bind_sen_portal_session", {
-    requested_session: sessionId, requested_profile: account.id, requested_portal: portal,
-  });
-  if (binding.error) {
-    await auth.signOut({ scope: "local" });
-    fail("Unable to start this portal session.");
-  }
-  const privatePortal = portal !== account.role;
-  // Clear the other cookie namespace so signing out cannot uncover an older staff session.
-  const other = await createSupabaseServerClient({ privatePortal: !privatePortal });
-  await other.auth.signOut({ scope: "local" });
-  const supabase = await createSupabaseServerClient({ privatePortal });
-  const { error: sessionError } = await supabase.auth.setSession({
-    access_token: signIn.session.access_token, refresh_token: signIn.session.refresh_token,
-  });
-  if (sessionError) {
+  if (!await establishPortalSession(auth, signIn.session, account, portal)) {
     await auth.signOut({ scope: "local" });
     fail("Unable to start this portal session.");
   }

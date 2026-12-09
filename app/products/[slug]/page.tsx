@@ -160,7 +160,7 @@ export default async function PublicProductDetailPage({ params, searchParams }: 
             eps={eps}
             epsAction={checkoutProductWithEps.bind(null, { id: product.id, slug: product.slug })}
             addAction={addToCartAction.bind(null, product.id, product.slug)}
-            orderAction={orderNowAction.bind(null, product.id)}
+            orderAction={orderNowAction.bind(null, product.id, product.slug)}
             conversationAction={startConversationAction.bind(null, product.id)}
           />
         </div>

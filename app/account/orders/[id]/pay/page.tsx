@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { CustomerPurchaseDocuments } from "@/components/sales/CustomerPurchaseDocuments";
 import { connection } from "next/server";
 import { headers } from "next/headers";
 import { notFound } from "next/navigation";
@@ -313,6 +314,7 @@ export default async function PayPage({
           </div>
         </section>
       ) : null}
+      <CustomerPurchaseDocuments orderId={id} customerId={profile.id} />
     </CustomerPaymentShell>
   );
 }

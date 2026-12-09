@@ -159,16 +159,8 @@ export async function PublicHeader() {
           ) : (
             <>
               <Link href={routes.login} className="sen-menu-box">
-                Login
+                Sign in
               </Link>
-              <Button
-                href={routes.register}
-                variant="secondary"
-                size="sm"
-                className="sen-menu-box sen-button-secondary"
-              >
-                Create account
-              </Button>
               <Button
                 href={siteConfig.publicCtas.requestQuote.href}
                 size="sm"

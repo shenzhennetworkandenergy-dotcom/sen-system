@@ -9,7 +9,7 @@ import { siteConfig } from "@/config/site";
 import { requireAnyPermission } from "@/lib/auth/permissions";
 import { assertCustomerVisibleToActor } from "@/lib/customers/visibility";
 import { label, money } from "@/lib/orders/types";
-import { moneyReceiptNumber } from "@/lib/sales/payment-receipt";
+import { isVerifiedEpsPayment, moneyReceiptNumber } from "@/lib/sales/payment-receipt";
 import { createSupabaseAdminClient } from "@/lib/supabase/admin";
 import { canSendCompanyWhatsapp } from "@/lib/whatsapp/messages";
 
@@ -62,7 +62,7 @@ function addressLine(address: Address) {
 }
 
 function Detail({ name, value }: { name: string; value: string }) {
-  return <p className="grid grid-cols-[9.5rem_1rem_1fr] border-b border-dotted border-slate-300 py-1"><span>{name}</span><span>:</span><strong>{value}</strong></p>;
+  return <p className="grid grid-cols-[minmax(0,0.75fr)_0.55rem_minmax(0,1.25fr)] border-b border-dotted border-slate-300 py-1"><span>{name}</span><span>:</span><strong className="[overflow-wrap:anywhere]">{value}</strong></p>;
 }
 
 export default async function MoneyReceiptDocument({
@@ -84,7 +84,7 @@ export default async function MoneyReceiptDocument({
   const [saleResult, paymentResult, paymentsResult, invoiceResult] = await Promise.all([
     (sharedCustomerId ? saleQuery.eq("customer_profile_id", sharedCustomerId) : saleQuery).maybeSingle(),
     db.from("sale_payments")
-      .select("id,order_id,amount,payment_date,method,reference_number,internal_note,received_by,status,created_at,profiles!sale_payments_received_by_fkey(full_name,email)")
+      .select("id,order_id,amount,payment_date,method,reference_number,internal_note,received_by,status,created_at,eps:eps_payment_attempts(status),profiles!sale_payments_received_by_fkey(full_name,email)")
       .eq("id", paymentId).eq("order_id", saleId).maybeSingle(),
     db.from("sale_payments").select("id,amount,status,created_at").eq("order_id", saleId).order("created_at", { ascending: true }).order("id", { ascending: true }),
     db.from("sale_documents").select("document_number").eq("order_id", saleId).eq("document_type", "invoice").neq("status", "voided").order("created_at", { ascending: false }).limit(1).maybeSingle(),
@@ -139,9 +139,9 @@ export default async function MoneyReceiptDocument({
             <Detail name="Received from" value={text(customer.full_name ?? customer.company_name ?? customer.email, "Customer")} />
             <Detail name="Company" value={text(customer.company_name)} />
             <Detail name="Address" value={addressLine(address)} />
-            <div className="grid grid-cols-2 gap-3"><Detail name="Phone" value={text(customer.phone)} /><Detail name="Email" value={text(customer.email)} /></div>
+            <div className="grid grid-cols-2 gap-3"><Detail name="Phone" value={text(customer.phone ?? address.phone)} /><Detail name="Email" value={text(customer.email)} /></div>
             <Detail name="Sale / Invoice" value={[sale.order_number, invoiceResult.data?.document_number].filter(Boolean).join(" / ")} />
-            <div className="grid grid-cols-2 gap-3"><Detail name="Payment method" value={label(payment.method)} /><Detail name="Reference No." value={text(payment.reference_number)} /></div>
+            <div className="grid grid-cols-2 gap-3"><Detail name="Payment method" value={isVerifiedEpsPayment(payment.eps) ? "EPS" : label(payment.method)} /><Detail name="Reference No." value={text(payment.reference_number)} /></div>
             {!sharedCustomerId && <Detail name="Internal note" value={text(payment.internal_note)} />}
             <div className="mt-2 rounded-lg border border-indigo-200 bg-gradient-to-r from-indigo-50 to-purple-50 px-4 py-2">
               <div className="flex items-center justify-between"><b className="text-[11px] text-indigo-900">Amount Received</b><strong className="text-base text-indigo-900">{money(thisPayment, currency)}</strong></div>

@@ -1,10 +1,11 @@
 "use server";
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
-import { requireProfile } from "@/lib/auth/session";
+import { getCurrentProfile, requireProfile } from "@/lib/auth/session";
 import { createSupabaseAdminClient } from "@/lib/supabase/admin";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
 import { wholeNumberFromForm } from "@/lib/validation/numbers";
+import { epsProductResumePath, readEpsProductSelection } from "@/lib/orders/eps-product-checkout";
 import { checkoutErrorMessage, isExpectedCheckoutRejection } from "@/lib/orders/checkout-errors";
 import { hasEpsShippingLocation, isValidCheckoutPhone } from "@/lib/orders/checkout-contact";
 import { createHash } from "node:crypto";
@@ -47,7 +48,12 @@ export async function addToCartAction(productId:string,productSlug:string,form:F
   await addProductToCart(productId,form);
   redirect(`/products/${encodeURIComponent(productSlug)}?success=Product%20added%20to%20cart.`);
 }
-export async function orderNowAction(productId:string,form:FormData){
+export async function orderNowAction(productId:string,productSlug:string,form:FormData){
+  if (!(await getCurrentProfile()).user) {
+    const selection = readEpsProductSelection(form.get("quantity"), form.get("variation_id"));
+    if (!selection) redirect(`/products/${encodeURIComponent(productSlug)}`);
+    redirect(`/login?${new URLSearchParams({ next: epsProductResumePath(productSlug, selection) })}`);
+  }
   await addProductToCart(productId,form);
   redirect("/cart?success=Review%20your%20order%20and%20confirm%20checkout.");
 }

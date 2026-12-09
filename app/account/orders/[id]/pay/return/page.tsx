@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { CustomerPurchaseDocuments } from "@/components/sales/CustomerPurchaseDocuments";
 import { notFound } from "next/navigation";
 import { connection } from "next/server";
 
@@ -59,6 +60,7 @@ export default async function PaymentReturnPage({
           </Link>
         </div>
       </section>
+      <CustomerPurchaseDocuments orderId={id} customerId={profile.id} />
     </DashboardShell>
   );
 }
