@@ -11,21 +11,33 @@ import { siteConfig } from "@/config/site";
 import { getCurrentProfile } from "@/lib/auth/session";
 import { dashboardPathForRole, routes } from "@/lib/constants/routes";
 import { createSupabaseAdminClient } from "@/lib/supabase/admin";
+import { getPublishedWebsiteContent, getWebsiteLanguage, websiteImagePath } from "@/lib/public-website/server";
+import type { WebsiteContent } from "@/lib/public-website/content";
+import { localizeWebsiteContent } from "@/lib/public-website/presentation";
+import { WebsiteLanguageSwitch } from "./WebsiteLanguageSwitch";
+import "@/components/home/public-home.css";
 import {
   FloatingChat,
   type FloatingConversation,
 } from "@/components/support/FloatingChat";
 
-export async function PublicHeader() {
+export async function PublicHeader({ draft, preview = false }: { draft?: WebsiteContent<"header">; preview?: boolean }) {
   await connection();
-  const { user, profile } = await getCurrentProfile();
+  const [{ user, profile }, language, saved] = await Promise.all([
+    getCurrentProfile(), getWebsiteLanguage(), draft ?? getPublishedWebsiteContent("header"),
+  ]);
+  const bengali = language === "bn";
+  const content = localizeWebsiteContent(saved, language);
+  const links = (content.menu ?? []).filter((item) => !item.hidden && item.href !== routes.products && item.href !== "/app")
+    .map((item) => ({ href: item.href, label: bengali ? item.bn || item.en : item.en }));
+  links.splice(links[0]?.href === "/" ? 1 : 0, 0, { href: routes.products, label: content.products });
   const dash = user ? dashboardPathForRole(profile?.role) : null;
   const label =
     profile?.role === "admin"
-      ? "Admin Dashboard"
+      ? bengali ? "অ্যাডমিন ড্যাশবোর্ড" : "Admin Dashboard"
       : profile?.role === "employee"
-        ? "Employee Dashboard"
-        : "Customer Dashboard";
+        ? bengali ? "কর্মী ড্যাশবোর্ড" : "Employee Dashboard"
+        : bengali ? "গ্রাহক ড্যাশবোর্ড" : "Customer Dashboard";
   let cartCount = 0;
   let avatarUrl: string | null = null;
   let floatingConversation: FloatingConversation = null;
@@ -84,20 +96,9 @@ export async function PublicHeader() {
 
   return (
     <>
-      <header className="sen-header sticky top-0 z-[80]">
-        <div className="sen-header-shell">
-          <div className="sen-announcement">
-        <Container className="flex items-center justify-between gap-4 py-2 text-[11px] font-semibold uppercase tracking-[0.14em] sm:text-xs">
-          <span className="min-w-0 truncate">Enterprise technology · Energy · Medical · Global sourcing</span>
-          <span className="flex shrink-0 items-center gap-4">
-            <span className="hidden text-cyan-300 md:inline">China → Bangladesh → Worldwide</span>
-            <Link href="/app" className="inline-flex min-h-9 items-center gap-2 rounded-lg border border-cyan-300/50 bg-cyan-300/10 px-3 text-[11px] font-bold normal-case tracking-normal text-cyan-100 transition hover:bg-cyan-300/20 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-300">
-              Download SEN App <span aria-hidden="true">↓</span>
-            </Link>
-          </span>
-        </Container>
-          </div>
-          <Container className="sen-header-main flex min-h-20 items-center justify-between gap-3 py-2">
+      <header className="sen-header website-header sticky top-0 z-[80]" lang={language}>
+        <div className="sen-header-shell website-header-shell">
+          <Container className="sen-header-main website-header-main flex min-h-20 items-center justify-between gap-2 py-2">
         <Link
           href={routes.home}
           className="sen-brand-link shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-300"
@@ -105,43 +106,42 @@ export async function PublicHeader() {
         >
           <span className="sen-brand-mark">
             <Image
-              src={siteConfig.brandAsset.logo}
-              alt={siteConfig.company.logoAlt}
-              width={160}
-              height={160}
+              src={content.logo ? websiteImagePath(content.logo, preview) : siteConfig.brandAsset.logo}
+              alt={content.logoAlt}
+              width={224}
+              height={112}
               className="h-full w-full object-contain"
-              priority
+              unoptimized
+              loading="eager"
             />
           </span>
-          <span className="hidden sm:block">
-            <strong>SEN</strong>
-            <small>Shenzhen Energy &amp; Networks</small>
-          </span>
+          <span className="website-tagline">{content.tagline}</span>
         </Link>
-        <nav className="hidden lg:block" aria-label="Public navigation">
-          <ul className="sen-header-nav flex items-center gap-2 text-sm font-semibold">
-            {siteConfig.navigation.map((item) => (
-              <li key={item.href}>
+        <nav className="website-desktop-nav hidden lg:block" aria-label="Public navigation">
+          <ul className="sen-header-nav flex flex-wrap items-center gap-x-2 gap-y-1 text-sm font-semibold">
+            {links.map((item, index) => (
+              <li key={index}>
                 <Link href={item.href} className="sen-menu-box">
                   {item.label}
                 </Link>
               </li>
             ))}
+            <li><Link href="/app" className="sen-menu-box website-download">{content.download} <span aria-hidden="true">↓</span></Link></li>
           </ul>
         </nav>
         <div className="sen-header-actions hidden items-center gap-2 lg:flex">
           {dash ? (
             <>
               {profile?.role === "customer" ? (
-                <span className="hidden xl:block"><Link href="/request-quote/general" className="sen-menu-box">Request a Quote</Link></span>
+                <span className="hidden 2xl:block"><Link href="/request-quote/general" className="sen-menu-box">{bengali ? "কোটেশন চেয়ে পাঠান" : "Request a Quote"}</Link></span>
               ) : null}
               <Link href={routes.cart} className={`sen-menu-box sen-cart-link ${cartCount > 0 ? "has-items" : ""}`}>
-                Cart {cartCount > 0 ? <span>{cartCount}</span> : null}
+                {bengali ? "কার্ট" : "Cart"} {cartCount > 0 ? <span>{cartCount}</span> : null}
               </Link>
               <Link href={dash} className="sen-menu-box">
                 {label}
               </Link>
-              {profile?.role === "customer" ? <Link href="/account/quotations/new" className="sen-menu-box">Create Quotation</Link> : null}
+              {profile?.role === "customer" ? <Link href="/account/quotations/new" className="sen-menu-box">{bengali ? "কোটেশন তৈরি করুন" : "Create Quotation"}</Link> : null}
               <Link href={routes.profile} className="sen-menu-box sen-profile-box">
                 <ProfileAvatar
                   imageUrl={avatarUrl}
@@ -150,37 +150,43 @@ export async function PublicHeader() {
                   size={28}
                   className="ring-1 ring-white/30"
                 />
-                <span>My Profile</span>
+                <span>{bengali ? "আমার প্রোফাইল" : "My Profile"}</span>
               </Link>
               <a href={routes.logout} className="sen-menu-box">
-                Logout
+                {bengali ? "লগআউট" : "Logout"}
               </a>
             </>
           ) : (
             <>
               <Link href={routes.login} className="sen-menu-box">
-                Sign in
+                {bengali ? "লগইন" : "Login"}
               </Link>
               <Button
                 href={siteConfig.publicCtas.requestQuote.href}
                 size="sm"
                 className="sen-menu-box sen-button-glow"
               >
-                Request a Quote
+                {bengali ? "কোটেশন চেয়ে পাঠান" : "Request a Quote"}
               </Button>
             </>
           )}
         </div>
-        <MobileNavigation
+        <div className="website-header-tools flex shrink-0 items-center gap-2">
+          <WebsiteLanguageSwitch language={language} />
+          <MobileNavigation
           isAuthenticated={Boolean(user)}
           dashboardHref={dash ?? undefined}
           dashboardLabel={label}
           cartCount={cartCount}
           createQuotation={profile?.role === "customer"}
-        />
+          links={links}
+          bengali={bengali}
+          downloadLabel={content.download}
+          />
+        </div>
           </Container>
-          <Container className="pb-3">
-            <ProductSearch compact className="sen-header-search mx-auto w-full max-w-xl" />
+          <Container className="pb-2">
+            <ProductSearch compact bengali={bengali} className="sen-header-search mx-auto w-full max-w-xl" />
           </Container>
         </div>
       </header>

@@ -41,6 +41,7 @@ export const adminNavigation: DashboardNavigationItem[] = [
   {key:"reports",label:"Reports",route:null,group:"Insights and System",iconKey:"reports",requiredPermission:"reports.view",implemented:false,adminVisible:true,employeeVisible:false},
   {key:"ai",label:"AI Assistant",route:null,group:"Insights and System",iconKey:"ai",requiredPermission:"ai.use",implemented:false,adminVisible:true,employeeVisible:false},
   {key:"settings",label:"Settings",route:routes.adminDataManagement,group:"Insights and System",iconKey:"settings",requiredPermission:"settings.view",implemented:true,adminVisible:true,employeeVisible:false},
+  {key:"public-website",label:"Public Website",route:routes.adminWebsite,group:"Insights and System",iconKey:"settings",requiredPermission:null,implemented:true,adminVisible:true,employeeVisible:false},
   {key:"murshida-manzil",label:"Murshida Manzil",route:routes.adminMurshidaManzil,group:"Insights and System",iconKey:"locations",requiredPermission:null,implemented:true,adminVisible:true,employeeVisible:false},
 ];
 

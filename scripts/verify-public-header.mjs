@@ -20,8 +20,11 @@ const requiredHeaderTokens = [
   "sen-profile-box",
   "sen-header-search",
   "z-[80]",
-  "Enterprise technology · Energy · Medical · Global sourcing",
-  "China → Bangladesh → Worldwide",
+  "WebsiteLanguageSwitch",
+  "content.download",
+  'href="/app"',
+  "routes.login",
+  "routes.logout",
 ];
 const requiredMobileTokens = [
   "sen-mobile-menu-trigger",
