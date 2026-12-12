@@ -16,7 +16,7 @@ export default async function EmployeesPage({ searchParams }: { searchParams: Pr
   const [data, refs] = await Promise.all([getHrEmployees(params), getHrReferences()]);
   const totalPages = Math.max(1, Math.ceil(data.count / data.pageSize));
   return (
-    <HrPage title="Employee directory" subtitle="Create, search, update, archive and restore employee records without deleting history." success={params.success} error={params.error}>
+    <HrPage title={params.status === "active" ? "Active Employees" : "Employee directory"} subtitle="Create, search, update, archive and restore employee records without deleting history." success={params.success} error={params.error}>
       <div className="mb-4 flex justify-end"><a href={routes.adminHrNewEmployee} className="rounded-lg bg-[var(--primary)] px-4 py-2.5 font-semibold text-[var(--primary-foreground)]">Add employee</a></div>
       <form className={`${hrCard} mb-4 grid gap-3 md:grid-cols-2 xl:grid-cols-6`}>
         <label className="text-sm font-semibold xl:col-span-2">Search<input name="q" defaultValue={params.q} placeholder="Name, email, phone, number or job title" className={hrField}/></label>
