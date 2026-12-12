@@ -1,7 +1,8 @@
+import Link from "next/link";
 import { connection } from "next/server";
 import { notFound } from "next/navigation";
 import { HrPage, hrCard, hrField, hrPrimary, hrSecondary } from "@/components/hr/HrPage";
-import { adminRecruitmentDocumentHref, getSubmittedRecruitmentApplication } from "@/lib/hr/admin-recruitment";
+import { adminRecruitmentApplicationHref, adminRecruitmentDocumentHref, getSubmittedRecruitmentApplication } from "@/lib/hr/admin-recruitment";
 
 import { approveRecruitmentApplicationAction, verifyRecruitmentApplicationAction } from "../../actions";
 
@@ -15,9 +16,9 @@ function DocumentActions({ document }: { document: { id: string } }) {
   return <span className="flex flex-wrap gap-3"><a className="font-bold text-blue-700" href={adminRecruitmentDocumentHref(document.id)} target="_blank" rel="noreferrer">View</a><a className="font-bold text-emerald-700" href={adminRecruitmentDocumentHref(document.id, true)}>Download</a></span>;
 }
 
-export default async function AdminRecruitmentApplicationPage({ params, searchParams }: { params: Promise<{ applicationId: string }>; searchParams: Promise<{ error?: string }> }) {
+export default async function AdminRecruitmentApplicationPage({ params, searchParams }: { params: Promise<{ applicationId: string }>; searchParams: Promise<{ error?: string; onboarding?: string }> }) {
   await connection();
-  const [{ applicationId }, { error }] = await Promise.all([params, searchParams]);
+  const [{ applicationId }, { error, onboarding }] = await Promise.all([params, searchParams]);
   const state = await getSubmittedRecruitmentApplication(applicationId);
   if (!state) notFound();
   const a = state.application;
@@ -29,6 +30,8 @@ export default async function AdminRecruitmentApplicationPage({ params, searchPa
   const applicantSigned = documentFor("applicant_signed");
   const hrSigned = documentFor("hr_signed");
   const canApprove = state.canApprove;
+  const assignActive = onboarding === "active";
+  const status = assignActive ? "active" : "probation";
   const dhakaDate = new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Dhaka" }).format(new Date());
   return <HrPage title="Recruitment Application" subtitle="Review the application, verify signatures and onboard the approved applicant." error={error}>
     <div className="mb-4"><a className="font-bold text-blue-700" href="/admin/hr/recruitment">← Submitted Applications</a></div>
@@ -54,30 +57,46 @@ export default async function AdminRecruitmentApplicationPage({ params, searchPa
               </form>
             )}
             {a.status === "VERIFIED" && canApprove && (
-              <form action={approveRecruitmentApplicationAction.bind(null, a.id)} className="mt-4 space-y-4 border-t pt-4">
-                <p>Print the applicant-signed PDF. Sign and seal the HR section, then upload all pages in a single PDF.</p>
-                {!state.employee && <div className="grid gap-3 sm:grid-cols-2">
-                  <label className="font-semibold">Employment type
-                    <select className={hrField} name="employment_type" defaultValue="full_time">
-                      <option value="full_time">Full time</option><option value="part_time">Part time</option>
-                      <option value="contract">Contract</option><option value="intern">Intern</option>
-                    </select>
+              <div className="mt-4 space-y-4 border-t pt-4">
+                <nav aria-label="Onboarding options" className="flex flex-wrap gap-2">
+                  <Link href={adminRecruitmentApplicationHref(a.id, true)} aria-current={assignActive ? "page" : undefined}
+                    className={assignActive ? hrPrimary : hrSecondary}>Add as New Trainee</Link>
+                  <Link href={`${adminRecruitmentApplicationHref(a.id)}#hr-review`} aria-current={!assignActive ? "page" : undefined}
+                    className={assignActive ? hrSecondary : hrPrimary}>Onboard on Probation</Link>
+                </nav>
+                <form key={status} action={approveRecruitmentApplicationAction.bind(null, a.id, status)} className="space-y-4">
+                  <h3 className="font-semibold">{assignActive ? "Authorize Trainee as an Active Employee" : "Approve probation onboarding"}</h3>
+                  <p>Print the applicant-signed PDF. Sign and seal the HR section, then upload all pages in a single PDF.</p>
+                  {!state.employee && <div className="grid gap-3 sm:grid-cols-2">
+                    <label className="font-semibold">Employment type
+                      <select className={hrField} name="employment_type" defaultValue="full_time">
+                        <option value="full_time">Full time</option><option value="part_time">Part time</option>
+                        <option value="contract">Contract</option><option value="intern">Intern</option>
+                      </select>
+                    </label>
+                    <label className="font-semibold">Probation end date {assignActive && <span className="font-normal">(optional)</span>}
+                      <input className={hrField} type="date" name="probation_end" min={dhakaDate} required={!assignActive}/>
+                    </label>
+                  </div>}
+                  {assignActive ? (
+                    <p className="text-sm">Authorization adds the trainee to Active Employees using the submitted application.
+                      {state.employee && ` Existing employee record ${state.employee.employee_number} will be used.`}
+                    </p>
+                  ) : (
+                    <p className="text-sm">{state.employee ? `Approval will link employee record ${state.employee.employee_number}.`
+                      : "Probation starts on the approval date in Dhaka. The employee ID and Attendance become available when approval is saved."}</p>
+                  )}
+                  <label className="block font-semibold">HR-signed and sealed PDF <span className="font-normal">(up to 10 MB)</span>
+                    <input className={hrField} type="file" name="hr_signed_application" accept="application/pdf,.pdf" required/>
                   </label>
-                  <label className="font-semibold">Probation end date
-                    <input className={hrField} type="date" name="probation_end" min={dhakaDate} required/>
+                  <label className="flex items-start gap-2">
+                    <input type="checkbox" name="sealed" value="yes" required className="mt-1"/>
+                    {assignActive ? "I signed and sealed the application and authorize this trainee as an active employee."
+                      : "I signed and sealed the complete application on behalf of HR."}
                   </label>
-                  <p className="text-sm sm:col-span-2">Probation starts on the approval date in Dhaka. The employee ID and Attendance record become available when approval is saved.</p>
-                </div>}
-                {state.employee && <p>Approval will link the existing employee record {state.employee.employee_number}.</p>}
-                <label className="block font-semibold">HR-signed and sealed PDF <span className="font-normal">(up to 10 MB)</span>
-                  <input className={hrField} type="file" name="hr_signed_application" accept="application/pdf,.pdf" required/>
-                </label>
-                <label className="flex items-start gap-2">
-                  <input type="checkbox" name="sealed" value="yes" required className="mt-1"/>
-                  I signed and sealed the complete application on behalf of HR.
-                </label>
-                <button className={hrPrimary}>Approve and Onboard</button>
-              </form>
+                  <button className={hrPrimary}>{assignActive ? "Approve and Add Trainee" : "Approve and Onboard"}</button>
+                </form>
+              </div>
             )}
             {a.status === "VERIFIED" && !canApprove && <p className="mt-3">An HR user with employee management access can approve onboarding.</p>}
             {a.status === "APPROVED" && state.employee && (
