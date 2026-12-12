@@ -26,10 +26,12 @@ export function ProductSearch({
   compact = false,
   className = "",
   defaultValue = "",
+  bengali = false,
 }: {
   compact?: boolean;
   className?: string;
   defaultValue?: string;
+  bengali?: boolean;
 }) {
   const router = useRouter();
   const [query, setQuery] = useState(defaultValue);
@@ -176,7 +178,7 @@ export function ProductSearch({
       }}
     >
       <form action="/products" role="search" className="sen-search-form flex gap-2" onSubmit={close}>
-        <label className="sr-only" htmlFor={listId + "-input"}>Search products</label>
+        <label className="sr-only" htmlFor={listId + "-input"}>{bengali ? "পণ্য খুঁজুন" : "Search products"}</label>
         <input
           ref={input}
           id={listId + "-input"}
@@ -204,13 +206,13 @@ export function ProductSearch({
           aria-controls={open ? listId : undefined}
           aria-expanded={open}
           aria-activedescendant={activeId}
-          placeholder="Search products, SKU or model"
+          placeholder={bengali ? "পণ্য, SKU বা মডেল খুঁজুন" : "Search products, SKU or model"}
           className={"sen-search-input min-w-0 flex-1 rounded-xl border border-slate-300 bg-white text-slate-950 outline-none transition focus:border-cyan-500 focus:ring-4 focus:ring-cyan-100 " +
             (compact ? "h-9 px-3 text-base md:text-xs" : "h-12 px-4")}
         />
         <button type="submit" className={"sen-search-button shrink-0 rounded-xl bg-cyan-600 font-bold text-white transition hover:bg-cyan-500 " +
           (compact ? "h-9 px-3 text-xs" : "h-12 px-5")}>
-          Search
+          {bengali ? "খুঁজুন" : "Search"}
         </button>
       </form>
       {open ? (
@@ -219,10 +221,10 @@ export function ProductSearch({
           className="absolute inset-x-0 top-full z-50 mt-2 flex flex-col overflow-hidden rounded-2xl border border-slate-200 bg-white text-slate-950 shadow-2xl"
         >
           <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain">
-            {!current ? <p role="status" className="px-4 py-3 text-sm text-slate-600">Loading products…</p> : null}
-            {current?.failed ? <p role="status" className="px-4 py-3 text-sm text-slate-600">Product suggestions are unavailable. Try searching the catalogue.</p> : null}
+            {!current ? <p role="status" className="px-4 py-3 text-sm text-slate-600">{bengali ? "পণ্য লোড হচ্ছে…" : "Loading products…"}</p> : null}
+            {current?.failed ? <p role="status" className="px-4 py-3 text-sm text-slate-600">{bengali ? "পণ্যের পরামর্শ পাওয়া যাচ্ছে না। ক্যাটালগে খুঁজুন।" : "Product suggestions are unavailable. Try searching the catalogue."}</p> : null}
             {current && !current.failed && products.length === 0 ? (
-              <p role="status" className="px-4 py-3 text-sm text-slate-600">{term ? "No matching products." : "No products are available."}</p>
+              <p role="status" className="px-4 py-3 text-sm text-slate-600">{bengali ? "কোনো পণ্য পাওয়া যায়নি।" : term ? "No matching products." : "No products are available."}</p>
             ) : null}
             <ul id={listId} role="listbox" aria-label={term ? "Matching products" : "Browse products"} aria-busy={!current}>
               {products.map((product, index) => (
@@ -246,13 +248,14 @@ export function ProductSearch({
             {current?.hasMore ? (
               <button ref={moreButton} type="button" disabled={moreState === "loading"} onClick={loadMore}
                 className="w-full border-t border-slate-100 px-4 py-2.5 text-sm font-semibold text-cyan-800 hover:bg-cyan-50">
-                {moreState === "loading" ? "Loading more products…" : moreState === "failed" ? "Retry loading products" : "Load more products"}
+                {bengali ? moreState === "loading" ? "আরও পণ্য লোড হচ্ছে…" : moreState === "failed" ? "আবার চেষ্টা করুন" : "আরও পণ্য দেখুন" :
+                  moreState === "loading" ? "Loading more products…" : moreState === "failed" ? "Retry loading products" : "Load more products"}
               </button>
             ) : null}
           </div>
           <Link href={catalogueHref} prefetch={false} onClick={close}
             className="shrink-0 border-t border-slate-200 bg-slate-50 px-4 py-2.5 text-sm font-semibold !text-cyan-800 hover:bg-cyan-50">
-            {term ? "View search results" : "Browse the catalogue"}
+            {bengali ? term ? "খোঁজার ফলাফল দেখুন" : "ক্যাটালগ দেখুন" : term ? "View search results" : "Browse the catalogue"}
           </Link>
         </div>
       ) : null}

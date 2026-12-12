@@ -1,6 +1,6 @@
 import type { Metadata } from "next";
 import Image from "next/image";
-import { PublicHeader } from "@/components/layout/PublicHeader";
+import { WebsiteHeader } from "@/components/layout/WebsiteHeader";
 import { PublicFooter } from "@/components/layout/PublicFooter";
 import { InstallApp } from "@/components/mobile/InstallApp";
 import { mobileApp } from "@/lib/mobile/app";
@@ -14,7 +14,7 @@ export const metadata: Metadata = {
 };
 
 export default function AppDownloadPage() {
-  return <div className="public-experience sen-app-page"><PublicHeader /><main className="mx-auto w-full max-w-5xl px-4 py-10 sm:py-16">
+  return <div className="public-experience sen-app-page"><WebsiteHeader /><main className="mx-auto w-full max-w-5xl px-4 py-10 sm:py-16">
     <div className="sen-app-hero">
       <Image src="/mobile/icon-192.png" alt="SEN" width={88} height={88} className="mx-auto rounded-2xl" priority />
       <p className="mt-5 text-sm font-bold uppercase tracking-widest text-cyan-700">SEN · Shenzhen Energy &amp; Networks</p>

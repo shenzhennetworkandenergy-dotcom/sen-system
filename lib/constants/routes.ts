@@ -82,6 +82,7 @@ export const routes = {
   adminSupport: "/admin/messages",
   adminPaymentSettings: "/admin/settings/payments",
   adminDataManagement: "/admin/settings/data-management",
+  adminWebsite: "/admin/website",
   adminArchive: "/admin/archive",
   adminTrashBin: "/admin/settings/trash-bin",
   environmentCheck: "/environment-check",

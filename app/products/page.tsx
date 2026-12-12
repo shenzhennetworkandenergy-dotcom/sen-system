@@ -5,7 +5,7 @@ import { connection } from "next/server";
 import { ProductCard } from "@/components/catalog/ProductCard";
 import { ProductSearch } from "@/components/catalog/ProductSearch";
 import { PublicFooter } from "@/components/layout/PublicFooter";
-import { PublicHeader } from "@/components/layout/PublicHeader";
+import { WebsiteHeader } from "@/components/layout/WebsiteHeader";
 import { Container } from "@/components/ui/Container";
 import { getBusinessCategories } from "@/lib/catalog/business-categories";
 import { resolvePublicCategory } from "@/lib/catalog/business-category-view";
@@ -63,7 +63,7 @@ export default async function PublicProductsPage({
       className="public-experience catalogue-theme catalogue-theme-dynamic"
       style={categoryStyle(theme)}
     >
-      <PublicHeader />
+      <WebsiteHeader />
       <main className="catalogue-theme-surface min-h-screen">
         <section className="catalogue-category-hero relative overflow-hidden">
           <div className="sen-grid" aria-hidden="true" />

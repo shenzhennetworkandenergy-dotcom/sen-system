@@ -1,24 +1,27 @@
 import type { ReactNode } from "react";
 
 import { PublicFooter } from "@/components/layout/PublicFooter";
-import { PublicHeader } from "@/components/layout/PublicHeader";
+import { WebsiteHeader } from "@/components/layout/WebsiteHeader";
 import { Container } from "@/components/ui/Container";
+import type { WebsiteLanguage } from "@/lib/public-website/presentation";
 
 export function MarketingPage({
   eyebrow,
   title,
   description,
   children,
+  language = "en",
 }: {
   eyebrow: string;
   title: string;
   description: string;
   children: ReactNode;
+  language?: WebsiteLanguage;
 }) {
   return (
     <div className="public-experience">
-      <PublicHeader />
-      <main>
+      <WebsiteHeader />
+      <main lang={language}>
         <section className="sen-catalogue-hero text-white">
           <Container className="py-14 sm:py-20">
             <p className="sen-kicker">{eyebrow}</p>
