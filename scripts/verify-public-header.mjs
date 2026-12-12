@@ -4,8 +4,8 @@ import { readFile } from "node:fs/promises";
 const read = (path) => readFile(new URL(`../${path}`, import.meta.url), "utf8");
 
 const [header, mobile, search, css, packageJson] = await Promise.all([
-  read("components/layout/PublicHeader.tsx"),
-  read("components/layout/MobileNavigation.tsx"),
+  read("components/layout/WebsiteHeader.tsx"),
+  read("components/layout/WebsiteMobileNavigation.tsx"),
   read("components/catalog/ProductSearch.tsx"),
   read("app/globals.css"),
   read("package.json"),

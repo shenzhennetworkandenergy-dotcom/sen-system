@@ -5,7 +5,7 @@ import { notFound } from "next/navigation";
 import { connection } from "next/server";
 
 import { PublicFooter } from "@/components/layout/PublicFooter";
-import { PublicHeader } from "@/components/layout/PublicHeader";
+import { WebsiteHeader } from "@/components/layout/WebsiteHeader";
 import { ProductImageGallery } from "@/components/catalog/ProductImageGallery";
 import { ProductPurchasePanel } from "@/components/catalog/ProductPurchasePanel";
 import { Container } from "@/components/ui/Container";
@@ -128,7 +128,7 @@ export default async function PublicProductDetailPage({ params, searchParams }: 
 
   return <div className="public-experience catalogue-theme catalogue-theme-dynamic" style={categoryStyle(theme)}>
     <JsonLd data={productSchema} />
-    <PublicHeader />
+    <WebsiteHeader />
     <main className="catalogue-theme-surface">
       <Container className="py-6"><nav className="text-sm text-slate-500" aria-label="Breadcrumb"><a href="/">Home</a><span className="mx-2">/</span><a href="/products">Products</a><span className="mx-2">/</span><span className="text-slate-800">{product.name}</span></nav></Container>
       <section className="pb-14"><Container><div className="grid gap-8 lg:grid-cols-[1.05fr_.95fr]">

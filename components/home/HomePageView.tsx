@@ -1,5 +1,5 @@
 import { WebsiteHero } from "@/components/home/WebsiteHero";
-import { PublicHeader } from "@/components/layout/PublicHeader";
+import { WebsiteHeader } from "@/components/layout/WebsiteHeader";
 import { PaymentMethods } from "@/components/payments/PaymentMethods";
 import { Container } from "@/components/ui/Container";
 import type { WebsiteContent } from "@/lib/public-website/content";
@@ -18,7 +18,7 @@ export async function HomePageView({ content, draft, headerDraft }: {
   const cards = websiteCategoryCards(categories, localized, language, (image) => websiteImagePath(image, draft));
   return (
     <div className="public-experience">
-      <PublicHeader draft={headerDraft} preview={Boolean(headerDraft)} />
+      <WebsiteHeader draft={headerDraft} preview={Boolean(headerDraft)} />
       <main lang={language}>
         <WebsiteHero content={localized} categories={websiteOrbitCards(cards)} draft={draft} language={language} />
       </main>
