@@ -17,12 +17,13 @@ type DashboardShellProps = {
   subtitle: string;
   children: React.ReactNode;
   headingActions?: React.ReactNode;
+  headingClassName?: string;
   admin?: boolean;
   employeePermissions?: Iterable<string>;
   whatsappDraft?: WhatsappDraft;
 };
 
-export async function DashboardShell({ title, subtitle, children, headingActions, admin = false, employeePermissions, whatsappDraft }: DashboardShellProps) {
+export async function DashboardShell({ title, subtitle, children, headingActions, headingClassName = "", admin = false, employeePermissions, whatsappDraft }: DashboardShellProps) {
   const { profile } = await getCurrentProfile();
   const isCustomer = profile?.role === "customer";
   const isEmployee = profile?.role === "employee";
@@ -78,7 +79,7 @@ export async function DashboardShell({ title, subtitle, children, headingActions
     <div className={`mx-auto grid max-w-[100rem] gap-3 px-3 py-3 sm:px-5 sm:py-4 ${navigation.length ? "lg:grid-cols-[15rem_minmax(0,1fr)]" : ""}`}>
       {navigation.length ? <DashboardNavigation items={navigation} workCounts={workCounts} workCountsEndpoint={isEmployee ? "/api/employee/inventory/work-counts" : undefined}/> : null}
       <main className="sen-dashboard-content min-w-0">
-        <div className="sen-dashboard-title mb-3 flex flex-col gap-0.5 rounded-xl border px-4 py-3 shadow-sm sm:flex-row sm:items-end sm:justify-between sm:gap-4">
+        <div className={["sen-dashboard-title mb-3 flex flex-col gap-0.5 rounded-xl border px-4 py-3 shadow-sm sm:flex-row sm:items-end sm:justify-between sm:gap-4", headingClassName].join(" ")}>
           <div className="min-w-0"><h1 className="text-2xl font-bold tracking-tight sm:text-[1.7rem]">{title}</h1><p className="mt-0.5 max-w-4xl text-sm text-[var(--muted-text)]">{subtitle}</p></div>
           {headingActions}
         </div>
