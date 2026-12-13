@@ -1,0 +1,154 @@
+"use client";
+
+import Link from "next/link";
+import { useRouter } from "next/navigation";
+import { useEffect, useState } from "react";
+
+import type { DashboardOrder } from "@/lib/orders/customer-dashboard";
+import styles from "./customer-dashboard.module.css";
+
+const steps = ["Placed", "Processing", "Shipped", "Delivered"];
+const paymentLabels: Record<DashboardOrder["payment"], { label: string; tone: string }> = {
+  verified: { label: "EPS verified", tone: styles.green },
+  paid: { label: "Paid", tone: styles.green },
+  pending: { label: "Payment verifying", tone: styles.amber },
+  unpaid: { label: "Awaiting payment", tone: styles.neutral },
+  sandbox: { label: "Sandbox payment", tone: styles.violet },
+};
+
+function orderTone(order: DashboardOrder) {
+  if (order.cancelled) return styles.neutral;
+  if (order.payment === "pending") return styles.amber;
+  if (order.stage === 4) return styles.green;
+  return styles.blue;
+}
+
+export function CustomerDashboardOrders({ orders }: { orders: DashboardOrder[] }) {
+  const [selectedId, setSelectedId] = useState(orders[0]?.id);
+  const selected = orders.find(({ id }) => id === selectedId) ?? orders[0];
+  const refreshPending = selected?.payment === "pending" && !selected.cancelled;
+  const router = useRouter();
+
+  useEffect(() => {
+    if (!refreshPending) return;
+    const refresh = () => {
+      if (document.visibilityState === "visible") router.refresh();
+    };
+    const timer = window.setInterval(refresh, 15_000);
+    window.addEventListener("focus", refresh);
+    return () => {
+      window.clearInterval(timer);
+      window.removeEventListener("focus", refresh);
+    };
+  }, [refreshPending, router]);
+
+  const payment = selected ? paymentLabels[selected.payment] : null;
+  const orderHref = selected ? "/account/orders/" + selected.id : "/account/orders";
+
+  return (
+    <>
+      {selected && payment && (
+        <div className={styles.workspace} id="customer-order-summary" aria-live="polite">
+          <section className={styles.panel} aria-labelledby="customer-order-tracking">
+            <div className={styles.panelHeading}>
+              <h2 id="customer-order-tracking">Order tracking</h2>
+              <span className={styles.badge + " " + payment.tone}>{payment.label}</span>
+            </div>
+            <div className={styles.spread}>
+              <div className="min-w-0">
+                <p className="break-words font-semibold">
+                  {selected.product}{selected.itemCount > 1 ? " +" + (selected.itemCount - 1) + " more" : ""}
+                </p>
+                <p className={styles.secondary}>{selected.number}</p>
+              </div>
+              <div className="shrink-0 text-right">
+                <p className="font-semibold">{selected.total}</p>
+                <p className={styles.secondary}>{selected.date}</p>
+              </div>
+            </div>
+            {!selected.cancelled && (
+              <ol className={styles.progress} aria-label="Order progress">
+                {steps.map((step, index) => {
+                  const current = index === selected.stage || (selected.stage === 4 && index === 3);
+                  const firstStep = selected.payment === "verified" ? "Payment verified"
+                    : selected.payment === "pending" ? "Verifying payment" : step;
+                  return (
+                    <li key={step} aria-current={current ? "step" : undefined}
+                      data-state={index < selected.stage ? "done" : current ? "current" : "upcoming"}
+                      data-verifying={index === 0 && selected.payment === "pending" ? "true" : undefined}>
+                      {index === 0 ? firstStep : step}
+                    </li>
+                  );
+                })}
+              </ol>
+            )}
+            <div className={styles.trackingNote}>
+              <p>{selected.description}</p>
+              <Link href={orderHref}>View order <span aria-hidden="true">→</span></Link>
+            </div>
+          </section>
+          <section className={styles.panel} aria-labelledby="customer-dashboard-documents">
+            <div className={styles.panelHeading}>
+              <h2 id="customer-dashboard-documents">Purchase documents</h2>
+              {selected.documents.length > 0 && selected.payment !== "pending" && (
+                <span className={styles.badge + " " + styles.green}>
+                  {selected.documents.length === 1 ? "1 available" : selected.documents.length + " available"}
+                </span>
+              )}
+            </div>
+            {selected.documents.length ? (
+              <ul className={styles.documents}>
+                {selected.documents.map(({ id, title, number, href }) => (
+                  <li key={id} className={styles.document}>
+                    <span aria-hidden="true" className={styles.icon + " " + (title === "Sales invoice" ? styles.blue : styles.green)}>▤</span>
+                    <div className="min-w-0">
+                      <p className="font-semibold">{title}</p>
+                      <p className={styles.secondary + " break-all"}>{number}</p>
+                    </div>
+                    <div className={styles.documentActions}>
+                      <Link href={href} className={styles.action} aria-label={"View " + title.toLowerCase() + " " + number}>View</Link>
+                      <a href={href + "/pdf"} download className={styles.action + " " + styles.blue}
+                        aria-label={"Download " + title.toLowerCase() + " " + number + " PDF"}>Download PDF</a>
+                    </div>
+                  </li>
+                ))}
+              </ul>
+            ) : (
+              <p className={styles.document + " " + styles.secondary}>
+                {selected.payment === "pending" && !selected.cancelled
+                  ? "Your invoice and receipt will appear here after EPS confirms the payment."
+                  : "No purchase documents are available for this order."}
+              </p>
+            )}
+          </section>
+        </div>
+      )}
+      <section className={styles.panel} aria-labelledby="customer-recent-orders">
+        <div className={styles.panelHeading}>
+          <h2 id="customer-recent-orders">Recent orders</h2>
+          <Link href="/account/orders" className={styles.textLink}>View all orders <span aria-hidden="true">→</span></Link>
+        </div>
+        {orders.length ? (
+          <ul className={styles.orders}>
+            {orders.map((order) => (
+              <li key={order.id}>
+                <button type="button" className={styles.orderButton} aria-pressed={order.id === selected?.id}
+                  aria-controls="customer-order-summary" onClick={() => setSelectedId(order.id)}>
+                  <span className="min-w-0">
+                    <span className="block break-words font-semibold">{order.product}</span>
+                    <span className={styles.secondary}>{order.number} · {order.date}</span>
+                  </span>
+                  <span className={styles.badge + " " + orderTone(order)}>{order.status}</span>
+                  <span className="whitespace-nowrap text-right font-semibold">{order.total}</span>
+                  <span className={styles.arrow} aria-hidden="true">›</span>
+                </button>
+              </li>
+            ))}
+          </ul>
+        ) : (
+          <p className={styles.empty}>Your orders will appear here. <Link href="/products" className={styles.textLink}>Browse products →</Link></p>
+        )}
+      </section>
+    </>
+  );
+}
