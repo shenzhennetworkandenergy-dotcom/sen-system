@@ -6,9 +6,11 @@ import { notFound } from "next/navigation";
 
 import { DashboardShell } from "@/components/dashboard/Shell";
 import { StockOutReleaseForm, type StockOutReleaseItem } from "@/components/inventory/StockOutReleaseForm";
+import { EpsDeliveryHandoff } from "@/components/orders/EpsDeliveryHandoff";
 import { requirePermission } from "@/lib/auth/permissions";
 import { getAuthorizedStockOutRequest } from "@/lib/inventory/stock-out-data";
 import { dateTime, label } from "@/lib/orders/types";
+import { getStockOutEpsDeliveryForEmployee } from "@/lib/orders/eps-paid-fulfilment";
 
 export const dynamic = "force-dynamic";
 
@@ -24,6 +26,7 @@ export default async function EmployeeStockOutRequestPage({
   const { requestId } = await params;
   const detail = await getAuthorizedStockOutRequest(profile.id, requestId);
   if (!detail) notFound();
+  const delivery = await getStockOutEpsDeliveryForEmployee(requestId, profile.id);
 
   const invoice = detail.invoice as { document_number?: string; revision_number?: number } | null;
   const order = detail.order as { order_number?: string } | null;
@@ -72,6 +75,7 @@ export default async function EmployeeStockOutRequestPage({
       >
         <span aria-hidden="true">←</span> Back to Stock Out queue
       </Link>
+      {delivery && <EpsDeliveryHandoff delivery={delivery} fromStockOut />}
       <section
         aria-label="Stock Out request summary"
         className="grid gap-3 rounded-2xl border border-slate-200 bg-white p-4 shadow-sm sm:grid-cols-2 lg:grid-cols-5"

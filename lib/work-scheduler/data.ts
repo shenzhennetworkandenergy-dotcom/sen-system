@@ -1,5 +1,6 @@
 import "server-only";
 import { getVisibleCustomerIds, type CustomerVisibilityActor } from "@/lib/customers/visibility";
+import { getOverdueEpsDeliveryIds } from "@/lib/orders/eps-paid-fulfilment";
 import { createSupabaseAdminClient } from "@/lib/supabase/admin";
 import { buildOccurrenceDates, rotationEmployeeForOccurrence, WORK_SCHEDULER_TIMEZONE, type WorkSchedulerScheduleType } from "@/lib/work-scheduler/domain";
 
@@ -83,10 +84,11 @@ export async function materializeWorkSchedulerOccurrences(fromDate: string, toDa
   }
 }
 
-async function loadAssignments(filters: { profileId?: string; fromDate: string; toDate: string }) {
+async function loadAssignments(filters: { profileId?: string; fromDate: string; toDate: string; overdueDeliveryIds?: string[] }) {
   const db = createSupabaseAdminClient();
   let query = db.from("work_scheduler_assignments").select("id,occurrence_date,scheduled_profile_id,effective_profile_id,status,report_note,reported_at,reassignment_note,work_item_id").gte("occurrence_date", filters.fromDate).lte("occurrence_date", filters.toDate).order("occurrence_date").order("created_at");
   if (filters.profileId) query = query.eq("effective_profile_id", filters.profileId);
+  if (filters.overdueDeliveryIds) query = query.in("id", filters.overdueDeliveryIds).eq("status", "PENDING");
   const { data, error } = await query;
   if (error) throw errorMessage(error, "Unable to load Work Scheduler assignments.");
   const rows = (data ?? []) as Array<Omit<WorkSchedulerAssignment, keyof Pick<WorkSchedulerAssignment, "title" | "description" | "work_type" | "customer_label" | "product_label" | "site_label" | "reference_label" | "delivery_for" | "customer_id" | "customer_name_snapshot" | "customer_contact_snapshot" | "customer_phone_snapshot" | "customer_address_snapshot">>>;
@@ -120,8 +122,14 @@ export async function getEmployeeWorkDashboard(profileId: string) {
   const tomorrow = addDays(today, 1);
   const upcomingEnd = addDays(today, 30);
   await materializeWorkSchedulerOccurrences(today, upcomingEnd);
-  const assignments = await loadAssignments({ profileId, fromDate: today, toDate: upcomingEnd });
-  return { today, tomorrow, assignments };
+  const [assignments, overdueIds] = await Promise.all([
+    loadAssignments({ profileId, fromDate: today, toDate: upcomingEnd }),
+    getOverdueEpsDeliveryIds(profileId, today),
+  ]);
+  const overdue = overdueIds.length
+    ? await loadAssignments({ profileId, fromDate: "0001-01-01", toDate: addDays(today, -1), overdueDeliveryIds: overdueIds })
+    : [];
+  return { today, tomorrow, assignments, overdue };
 }
 
 export async function getEmployeePendingWorkCount(profileId: string) {
@@ -133,7 +141,7 @@ export async function getEmployeePendingWorkCount(profileId: string) {
     .eq("occurrence_date", today)
     .eq("status", "PENDING");
   if (error) throw errorMessage(error, "Unable to load Work Scheduler pending count.");
-  return count ?? 0;
+  return (count ?? 0) + (await getOverdueEpsDeliveryIds(profileId, today)).length;
 }
 
 export async function getAdminWorkDashboard(actor: CustomerVisibilityActor) {

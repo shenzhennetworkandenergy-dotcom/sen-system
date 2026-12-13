@@ -2,6 +2,7 @@ import { timingSafeEqual } from "node:crypto";
 import { NextRequest } from "next/server";
 import { createSupabaseAdminClient } from "@/lib/supabase/admin";
 import { reconcileEpsAttempt } from "@/lib/payments/eps-server";
+import { processEpsPaidFulfilments } from "@/lib/orders/eps-paid-fulfilment";
 export const runtime = "nodejs";
 export async function POST(request: NextRequest) {
   const secret = process.env.EPS_RECONCILIATION_SECRET ?? "",
@@ -19,6 +20,7 @@ export async function POST(request: NextRequest) {
   const expiry = receivingAdmin ? await db.rpc("expire_eps_unpaid_orders", {
     requested_admin_id: receivingAdmin,
   }) : null;
+  await processEpsPaidFulfilments();
   const { data, error } = await db
     .from("eps_payment_attempts")
     .select("id")

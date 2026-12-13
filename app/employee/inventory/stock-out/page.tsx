@@ -35,6 +35,7 @@ export default async function EmployeeStockOutQueuePage() {
             <div className="flex flex-wrap items-start justify-between gap-3">
               <div>
                 <h2 className="text-lg font-bold">{request.invoiceNumber}</h2>
+                {request.paidAt && <p className="text-xs font-bold text-emerald-700">EPS paid · {dateTime(request.paidAt)}</p>}
                 <p className="text-sm text-[var(--muted-text)]">
                   {request.orderNumber} · Revision {request.invoiceRevision}
                 </p>

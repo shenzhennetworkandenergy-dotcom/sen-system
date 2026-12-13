@@ -9,9 +9,11 @@ import { QuotationStatusBadge } from "@/components/quotations/QuotationStatusBad
 import { QuotationCustomerFilter } from "@/components/quotations/QuotationCustomerFilter";
 import type { CustomerSearchOption } from "@/lib/customers/search";
 import { getVisibleCustomerIds } from "@/lib/customers/visibility";
+import { money } from "@/lib/orders/types";
 import { requireQuotationView } from "@/lib/quotations/access";
 import { canOpenQuotationDocument } from "@/lib/quotations/access-policy";
 import { quotationCustomerOptions } from "@/lib/quotations/customer-options";
+import { resolveQuotationDocumentPricing } from "@/lib/quotations/document";
 import { literalQuotationPattern, quotationListFilters, quotationStatuses as statuses } from "@/lib/quotations/list-filters";
 import { createSupabaseAdminClient } from "@/lib/supabase/admin";
 
@@ -51,7 +53,7 @@ export default async function AdminQuotationsPage({
   let query = db
     .from("quotation_requests")
     .select(
-      "id,reference,status,subject,message,company_name,required_by,created_at,created_by,profiles!quotation_requests_profile_id_fkey(full_name,email,phone),quotation_request_items(product_name_snapshot,sku_snapshot,quantity,target_price)",
+      "id,reference,status,subject,message,company_name,required_by,created_at,created_by,subtotal,discount_amount,tax_amount,total_amount,currency,profiles!quotation_requests_profile_id_fkey(full_name,email,phone),quotation_request_items(product_name_snapshot,sku_snapshot,quantity,target_price,unit_price,discount_amount,tax_amount,line_subtotal,line_total,currency)",
     )
     .order("created_at", { ascending: false })
     .limit(100);
@@ -134,13 +136,14 @@ export default async function AdminQuotationsPage({
             email: string | null;
             phone: string | null;
           } | null;
+          const { total, currency } = resolveQuotationDocumentPricing(quotation, quotation.quotation_request_items ?? []);
           return (
             <article
               key={quotation.id}
               className="rounded-2xl border bg-[var(--surface)] p-5"
             >
-              <div className="flex flex-wrap items-start justify-between gap-4">
-                <div>
+              <div className="grid grid-cols-[minmax(0,1fr)_auto] items-start gap-4">
+                <div className="break-words">
                   <b className="text-[var(--primary)]">
                     {quotation.reference}
                   </b>
@@ -150,7 +153,13 @@ export default async function AdminQuotationsPage({
                     {customer?.phone ?? "No phone"}
                   </p>
                 </div>
-                <QuotationStatusBadge status={quotation.status} />
+                <div className="flex flex-col items-end gap-2 text-right">
+                  <QuotationStatusBadge status={quotation.status} />
+                  <dl>
+                    <dt className="text-xs font-semibold text-[var(--muted-text)]">Total value</dt>
+                    <dd className="text-base font-bold tabular-nums text-[var(--primary)]">{money(total, currency)}</dd>
+                  </dl>
+                </div>
               </div>
               <div className="mt-4 flex flex-wrap gap-2">
                 <a href={`/admin/quotations/${quotation.id}/manage`} className="inline-flex rounded-lg bg-[var(--primary)] px-3 py-2 text-sm font-semibold text-[var(--primary-foreground)]">Manage quotation</a>

@@ -36,7 +36,7 @@ for (const requirement of [
   "Customer acceptance",
   "defaultQuotationExpiration",
   "paginateQuotationItems",
-  "calculateDocumentDiscounts",
+  "resolveQuotationDocumentPricing",
   "downloadName",
 ]) {
   assert.ok(

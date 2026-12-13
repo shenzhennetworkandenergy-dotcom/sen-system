@@ -15,6 +15,7 @@ import { buildSaleSourceQuotationLookup } from "@/lib/quotations/access-policy";
 import { getSaleSourceQuotationLink } from "@/lib/quotations/traceability";
 import { dateTime, label, money } from "@/lib/orders/types";
 import { getSale, getSaleAccessOwner } from "@/lib/sales/data";
+import { getSalesReturnTotals, salesReturnPermission } from "@/lib/sales/returns";
 import { getAuthorizedPhysicalReturnLinks } from "@/lib/inventory/rma-return-data";
 import {
   deriveEffectiveDueDate,
@@ -97,8 +98,9 @@ export default async function SaleDetail({
     company_name: string | null;
   };
   const employee = order.employee as { full_name: string | null; email: string };
+  const returnTotals = await getSalesReturnTotals(saleId);
   const outstanding = Math.max(
-    Number(order.total_amount) - Number(order.paid_amount),
+    Number(order.total_amount) - Number(order.paid_amount) - returnTotals.credited + returnTotals.refunded,
     0,
   );
   const activeReservations = reservations.filter((item) => item.status === "active");
@@ -191,6 +193,10 @@ export default async function SaleDetail({
           ["Total", money(order.total_amount, order.currency)],
           ["Paid", money(order.paid_amount, order.currency)],
           ["Outstanding", money(outstanding, order.currency)],
+          ...(returnTotals.credited > 0 ? [
+            ["Return credit", money(returnTotals.credited, order.currency)],
+            ["Refunds paid", money(returnTotals.refunded, order.currency)],
+          ] : []),
           ["Reserved", activeReservations.length],
           ["Serials", activeAllocations.length],
           ["Shipments", shipments.length],
@@ -398,7 +404,11 @@ export default async function SaleDetail({
 
           <article className="rounded-xl border bg-[var(--surface)] p-4">
             <h2 className="font-bold">Payments</h2>
-            <SalePaymentForm saleId={saleId} operationId={paymentOperationId} paymentDate={getBusinessDate()} outstanding={outstanding} fieldClass={field} />
+            {returnTotals.credited > 0 && outstanding < 0.01 ? (
+              <p className="mt-3 text-sm text-[var(--muted-text)]">There is no remaining balance after Sales Returns.</p>
+            ) : (
+              <SalePaymentForm saleId={saleId} operationId={paymentOperationId} paymentDate={getBusinessDate()} outstanding={outstanding} fieldClass={field} />
+            )}
             <div className="mt-3 overflow-x-auto">
               <table className="w-full min-w-[860px] text-left text-sm">
                 <thead><tr><th>Date</th><th>Amount</th><th>Method</th><th>Reference</th><th>Received by</th><th>Accounting</th><th>Receipt</th></tr></thead>
@@ -471,6 +481,9 @@ export default async function SaleDetail({
                 {canSendSaleDocuments && document.status === "generated"
                   && (document.document_type === "invoice" || document.document_type === "delivery_challan")
                   && <WhatsappDocumentButton document={{ kind: document.document_type, id: document.id }} />}
+                {document.document_type === "invoice" && document.status === "generated"
+                  && !["draft", "cancelled"].includes(order.status) && (isAdmin || permissions.has(salesReturnPermission))
+                  && <Link href={`/admin/sales/${saleId}/returns`} className="rounded-lg border border-blue-300 bg-blue-50 px-4 py-2 font-bold text-blue-900">Sales Return</Link>}
                 </div>
               ))}
               {stockOutRequest ? (

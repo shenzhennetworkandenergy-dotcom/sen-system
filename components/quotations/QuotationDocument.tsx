@@ -6,13 +6,13 @@ import { connection } from "next/server";
 import { PrintDocumentButton } from "@/components/sales/PrintDocumentButton";
 import { WhatsappDocumentButton } from "@/components/whatsapp/WhatsappDocumentButton";
 import { assertCustomerVisibleToActor } from "@/lib/customers/visibility";
-import { calculateDocumentDiscounts } from "@/lib/documents/commercial-totals";
 import { label, money } from "@/lib/orders/types";
 import { requireQuotationView } from "@/lib/quotations/access";
 import { canOpenQuotationDocument } from "@/lib/quotations/access-policy";
 import {
   paginateQuotationItems,
   QUOTATION_PAGE_SIZE,
+  resolveQuotationDocumentPricing,
 } from "@/lib/quotations/document";
 import { defaultQuotationExpiration } from "@/lib/quotations/validity";
 import { createSupabaseAdminClient } from "@/lib/supabase/admin";
@@ -53,7 +53,6 @@ type QuotationItem = {
 };
 
 const text = (value: unknown, fallback = "") => String(value ?? fallback);
-const number = (value: unknown) => Number(value ?? 0) || 0;
 
 function formatDate(value: string | null | undefined) {
   if (!value) return "—";
@@ -168,54 +167,8 @@ export default async function QuotationDocument({
   const isDraft = data.status === "draft";
 
   const customer = data.profiles as unknown as CustomerProfile | null;
-  const rawItems = (data.quotation_request_items ??
-    []) as unknown as QuotationItem[];
-  const items = rawItems.map((item) => {
-    const quantity = number(item.quantity);
-    const unitPrice = number(item.unit_price ?? item.target_price);
-    const lineSubtotal =
-      item.line_subtotal == null
-        ? quantity * unitPrice
-        : number(item.line_subtotal);
-    const lineTotal =
-      item.line_total == null
-        ? Math.max(
-            lineSubtotal -
-              number(item.discount_amount) +
-              number(item.tax_amount),
-            0,
-          )
-        : number(item.line_total);
-
-    return {
-      ...item,
-      quantity,
-      unitPrice,
-      lineSubtotal,
-      lineTotal,
-    };
-  });
-  const currency = text(data.currency ?? items[0]?.currency, "BDT");
-  const discounts = calculateDocumentDiscounts(
-    items,
-    data.discount_amount,
-  );
-  const itemTax = items.reduce(
-    (sum, item) => sum + Math.max(0, number(item.tax_amount)),
-    0,
-  );
-  const totalTax = itemTax + Math.max(0, number(data.tax_amount));
-  const calculatedSubtotal = items.reduce(
-    (sum, item) => sum + item.lineSubtotal,
-    0,
-  );
-  const subtotal =
-    number(data.subtotal) || calculatedSubtotal;
-  const calculatedTotal = Math.max(
-    subtotal - discounts.totalDiscount + totalTax,
-    0,
-  );
-  const total = number(data.total_amount) || calculatedTotal;
+  const { items, currency, discounts, totalTax, subtotal, total } =
+    resolveQuotationDocumentPricing(data, (data.quotation_request_items ?? []) as QuotationItem[]);
   const billing = data.billing_address_snapshot as AddressSnapshot | null;
   const shipping = data.shipping_address_snapshot as AddressSnapshot | null;
   const companyName = text(

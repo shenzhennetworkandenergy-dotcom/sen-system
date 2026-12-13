@@ -7,6 +7,20 @@ import type { QuotationTraceabilityLookup } from "@/lib/quotations/access-policy
 import { resolveSourceQuotation } from "@/lib/quotations/traceability";
 
 type SalesFilters = { q?: string; customer?: string; employee?: string; status?: string; payment?: string; date?: string; page?: string; ownProfileId?: string };
+const returnBalanceFields = "sales_returns(credit_amount,sales_return_refunds(amount))";
+
+function outstandingBalance(sale: {
+  total_amount: number | string;
+  paid_amount: number | string;
+  sales_returns: { credit_amount: number; sales_return_refunds: { amount: number }[] }[];
+}) {
+  let balance = Number(sale.total_amount) - Number(sale.paid_amount);
+  for (const returned of sale.sales_returns) {
+    balance -= Number(returned.credit_amount);
+    for (const refund of returned.sales_return_refunds) balance += Number(refund.amount);
+  }
+  return Math.max(0, balance);
+}
 
 function assertResult(context: string, error: { code?: string; message?: string; details?: string } | null) {
   if (!error) return;
@@ -41,7 +55,7 @@ export async function getSalesDashboard(filters: SalesFilters, actor: CustomerVi
       ? visibleCustomerIds
       : ["00000000-0000-0000-0000-000000000000"];
   const page = Math.max(1, Number.parseInt(filters.page ?? "1") || 1), size = 20;
-  let query = db.from("sales_orders").select("*,customer:profiles!sales_orders_customer_profile_id_fkey(id,full_name,email,company_name),employee:profiles!sales_orders_created_by_fkey(id,full_name,email),shipments(id,status)", { count: "exact" });
+  let query = db.from("sales_orders").select(`*,customer:profiles!sales_orders_customer_profile_id_fkey(id,full_name,email,company_name),employee:profiles!sales_orders_created_by_fkey(id,full_name,email),shipments(id,status),${returnBalanceFields}`, { count: "exact" });
   if (scopedCustomerIds) query = query.in("customer_profile_id", scopedCustomerIds);
   if (filters.ownProfileId) query = query.eq("created_by", filters.ownProfileId);
   if (filters.customer) {
@@ -62,7 +76,7 @@ export async function getSalesDashboard(filters: SalesFilters, actor: CustomerVi
   const scope = filters.ownProfileId ? { created_by: filters.ownProfileId } : {};
   let todaySalesQuery = db.from("sales_orders").select("total_amount").match(scope).gte("created_at", today).neq("status", "cancelled");
   let monthSalesQuery = db.from("sales_orders").select("total_amount").match(scope).gte("created_at", month).neq("status", "cancelled");
-  let allSalesQuery = db.from("sales_orders").select("status,payment_status,total_amount,paid_amount").match(scope).limit(5000);
+  let allSalesQuery = db.from("sales_orders").select(`status,payment_status,total_amount,paid_amount,${returnBalanceFields}`).match(scope).limit(5000);
   if (scopedCustomerIds) {
     todaySalesQuery = todaySalesQuery.in("customer_profile_id", scopedCustomerIds);
     monthSalesQuery = monthSalesQuery.in("customer_profile_id", scopedCustomerIds);
@@ -85,9 +99,10 @@ export async function getSalesDashboard(filters: SalesFilters, actor: CustomerVi
     partiallyPaid: all.filter((sale) => sale.payment_status === "partially_paid").length,
     readyToShip: all.filter((sale) => ["allocated", "packing"].includes(sale.status)).length,
     completed: all.filter((sale) => sale.status === "delivered").length,
-    outstanding: all.filter((sale) => sale.status !== "cancelled").reduce((total, sale) => total + Math.max(Number(sale.total_amount) - Number(sale.paid_amount), 0), 0),
+    outstanding: all.filter((sale) => sale.status !== "cancelled").reduce((total, sale) => total + outstandingBalance(sale), 0),
   };
-  return { sales: list.data ?? [], count: list.count ?? 0, page, size, metrics, customers, employees: employees.data ?? [] };
+  const sales = (list.data ?? []).map((sale) => ({ ...sale, outstanding: outstandingBalance(sale) }));
+  return { sales, count: list.count ?? 0, page, size, metrics, customers, employees: employees.data ?? [] };
 }
 
 export async function getSaleAccessOwner(saleId: string) {

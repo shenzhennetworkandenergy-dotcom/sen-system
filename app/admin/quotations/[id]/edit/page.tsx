@@ -1,18 +1,20 @@
+import Link from "next/link";
 import { notFound } from "next/navigation";
 import { connection } from "next/server";
 
 import { DashboardShell } from "@/components/dashboard/Shell";
-import {
-  QuotationBuilder,
-} from "@/components/quotations/QuotationBuilder";
+import { QuotationBuilder } from "@/components/quotations/QuotationBuilder";
+import { WhatsappDocumentButton } from "@/components/whatsapp/WhatsappDocumentButton";
 import { requirePermission } from "@/lib/auth/permissions";
 import { assertCustomerVisibleToActor } from "@/lib/customers/visibility";
-import { resolveQuotationViewScope } from "@/lib/quotations/access-policy";
+import { canOpenQuotationDocument, resolveQuotationViewScope } from "@/lib/quotations/access-policy";
 import {
   mapDraftQuotationEditInitialValues,
   type DraftQuotationLoader,
 } from "@/lib/quotations/draft-editing";
 import { createSupabaseAdminClient } from "@/lib/supabase/admin";
+import { shareableQuotationStatuses } from "@/lib/whatsapp/document-link";
+import { canSendCompanyWhatsapp } from "@/lib/whatsapp/messages";
 
 export const dynamic = "force-dynamic";
 
@@ -122,6 +124,11 @@ export default async function EditDraftQuotationPage({
       quotation_request_items: items,
       profiles: customer,
     } as DraftQuotationLoader);
+  const quotationPath = `/admin/quotations/${quotation.id}`;
+  const canOpenDocument = canOpenQuotationDocument(profile.role, permissions);
+  const canSendWhatsapp = canOpenDocument
+    && shareableQuotationStatuses.includes(quotation.status)
+    && canSendCompanyWhatsapp(profile, permissions);
 
   return (
     <DashboardShell
@@ -129,6 +136,21 @@ export default async function EditDraftQuotationPage({
       employeePermissions={profile.role === "employee" ? permissions : undefined}
       title={`Edit draft ${quotation.reference}`}
       subtitle="Update the customer quotation while it remains a Draft."
+      headingActions={
+        <div role="group" aria-label="Quotation actions" className="mt-2 flex min-w-0 flex-wrap items-center gap-2 sm:mt-0 sm:justify-end sm:self-center xl:shrink-0">
+          <Link href={`${quotationPath}/manage`} prefetch={false}
+            className="inline-flex rounded-lg bg-[var(--primary)] px-3 py-2 text-sm font-semibold text-[var(--primary-foreground)]">
+            Manage quotation
+          </Link>
+          {canOpenDocument && (
+            <Link href={quotationPath} target="_blank" rel="noopener" prefetch={false}
+              className="inline-flex rounded-lg border px-3 py-2 text-sm font-semibold">
+              Print quotation
+            </Link>
+          )}
+          {canSendWhatsapp && <WhatsappDocumentButton document={{ kind: "quotation", id: quotation.id }} />}
+        </div>
+      }
     >
       {notice.error ? (
         <p className="mb-4 rounded-xl border border-red-200 bg-red-50 p-4 text-red-900">
