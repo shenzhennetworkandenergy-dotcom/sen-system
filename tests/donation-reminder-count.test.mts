@@ -95,17 +95,26 @@ test("donation read errors safely omit this badge instead of throwing away other
   assert.equal(await data.getDonationDueReminderCount(), 0);
 });
 
-test("admin work counts use the existing navigation key and preserve other badges", async () => {
+test("admin work counts keep the donation badge alongside the unviewed queues", async () => {
   const query = { select() { return query; }, in() { return query; },
     then(resolve: (value: unknown) => unknown) { return Promise.resolve(resolve({ count: 7, error: null })); } };
   const data = await loadServerModule("lib/dashboard/work-counts.ts", {
-    "server-only": {}, "@/lib/supabase/admin": { createSupabaseAdminClient: () => ({ from: () => query }) },
+    "server-only": {}, "@/lib/supabase/admin": { createSupabaseAdminClient: () => ({
+      from(table: string) { assert.equal(table, "shipments"); return query; },
+      async rpc(name: string) {
+        assert.equal(name, "admin_unviewed_work_counts");
+        return { data: { orders: 0, support: 1, quotations: 2, purchasing: 4 }, error: null };
+      },
+    }) },
     "@/lib/crm/chatbot-inquiries": { getUnreadChatbotInquiryCount: async () => 3 },
     "@/lib/donation-expenses/data": { getDonationDueReminderCount: async () => 2 },
   });
   const counts = await data.getDashboardWorkCounts() as Record<string, number>;
   assert.equal(counts["donation-expenses"], 2);
   assert.equal(counts.crm, 3);
-  assert.equal(counts.orders, 7);
-  assert.equal(counts.purchasing, 7);
+  assert.equal(counts.orders, 0);
+  assert.equal(counts.support, 1);
+  assert.equal(counts.quotations, 2);
+  assert.equal(counts.purchasing, 4);
+  assert.equal(counts.shipments, 7);
 });

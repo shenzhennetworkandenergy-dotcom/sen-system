@@ -5,6 +5,7 @@ import {
   closeConversationAction,
   replyToConversationAction,
 } from "@/app/admin/support/actions";
+import { RecordAdminWorkView } from "@/components/dashboard/RecordAdminWorkView";
 import { DashboardShell } from "@/components/dashboard/Shell";
 import { CompressedImageInput } from "@/components/uploads/CompressedImageInput";
 import { requirePermission } from "@/lib/auth/permissions";
@@ -36,7 +37,7 @@ export default async function AdminMessagesPage({
   }>;
 }) {
   await connection();
-  await requirePermission("support.view");
+  const { profile } = await requirePermission("support.view");
   const params = await searchParams;
   const db = createSupabaseAdminClient();
   let query = db
@@ -105,7 +106,7 @@ export default async function AdminMessagesPage({
                 className="rounded-full border px-4 py-2 text-sm"
               >
                 <option value="">All chats</option>
-                <option value="waiting_sen">Unread / waiting for SEN</option>
+                <option value="waiting_sen">Waiting for SEN</option>
                 <option value="waiting_customer">Waiting for customer</option>
                 <option value="open">Open</option>
                 <option value="closed">Closed</option>
@@ -151,6 +152,9 @@ export default async function AdminMessagesPage({
         <section className="sen-admin-chat-thread">
           {selected ? (
             <>
+              {profile.role === "admin" && messages && (
+                <RecordAdminWorkView module="support" id={selected.id} messageAt={selected.last_message_at} />
+              )}
               <header className="flex items-center gap-3 border-b p-4">
                 <span className="sen-chat-person-avatar">
                   {customer?.avatar_emoji ||

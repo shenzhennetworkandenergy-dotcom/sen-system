@@ -1,6 +1,7 @@
 import { connection } from "next/server";
 import Link from "next/link";
 import { notFound } from "next/navigation";
+import { RecordAdminWorkView } from "@/components/dashboard/RecordAdminWorkView";
 import { DashboardShell } from "@/components/dashboard/Shell";
 import { PurchaseCarrierManager } from "@/components/purchasing/PurchaseCarrierManager";
 import { requirePermission } from "@/lib/auth/permissions";
@@ -73,6 +74,7 @@ export default async function PurchaseOrderPage({
       title={order.order_number}
       subtitle={`${supplier?.name ?? "Supplier"} → ${warehouse?.name ?? "Destination warehouse"}`}
     >
+      {profile.role === "admin" && <RecordAdminWorkView module="purchasing" id={order.id} />}
       {messages.success ? (
         <p className="mb-3 rounded-xl border border-green-200 bg-green-50 p-3 text-green-900">
           {messages.success}
