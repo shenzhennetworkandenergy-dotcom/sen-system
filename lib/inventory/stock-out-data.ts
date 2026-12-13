@@ -16,6 +16,7 @@ export type StockOutQueueCard = {
   releasedQuantity: number;
   remainingQuantity: number;
   invoiceRevisionPending: boolean;
+  paidAt: string | null;
   updatedAt: string;
 };
 
@@ -34,6 +35,7 @@ type StockOutRequestRow = {
   invoice_revision_pending: boolean;
   version: number | string;
   updated_at: string;
+  eps_paid_fulfilments?: { paid_at: string } | null;
 };
 
 async function getAuthorizedWarehouseIds(profileId: string) {
@@ -83,13 +85,15 @@ export async function getAuthorizedStockOutQueue(
   const db = createSupabaseAdminClient();
   const requestResult = await db
     .from("sales_stock_out_requests")
-    .select("*")
+    .select("*,eps_paid_fulfilments(paid_at)")
     .in("warehouse_id", warehouseIds)
     .in("status", ["pending_release", "partially_released"])
+    .order("eps_paid_fulfilments(paid_at)", { ascending: true, nullsFirst: false })
     .order("updated_at", { ascending: false })
+    .order("sales_order_id")
     .limit(500);
   if (requestResult.error) throw new Error("Unable to load Stock Out requests.");
-  const requests = (requestResult.data ?? []) as StockOutRequestRow[];
+  const requests = (requestResult.data ?? []) as unknown as StockOutRequestRow[];
   if (!requests.length) return [];
 
   const [documentResult, orderResult, customerResult, warehouseResult] =
@@ -132,6 +136,7 @@ export async function getAuthorizedStockOutQueue(
     return {
       id: request.id,
       requestNumber: request.request_number,
+      paidAt: request.eps_paid_fulfilments?.paid_at ?? null,
       status: request.status,
       invoiceNumber: document?.document_number ?? "Invoice unavailable",
       invoiceRevision: Number(document?.revision_number ?? request.current_revision_number),

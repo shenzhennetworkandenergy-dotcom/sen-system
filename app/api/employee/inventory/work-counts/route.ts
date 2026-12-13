@@ -3,6 +3,7 @@ import { NextResponse } from "next/server";
 import { getEffectivePermissions } from "@/lib/auth/permissions";
 import { getCurrentProfile } from "@/lib/auth/session";
 import { getEmployeeInventoryWorkCounts } from "@/lib/inventory/employee-inventory-work-counts";
+import { getEmployeePendingWorkCount } from "@/lib/work-scheduler/data";
 
 export const dynamic = "force-dynamic";
 
@@ -18,8 +19,14 @@ export async function GET() {
 
   try {
     const permissions = await getEffectivePermissions(profile.id);
-    const counts = await getEmployeeInventoryWorkCounts(profile.id, permissions);
-    return NextResponse.json({ counts });
+    const [inventoryCounts, assignedWork] = await Promise.all([
+      getEmployeeInventoryWorkCounts(profile.id, permissions),
+      getEmployeePendingWorkCount(profile.id).catch(() => null),
+    ]);
+    return NextResponse.json({ counts: {
+      ...inventoryCounts,
+      ...(assignedWork === null ? {} : { "employee-work": assignedWork }),
+    } });
   } catch (error) {
     console.error("Employee inventory work counts unavailable", error);
     return NextResponse.json(

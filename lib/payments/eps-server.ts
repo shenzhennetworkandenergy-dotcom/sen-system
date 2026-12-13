@@ -1,5 +1,6 @@
 import "server-only";
 import { hasEpsShippingLocation } from "@/lib/orders/checkout-contact";
+import { processEpsPaidFulfilments } from "@/lib/orders/eps-paid-fulfilment";
 import { randomInt } from "node:crypto";
 import { createSupabaseAdminClient } from "@/lib/supabase/admin";
 import { EpsClient, EpsError, bdtAmount, epsCheckoutUrl } from "./eps";
@@ -328,6 +329,7 @@ export async function reconcileEpsAttempt(attemptId: string) {
     .select("*")
     .eq("id", attempt.id)
     .maybeSingle();
+  if (current?.status === "paid" && !current.test_mode) await processEpsPaidFulfilments();
   if (current && ["failed", "cancelled", "paid", "sandbox_paid", "review_required"].includes(current.status)) {
     await manageUnpaidEpsCheckout(current.order_id, current.profile_id, null);
   }

@@ -570,10 +570,13 @@ export function QuotationBuilder({
           />
         </label>
       </section>
-      <div className={editing ? "flex justify-end pb-[calc(5rem+env(safe-area-inset-bottom))]" : "flex justify-end"}>
+      <div className={editing
+        ? "pointer-events-none sticky bottom-0 z-20 flex justify-end pb-[calc(5rem+env(safe-area-inset-bottom))]"
+        : "flex justify-end"}>
         <button
+          type="submit"
           disabled={!customerId || !payload.length || hasIncompleteRow}
-          className="rounded-xl bg-[var(--primary)] px-5 py-3 font-bold text-[var(--primary-foreground)] disabled:cursor-not-allowed disabled:opacity-50"
+          className={`rounded-xl bg-[var(--primary)] px-5 py-3 font-bold text-[var(--primary-foreground)] disabled:cursor-not-allowed disabled:opacity-50 ${editing ? "pointer-events-auto shadow-lg" : ""}`}
         >
           {editing ? "Save Draft quotation" : "Generate quotation"}
         </button>
