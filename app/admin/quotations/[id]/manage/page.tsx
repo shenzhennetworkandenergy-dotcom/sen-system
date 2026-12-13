@@ -1,6 +1,7 @@
 import { notFound } from "next/navigation";
 import { connection } from "next/server";
 
+import { RecordAdminWorkView } from "@/components/dashboard/RecordAdminWorkView";
 import { DashboardShell } from "@/components/dashboard/Shell";
 import { QuotationOperations } from "@/components/quotations/QuotationOperations";
 import { requireQuotationView } from "@/lib/quotations/access";
@@ -91,6 +92,7 @@ export default async function ManageQuotationPage({
       title="Quotation management"
       subtitle="Review, approve, assign, convert and audit a customer quotation."
     >
+      {profile.role === "admin" && <RecordAdminWorkView module="quotations" id={quotation.id} />}
       <QuotationOperations
         quotation={quotation}
         customer={customer}
