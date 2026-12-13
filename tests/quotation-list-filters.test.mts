@@ -4,6 +4,8 @@ import test from "node:test";
 import vm from "node:vm";
 import ts from "typescript";
 import { createClient } from "@supabase/supabase-js";
+import * as orderTypes from "../lib/orders/types.ts";
+import * as quotationDocument from "../lib/quotations/document.ts";
 import * as filters from "../lib/quotations/list-filters.ts";
 import * as whatsappDocumentLink from "../lib/whatsapp/document-link.ts";
 import * as whatsappMessages from "../lib/whatsapp/messages.ts";
@@ -66,8 +68,10 @@ async function renderPage(params: Record<string, unknown>, scope = "all", rows: 
     "@/components/quotations/QuotationCustomerFilter": {},
     "@/components/whatsapp/WhatsappDocumentButton": { WhatsappDocumentButton: () => null },
     "@/lib/customers/visibility": { getVisibleCustomerIds: async () => [customer] },
+    "@/lib/orders/types": orderTypes,
     "@/lib/quotations/access": { requireQuotationView: async () => ({ profile: { id: owner, role: "employee" }, permissions: new Set(["quotations.view_own"]), quotationViewScope: scope }) },
     "@/lib/quotations/access-policy": { canOpenQuotationDocument: () => false },
+    "@/lib/quotations/document": quotationDocument,
     "@/lib/quotations/list-filters": filters,
     "@/lib/whatsapp/document-link": whatsappDocumentLink,
     "@/lib/whatsapp/messages": whatsappMessages,
