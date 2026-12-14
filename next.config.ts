@@ -17,6 +17,7 @@ const nextConfig: NextConfig = {
     ];
   },
   outputFileTracingIncludes: {
+    "/downloads/attendance-receiver": ["./private-downloads/attendance-receiver/**/*.msi"],
     "**/hr/recruitment/**/pdf": ["./lib/hr/assets/*.ttf", "./public/brand/sen-official-logo.png"],
     "**/hr/recruitment/templates/sample/*": ["./lib/hr/assets/*.ttf", "./public/brand/sen-official-logo.png"],
     "**/hr/**/cards/*": ["./lib/hr/assets/*.ttf", "./public/brand/sen-official-logo.png"],
