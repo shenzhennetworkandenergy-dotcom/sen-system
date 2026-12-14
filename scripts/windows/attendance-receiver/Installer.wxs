@@ -1,0 +1,71 @@
+<?xml version="1.0" encoding="utf-8"?>
+<Wix xmlns="http://schemas.microsoft.com/wix/2006/wi">
+  <Product Id="*" Name="SEN Attendance Receiver" Language="1033" Version="$(var.ProductVersion)"
+           Manufacturer="Shenzhen Energy and Networks" UpgradeCode="6F47694A-A61F-4CC2-B363-FC60DEA54D81">
+    <Package InstallerVersion="500" Compressed="yes" InstallScope="perMachine" Platform="x64" />
+    <MajorUpgrade Schedule="afterInstallInitialize" DowngradeErrorMessage="A newer SEN Attendance Receiver is already installed." />
+    <MediaTemplate EmbedCab="yes" CompressionLevel="high" />
+    <Property Id="ARPCONTACT" Value="SEN ERP" />
+    <Property Id="ARPURLINFOABOUT" Value="https://www.sen.com.bd/downloads" />
+    <Property Id="SENWINDOWSBUILD">
+      <RegistrySearch Id="WindowsBuildNumber" Root="HKLM" Key="SOFTWARE\Microsoft\Windows NT\CurrentVersion"
+                      Name="CurrentBuildNumber" Type="raw" Win64="yes" />
+    </Property>
+    <Condition Message="Install SEN Attendance Receiver on 64-bit Windows 10/11 or Windows Server 2019 or later.">
+      <![CDATA[Installed OR (VersionNT64 AND SENWINDOWSBUILD >= 17763)]]>
+    </Condition>
+
+    <Directory Id="TARGETDIR" Name="SourceDir">
+      <Directory Id="ProgramMenuFolder" />
+      <Directory Id="ProgramFiles64Folder">
+        <Directory Id="INSTALLFOLDER" Name="SEN Attendance Receiver">
+          <Component Id="ReceiverProgram" Guid="*" Win64="yes">
+            <File Id="ReceiverApp" Source="$(var.Payload)\SENAttendanceReceiver.exe" KeyPath="yes">
+              <Shortcut Id="ReceiverShortcut" Directory="ProgramMenuFolder" Name="SEN Attendance Receiver"
+                        WorkingDirectory="INSTALLFOLDER" Advertise="yes" />
+            </File>
+            <ServiceInstall Id="InstallReceiverService" Name="SENAttendanceReceiver" DisplayName="SEN Attendance Receiver"
+                            Description="Receives attendance punches on the office LAN and forwards them over HTTPS."
+                            Type="ownProcess" Start="auto" ErrorControl="normal" Account="NT AUTHORITY\LocalService"
+                            Arguments="--service" Vital="yes" />
+            <ServiceControl Id="ControlReceiverService" Name="SENAttendanceReceiver"
+                            Start="install" Stop="both" Remove="uninstall" Wait="yes" />
+          </Component>
+          <Directory Id="RuntimeFolder" Name="runtime">
+            <Component Id="NodeRuntime" Guid="*" Win64="yes">
+              <File Id="NodeExecutable" Source="$(var.Payload)\runtime\node.exe" KeyPath="yes" />
+              <File Id="NodeLicense" Source="$(var.Payload)\runtime\LICENSE" />
+            </Component>
+          </Directory>
+          <Directory Id="ScriptFolder" Name="scripts">
+            <Component Id="ReceiverScripts" Guid="90B83527-2AC4-42DC-9CE2-A1C8B7D2AADE" Win64="yes">
+              <File Id="AdmsReceiver" Source="$(var.RepoRoot)\scripts\facepro2-adms-receiver.mjs" KeyPath="yes" />
+              <File Id="AdmsForwarder" Source="$(var.RepoRoot)\scripts\facepro2-adms-send.mjs" />
+            </Component>
+          </Directory>
+          <Directory Id="LibFolder" Name="lib">
+            <Directory Id="HrFolder" Name="hr">
+              <Component Id="AttendanceLibraries" Guid="5D067718-C766-4503-B45D-75E3078A77CE" Win64="yes">
+                <File Id="AttendanceModule" Source="$(var.RepoRoot)\lib\hr\attendance.ts" KeyPath="yes" />
+                <File Id="DeviceIngestionModule" Source="$(var.RepoRoot)\lib\hr\device-ingestion.ts" />
+                <File Id="HrTypesModule" Source="$(var.RepoRoot)\lib\hr\types.ts" />
+              </Component>
+            </Directory>
+          </Directory>
+        </Directory>
+      </Directory>
+    </Directory>
+
+    <CustomAction Id="RemoveReceiverFirewall" FileKey="ReceiverApp" ExeCommand="--remove-firewall"
+                  Execute="deferred" Impersonate="no" Return="ignore" />
+    <InstallExecuteSequence>
+      <Custom Action="RemoveReceiverFirewall" Before="RemoveFiles"><![CDATA[REMOVE="ALL" AND NOT UPGRADINGPRODUCTCODE]]></Custom>
+    </InstallExecuteSequence>
+    <Feature Id="ReceiverFeature" Title="SEN Attendance Receiver" Level="1">
+      <ComponentRef Id="ReceiverProgram" />
+      <ComponentRef Id="NodeRuntime" />
+      <ComponentRef Id="ReceiverScripts" />
+      <ComponentRef Id="AttendanceLibraries" />
+    </Feature>
+  </Product>
+</Wix>

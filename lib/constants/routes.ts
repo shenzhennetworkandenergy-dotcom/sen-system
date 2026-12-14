@@ -34,6 +34,7 @@ export const routes = {
   adminReceivablesReconciliation: "/admin/receivables/reconciliation",
   adminHr: "/admin/hr",
   adminWorkScheduler: "/admin/work-scheduler",
+  adminMonitorMySystem: "/admin/monitor-my-system",
   adminHrEmployees: "/admin/hr/employees",
   adminHrNewEmployee: "/admin/hr/employees/new",
   adminHrDepartments: "/admin/hr/departments",
