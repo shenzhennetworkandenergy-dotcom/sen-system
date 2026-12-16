@@ -4,8 +4,10 @@ import { notFound } from "next/navigation";
 import { connection } from "next/server";
 
 import { PrintDocumentButton } from "@/components/sales/PrintDocumentButton";
+import { DocumentBankDetails } from "@/components/documents/DocumentBankDetails";
 import { WhatsappDocumentButton } from "@/components/whatsapp/WhatsappDocumentButton";
 import { assertCustomerVisibleToActor } from "@/lib/customers/visibility";
+import { readDocumentBankDetails } from "@/lib/documents/bank-details";
 import { label, money } from "@/lib/orders/types";
 import { requireQuotationView } from "@/lib/quotations/access";
 import { canOpenQuotationDocument } from "@/lib/quotations/access-policy";
@@ -189,9 +191,12 @@ export default async function QuotationDocument({
   const validityDate = formatDate(expirationDate);
   const downloadName = `${customerName} - ${text(data.reference)}`;
   const customerNote = text(data.customer_notes ?? data.message);
-  const canPrepareWhatsapp = context && data.profile_id && shareableQuotationStatuses.includes(data.status)
-    && canSendCompanyWhatsapp(context.profile, context.permissions)
-    && await assertCustomerVisibleToActor(context.profile, data.profile_id).then(() => true, () => false);
+  const [bank, canPrepareWhatsapp] = await Promise.all([
+    readDocumentBankDetails(),
+    context && data.profile_id && shareableQuotationStatuses.includes(data.status)
+      && canSendCompanyWhatsapp(context.profile, context.permissions)
+      && assertCustomerVisibleToActor(context.profile, data.profile_id).then(() => true, () => false),
+  ]);
 
   return (
     <>
@@ -395,23 +400,17 @@ export default async function QuotationDocument({
 
               {lastPage ? (
                 <section className="px-6 pt-4">
-                  <div className="ml-auto w-[48%] text-xs">
-                    <DetailRow
-                      label="Subtotal"
-                      value={money(subtotal, currency)}
-                    />
-                    <DetailRow
-                      label="Discount"
-                      value={money(discounts.totalDiscount, currency)}
-                    />
-                    <DetailRow
-                      label="Tax"
-                      value={money(totalTax, currency)}
-                    />
-                    <p className="mt-1 flex justify-between bg-[#0f2747] px-3 py-2 text-sm font-black text-white">
-                      <span>Total quoted amount</span>
-                      <span>{money(total, currency)}</span>
-                    </p>
+                  <div className="grid grid-cols-[minmax(0,1fr)_48%] items-start gap-4">
+                    {bank.details && <DocumentBankDetails details={bank.details} />}
+                    <div className="col-start-2 text-xs">
+                      <DetailRow label="Subtotal" value={money(subtotal, currency)} />
+                      <DetailRow label="Discount" value={money(discounts.totalDiscount, currency)} />
+                      <DetailRow label="Tax" value={money(totalTax, currency)} />
+                      <p className="mt-1 flex justify-between bg-[#0f2747] px-3 py-2 text-sm font-black text-white">
+                        <span>Total quoted amount</span>
+                        <span>{money(total, currency)}</span>
+                      </p>
+                    </div>
                   </div>
 
                   <div className="mt-5 grid grid-cols-2 gap-4 text-[11px]">
