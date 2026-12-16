@@ -2,8 +2,9 @@ import { connection } from "next/server";
 
 import { DashboardShell } from "@/components/dashboard/Shell";
 import { requireProfile } from "@/lib/auth/session";
+import { documentBankFields, readDocumentBankDetails } from "@/lib/documents/bank-details";
 import { createSupabaseAdminClient } from "@/lib/supabase/admin";
-import { saveGatewayAction } from "./actions";
+import { saveDocumentBankDetailsAction, saveGatewayAction } from "./actions";
 import Link from "next/link";
 import { epsConfigured } from "@/lib/payments/eps-config";
 
@@ -28,16 +29,16 @@ export default async function PaymentSettings({
   await connection();
   await requireProfile(["admin"]);
   const notice = await searchParams;
-  const { data, error } = await createSupabaseAdminClient()
-    .from("payment_gateways")
-    .select("*")
-    .order("display_order");
+  const [{ data, error }, bank] = await Promise.all([
+    createSupabaseAdminClient().from("payment_gateways").select("*").order("display_order"),
+    readDocumentBankDetails(),
+  ]);
 
   return (
     <DashboardShell
       admin
-      title="Payment gateways"
-      subtitle="Enable payment adapters without storing provider secrets in the database."
+      title="Payment settings"
+      subtitle="Manage payment gateways and bank details for sales documents."
     >
       {notice.success ? (
         <p className="rounded-xl bg-emerald-50 p-4 text-emerald-950">
@@ -53,6 +54,35 @@ export default async function PaymentSettings({
         Provider credentials remain private on the server. EPS uses separate sandbox and live connections. A live payment requires an enabled live connection and a receiving Admin.
       </p>
       <Link href="/admin/settings/payments/eps" className="mt-4 inline-block rounded-xl border px-4 py-3 font-bold">EPS payment history & verification →</Link>
+      <section id="bank-details" className="mt-5 scroll-mt-24 rounded-2xl border bg-[var(--surface)] p-5">
+        <h2 className="text-xl font-bold">Bank details on invoices and quotations</h2>
+        <p className="mt-1 text-sm text-[var(--muted-text)]">
+          The saved details appear beside the total on Sales Invoice and Quotation printouts and PDFs.
+        </p>
+        {bank.unavailable ? (
+          <p className="mt-3 text-sm text-red-800">Unable to load bank details. Reload the page before editing.</p>
+        ) : (
+          <form action={saveDocumentBankDetailsAction} className="mt-4 grid gap-4 md:grid-cols-2 lg:grid-cols-3">
+            {documentBankFields.map(({ name, label, maxLength, required }) => (
+              <label key={name} className="min-w-0 text-sm font-semibold">
+                {label}
+                <input
+                  name={name}
+                  defaultValue={bank.details?.[name] ?? ""}
+                  maxLength={maxLength}
+                  required={required}
+                  className="mt-1 w-full rounded-lg border px-3 py-2"
+                />
+              </label>
+            ))}
+            <div className="md:col-span-2 lg:col-span-3">
+              <button type="submit" className="rounded-lg bg-[var(--primary)] px-4 py-2 font-bold text-[var(--primary-foreground)]">
+                Save bank details
+              </button>
+            </div>
+          </form>
+        )}
+      </section>
       <div className="mt-5 grid gap-4 lg:grid-cols-2">
         {((data ?? []) as GatewayRow[]).map((gateway) => (
           <form

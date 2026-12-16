@@ -3,6 +3,7 @@ import { notFound } from "next/navigation";
 import { connection } from "next/server";
 
 import { PrintDocumentButton } from "@/components/sales/PrintDocumentButton";
+import { DocumentBankDetails } from "@/components/documents/DocumentBankDetails";
 import { WhatsappDocumentButton } from "@/components/whatsapp/WhatsappDocumentButton";
 import { requireAnyPermission } from "@/lib/auth/permissions";
 import { calculateDocumentDiscounts } from "@/lib/documents/commercial-totals";
@@ -10,6 +11,7 @@ import { isVerifiedEpsPayment } from "@/lib/sales/payment-receipt";
 import { dateTime, label, money } from "@/lib/orders/types";
 import { createSupabaseAdminClient } from "@/lib/supabase/admin";
 import { assertCustomerVisibleToActor } from "@/lib/customers/visibility";
+import { readDocumentBankDetails } from "@/lib/documents/bank-details";
 import { canSendCompanyWhatsapp } from "@/lib/whatsapp/messages";
 
 type Snapshot = {
@@ -172,12 +174,16 @@ export default async function SaleDocument({
       .eq("id", saleId).eq("customer_profile_id", sharedCustomerId).neq("status", "cancelled").maybeSingle();
     if (saleError || !sale) notFound();
   }
-  const { data: payments, error: paymentsError } = draftInvoice ? { data: [], error: null } : await db
-    .from("sale_payments")
-    .select("id,amount,payment_date,method,reference_number,created_at,eps:eps_payment_attempts(status)")
-    .eq("order_id", saleId)
-    .eq("status", "received")
-    .order("created_at", { ascending: true });
+  const isInvoice = data.document_type === "invoice";
+  const [{ data: payments, error: paymentsError }, bank] = await Promise.all([
+    draftInvoice ? { data: [], error: null } : db
+      .from("sale_payments")
+      .select("id,amount,payment_date,method,reference_number,created_at,eps:eps_payment_attempts(status)")
+      .eq("order_id", saleId)
+      .eq("status", "received")
+      .order("created_at", { ascending: true }),
+    isInvoice ? readDocumentBankDetails() : null,
+  ]);
   if (paymentsError) throw new Error("Unable to load invoice payments.");
 
   const snapshot = data.snapshot as Snapshot;
@@ -195,7 +201,6 @@ export default async function SaleDocument({
     string,
     unknown
   >;
-  const isInvoice = data.document_type === "invoice";
   let canSendWhatsapp = false;
   const whatsappKind = data.document_type === "invoice" || data.document_type === "delivery_challan" ? data.document_type : null;
   if (context && whatsappKind && data.status === "generated" && canSendCompanyWhatsapp(context.profile, context.permissions)) {
@@ -362,44 +367,51 @@ export default async function SaleDocument({
               {lastPage ? (
                 <section className="px-6 pt-4">
                   {isInvoice ? (
-                    <div className="ml-auto w-[48%] text-xs">
-                      {[
-                        ["Subtotal", order.subtotal],
-                        ["Discount", discounts.totalDiscount],
-                        ["Shipping", order.shipping_amount],
-                        ["Service", order.service_amount],
-                        ["VAT / tax", order.tax_amount],
-                      ].map(([name, amount]) => (
-                        <p
-                          key={text(name)}
-                          className="flex justify-between border-b border-slate-200 px-2 py-1"
-                        >
-                          <span>{text(name)}</span>
-                          <span>{money(amount as number, currency)}</span>
+                    <div className="grid grid-cols-[minmax(0,1fr)_48%] items-start gap-4">
+                      {bank?.details && <DocumentBankDetails details={bank.details} />}
+                      <div className="col-start-2 text-xs">
+                        {[
+                          ["Subtotal", order.subtotal],
+                          ["Discount", discounts.totalDiscount],
+                          ["Shipping", order.shipping_amount],
+                          ["Service", order.service_amount],
+                          ["VAT / tax", order.tax_amount],
+                        ].map(([name, amount]) => (
+                          <p
+                            key={text(name)}
+                            className="flex justify-between border-b border-slate-200 px-2 py-1"
+                          >
+                            <span>{text(name)}</span>
+                            <span>{money(amount as number, currency)}</span>
+                          </p>
+                        ))}
+                        <p className="mt-1 flex justify-between bg-indigo-950 px-3 py-2 text-sm font-black text-white">
+                          <span>Total</span>
+                          <span>{money(order.total_amount as number, currency)}</span>
                         </p>
-                      ))}
-                      <p className="mt-1 flex justify-between bg-indigo-950 px-3 py-2 text-sm font-black text-white">
-                        <span>Total</span>
-                        <span>{money(order.total_amount as number, currency)}</span>
-                      </p>
-                      {draftInvoice ? <p className="mt-1 px-3 py-2 font-bold text-amber-950">Draft for customer review</p> : <>
-                      <p className="mt-1 flex justify-between bg-emerald-50 px-3 py-2 font-bold text-emerald-900">
-                        <span>Amount paid</span>
-                        <span>{money(paidAmount, currency)}</span>
-                      </p>
-                      <p className="flex justify-between bg-amber-50 px-3 py-2 font-bold text-amber-950">
-                        <span>Remaining balance</span>
-                        <span>{money(remainingBalance, currency)}</span>
-                      </p>
-                      <p className="mt-1 text-right text-[11px] font-semibold uppercase text-slate-600">
-                        Payment:{" "}
-                        {paidAmount === 0
-                          ? "Unpaid"
-                          : remainingBalance > 0
-                            ? "Partially paid"
-                            : "Paid"}
-                      </p>
-                      </>}
+                        {draftInvoice ? (
+                          <p className="mt-1 px-3 py-2 font-bold text-amber-950">Draft for customer review</p>
+                        ) : (
+                          <>
+                            <p className="mt-1 flex justify-between bg-emerald-50 px-3 py-2 font-bold text-emerald-900">
+                              <span>Amount paid</span>
+                              <span>{money(paidAmount, currency)}</span>
+                            </p>
+                            <p className="flex justify-between bg-amber-50 px-3 py-2 font-bold text-amber-950">
+                              <span>Remaining balance</span>
+                              <span>{money(remainingBalance, currency)}</span>
+                            </p>
+                            <p className="mt-1 text-right text-[11px] font-semibold uppercase text-slate-600">
+                              Payment:{" "}
+                              {paidAmount === 0
+                                ? "Unpaid"
+                                : remainingBalance > 0
+                                  ? "Partially paid"
+                                  : "Paid"}
+                            </p>
+                          </>
+                        )}
+                      </div>
                     </div>
                   ) : null}
 
