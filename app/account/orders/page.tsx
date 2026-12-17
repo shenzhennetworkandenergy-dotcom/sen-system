@@ -2,10 +2,10 @@ import { connection } from "next/server";
 
 import { DashboardShell } from "@/components/dashboard/Shell";
 import { requireProfile } from "@/lib/auth/session";
-import {
-  customerOrderStatusCopy,
-  normalizeCustomerOrderStatus,
-} from "@/lib/orders/customer-status";
+import { normalizeCustomerOrderStatus } from "@/lib/orders/customer-status";
+import { orderProgressCopy } from "@/components/orders/OrderProgress";
+import { getCourierStagesForCustomerOrders } from "@/lib/orders/courier-tracking-data";
+import { courierOrderStatus } from "@/lib/orders/courier-tracking";
 import { getOrders } from "@/lib/orders/data";
 import { dateTime, label, money } from "@/lib/orders/types";
 import { getPendingEpsCheckoutChanges } from "@/lib/payments/eps-server";
@@ -25,10 +25,12 @@ export default async function CustomerOrdersPage({
     getPendingEpsCheckoutChanges(profile.id),
   ]);
 
+  const stages = await getCourierStagesForCustomerOrders(orders.map((order) => order.id), profile.id);
+
   return (
     <DashboardShell
       title="My Orders"
-      subtitle="Track every order through five clear delivery stages."
+      subtitle="View your orders and track their delivery."
     >
       {requests.length > 0 ? (
         <section id="checkout-requests" className="mb-5 scroll-m-4 rounded-xl border p-4" aria-labelledby="checkout-requests-title">
@@ -90,6 +92,8 @@ export default async function CustomerOrdersPage({
             order.customer_status,
             order.status,
           );
+          const progress = order.status === "cancelled" ? "cancelled" : courierOrderStatus(status, stages.get(order.id));
+          const copy = orderProgressCopy(progress);
           return (
             <article
               key={order.id}
@@ -103,7 +107,7 @@ export default async function CustomerOrdersPage({
                   </p>
                 </div>
                 <span className="rounded-full bg-blue-50 px-3 py-1 text-xs font-semibold text-blue-800">
-                  {customerOrderStatusCopy[status].label}
+                  {copy.label}
                 </span>
               </div>
               <div className="p-5">
@@ -112,7 +116,7 @@ export default async function CustomerOrdersPage({
                   {money(order.total_amount, order.currency)}
                 </strong>
                 <p className="mt-3 text-sm">
-                  {customerOrderStatusCopy[status].description}
+                  {copy.description}
                 </p>
                 <p className="mt-2 text-sm">
                   Deliver to:{" "}

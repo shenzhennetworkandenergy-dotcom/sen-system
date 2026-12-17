@@ -14,7 +14,7 @@ export async function processEpsPaidFulfilments() {
 export async function getAssignedEpsDeliveryForEmployee(assignmentId: string, profileId: string) {
   if (!/^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(assignmentId)) return null;
   const { data, error } = await createSupabaseAdminClient().from("eps_paid_fulfilments")
-    .select("order_id,paid_at,stock_out_request_id,challan_id,work_scheduler_assignments!inner(effective_profile_id),sales_orders!inner(customer_profile_id,status),sales_stock_out_requests!inner(status)")
+    .select("order_id,paid_at,stock_out_request_id,challan_id,courier_packed_at,work_scheduler_assignments!inner(effective_profile_id),sales_orders!inner(customer_profile_id,order_number,status),sales_stock_out_requests!inner(status)")
     .eq("assignment_id", assignmentId)
     .eq("status", "assigned")
     .eq("work_scheduler_assignments.effective_profile_id", profileId)
@@ -22,10 +22,12 @@ export async function getAssignedEpsDeliveryForEmployee(assignmentId: string, pr
   if (error) throw new Error("Unable to load the assigned delivery.");
   if (!data) return null;
 
-  const order = data.sales_orders as unknown as { customer_profile_id: string; status: string };
+  const order = data.sales_orders as unknown as { customer_profile_id: string; order_number: string; status: string };
   const request = data.sales_stock_out_requests as unknown as { status: string };
   return {
     orderId: data.order_id as string,
+    orderNumber: order.order_number,
+    packedAt: data.courier_packed_at as string | null,
     customerId: order.customer_profile_id,
     requestId: data.stock_out_request_id as string,
     challanId: data.challan_id as string,
