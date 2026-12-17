@@ -39,7 +39,7 @@ export default async function CustomerOrderPage({
     data.order.payment_status === "paid" && data.order.status !== "cancelled" ? isCustomerCourierOrderPacked(id, profile.id) : false,
   ]);
   const details = shipments.filter(Boolean);
-  const [courierUpdates, courierHistory] = courier ? await Promise.all([
+  const [courierUpdates, courierHistory] = courier && !courier.is_demo ? await Promise.all([
     getSteadfastDeliveryEvents(id, profile.id, courier.consignment_id),
     getSteadfastHistory(data.order.order_number, courier.consignment_id),
   ]) : [[], []];

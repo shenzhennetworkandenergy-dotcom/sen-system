@@ -43,9 +43,9 @@ export function CourierTrackingPanel({ delivery, carrierEvents, carrierStage, ca
           <div className="min-w-0"><dt className="text-sm text-sky-100">Tracking code</dt><dd className="break-all font-mono font-semibold">{delivery.tracking_code}</dd></div>
           {delivery.consignment_id ? <div><dt className="text-sm text-sky-100">Consignment ID</dt><dd className="font-semibold">{delivery.consignment_id}</dd></div> : null}
         </dl>
-        <a href={steadfastTrackingUrl(delivery)} target="_blank" rel="noreferrer" className="mt-5 inline-flex items-center gap-2 rounded-lg bg-white px-4 py-2.5 text-sm font-bold text-blue-950 hover:bg-sky-100 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white">
+        {delivery.is_demo ? <p className="mt-4 text-sm text-amber-100">Local demo · No parcel was sent</p> : <a href={steadfastTrackingUrl(delivery)} target="_blank" rel="noreferrer" className="mt-5 inline-flex items-center gap-2 rounded-lg bg-white px-4 py-2.5 text-sm font-bold text-blue-950 hover:bg-sky-100 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white">
           Track on Steadfast <span aria-hidden="true">↗</span>
-        </a>
+        </a>}
       </header>
       <section className="p-5 sm:p-6">
         <h4 className="font-bold">Delivery timeline</h4>
