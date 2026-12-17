@@ -1,4 +1,5 @@
 export const courierStages = {
+  booked: "Booked · Awaiting handoff",
   handed_off: "Handed to Steadfast",
   in_transit: "In transit",
   out_for_delivery: "Out for delivery",
@@ -23,7 +24,8 @@ export type CourierDelivery = {
   tracking_code: string;
   tracking_path: "t" | "tl";
   consignment_id: string | null;
-  handed_off_at: string;
+  handed_off_at: string | null;
+  is_demo: boolean;
   events: CourierEvent[];
 };
 
@@ -58,6 +60,7 @@ export function courierTimelineComplete(stage: CourierStage | undefined) {
 
 export function courierOrderStatus<T extends string>(status: T, stage: CourierStage | undefined) {
   if (status === "received" || status === "cancelled") return status;
+  if (stage === "booked") return status === "delivered" ? status : "preparing_delivery";
   if (stage === "delivered") return "delivered";
   if (stage === "returned") return "courier_returned";
   if (stage === "partial_delivery" || stage === "courier_cancelled" || stage === "delivery_pending") return stage;

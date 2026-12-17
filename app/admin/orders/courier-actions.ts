@@ -5,6 +5,7 @@ import { redirect } from "next/navigation";
 import { requireProfile } from "@/lib/auth/session";
 import { parseSteadfastTracking, staffCourierStages } from "@/lib/orders/courier-tracking";
 import { getAssignedEpsDeliveryForEmployee } from "@/lib/orders/eps-paid-fulfilment";
+import { bookAssignedParcel, reconcileParcel } from "@/lib/orders/steadfast-parcels";
 import { createSupabaseAdminClient } from "@/lib/supabase/admin";
 
 export async function recordCourierUpdateAction(orderId: string, assignmentId: string | null, form: FormData) {
@@ -23,7 +24,7 @@ export async function recordCourierUpdateAction(orderId: string, assignmentId: s
   if (!stage && (!tracking || (consignmentId && !/^[1-9]\d{0,23}$/.test(consignmentId)))) {
     failure("Enter the Steadfast tracking code or link and a valid consignment ID if available.");
   }
-  if (stage && (!staffCourierStages.some((option) => option === stage) || location.length > 120)) {
+  if (stage && stage !== "handed_off" && (!staffCourierStages.some((option) => option === stage) || location.length > 120)) {
     failure("Select a delivery status and enter a short hub or area name.");
   }
 
@@ -44,6 +45,24 @@ export async function recordCourierUpdateAction(orderId: string, assignmentId: s
     failure(message);
   }
 
+  return showCourierResult(orderId, path, null);
+}
+
+export async function generateParcelAction(orderId: string, assignmentId: string, form: FormData) {
+  const { profile } = await requireProfile(["employee"]);
+  const error = await bookAssignedParcel(profile.id, assignmentId, orderId, String(form.get("weight_kg") ?? ""));
+  return showCourierResult(orderId, `/employee/work/${assignmentId}`, error);
+}
+
+export async function linkExistingParcelAction(orderId: string, form: FormData) {
+  const { profile } = await requireProfile(["admin"]);
+  const error = await reconcileParcel(profile.id, orderId, String(form.get("consignment_id") ?? "").trim(),
+    String(form.get("tracking") ?? "").trim());
+  return showCourierResult(orderId, `/admin/orders/${orderId}`, error);
+}
+
+function showCourierResult(orderId: string, path: string, error: string | null) {
+  if (error) redirect(`${path}?courier_error=${encodeURIComponent(error)}#courier-handoff`);
   revalidatePath(`/account/orders/${orderId}`);
   revalidatePath("/account/orders");
   revalidatePath(`/admin/orders/${orderId}`);

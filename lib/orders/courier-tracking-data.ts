@@ -7,7 +7,7 @@ import type { CourierDelivery, CourierEvent, CourierStage } from "./courier-trac
 export async function getOrderCourierDelivery(orderId: string, customerId?: string): Promise<CourierDelivery | null> {
   const db = createSupabaseAdminClient();
   let query = db.from("order_courier_deliveries")
-    .select("tracking_code,tracking_path,consignment_id,handed_off_at,sales_orders!inner(customer_profile_id),order_courier_events(id,stage,location,recorded_at)")
+    .select("tracking_code,tracking_path,consignment_id,handed_off_at,is_demo,sales_orders!inner(customer_profile_id),order_courier_events(id,stage,location,recorded_at)")
     .eq("order_id", orderId);
   if (customerId) query = query.eq("sales_orders.customer_profile_id", customerId);
   const { data, error } = await query.maybeSingle();
@@ -18,6 +18,7 @@ export async function getOrderCourierDelivery(orderId: string, customerId?: stri
     tracking_path: data.tracking_path,
     consignment_id: data.consignment_id,
     handed_off_at: data.handed_off_at,
+    is_demo: data.is_demo,
     events: (data.order_courier_events as CourierEvent[]).sort((a, b) => b.id - a.id),
   };
 }
