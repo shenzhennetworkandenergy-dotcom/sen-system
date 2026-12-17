@@ -4,10 +4,16 @@ import { notFound } from "next/navigation";
 import { connection } from "next/server";
 
 import { DashboardShell } from "@/components/dashboard/Shell";
+import { CourierTrackingRefresh } from "@/components/orders/CourierTrackingRefresh";
+import { CourierTrackingPanel } from "@/components/orders/CourierTrackingPanel";
 import { OrderProgress } from "@/components/orders/OrderProgress";
 import { ShipmentTrackingCard } from "@/components/orders/ShipmentTrackingCard";
 import { OrderOnlinePayment } from "@/components/payments/OrderOnlinePayment";
 import { requireProfile } from "@/lib/auth/session";
+import { getSteadfastHistory } from "@/lib/orders/steadfast-api";
+import { latestSteadfastStage, mergeSteadfastEvents } from "@/lib/orders/steadfast-events";
+import { getOrderCourierDelivery, getSteadfastDeliveryEvents, isCustomerCourierOrderPacked } from "@/lib/orders/courier-tracking-data";
+import { courierOrderStatus } from "@/lib/orders/courier-tracking";
 import { normalizeCustomerOrderStatus } from "@/lib/orders/customer-status";
 import { getOrder, getShipment } from "@/lib/orders/data";
 import { label, money, type RoutePoint } from "@/lib/orders/types";
@@ -25,13 +31,21 @@ export default async function CustomerOrderPage({
   const data = await getOrder(id, profile.id);
   if (!data) notFound();
 
-  const details = (
-    await Promise.all(
-      data.shipments
-        .filter((shipment) => shipment.customer_visible)
-        .map((shipment) => getShipment(shipment.id, profile.id)),
-    )
-  ).filter(Boolean);
+  const [shipments, courier, courierPacked] = await Promise.all([
+    Promise.all(data.shipments
+      .filter((shipment) => shipment.customer_visible)
+      .map((shipment) => getShipment(shipment.id, profile.id))),
+    data.order.status === "cancelled" ? null : getOrderCourierDelivery(id, profile.id),
+    data.order.payment_status === "paid" && data.order.status !== "cancelled" ? isCustomerCourierOrderPacked(id, profile.id) : false,
+  ]);
+  const details = shipments.filter(Boolean);
+  const [courierUpdates, courierHistory] = courier ? await Promise.all([
+    getSteadfastDeliveryEvents(id, profile.id, courier.consignment_id),
+    getSteadfastHistory(data.order.order_number, courier.consignment_id),
+  ]) : [[], []];
+  const carrierStatus = courierUpdates.find((event) => event.provider_status)?.provider_status ?? "";
+  const carrierEvents = mergeSteadfastEvents(courierUpdates, courierHistory);
+  const carrierStage = latestSteadfastStage(carrierEvents);
   const address = data.order.shipping_address_snapshot as Record<
     string,
     unknown
@@ -43,6 +57,14 @@ export default async function CustomerOrderPage({
     data.order.customer_status,
     data.order.status,
   );
+
+  const packed = courierPacked || (data.items.length > 0
+    && data.items.every((item) => Number(item.packed_quantity) >= Number(item.quantity))
+    && data.packages.length > 0
+    && data.packages.every((entry) => ["complete", "assigned", "dispatched", "cancelled"].includes(entry.status)));
+  const progress = data.order.status === "cancelled" ? "cancelled"
+    : courierOrderStatus(packed && ["awaiting_confirmation", "confirmed"].includes(customerStatus)
+      ? "preparing_delivery" : customerStatus, carrierStage ?? courier?.events[0]?.stage);
 
   return (
     <DashboardShell
@@ -56,8 +78,31 @@ export default async function CustomerOrderPage({
         >
           ← My Orders
         </Link>
+        <a href="#shipment-tracking" className="rounded-lg border border-blue-200 px-3 py-2 text-sm font-semibold text-blue-800">Track delivery ↓</a>
       </div>
-      <OrderProgress status={customerStatus} />
+      <OrderProgress status={progress} packed={packed} />
+      <section id="shipment-tracking" className="mt-6 scroll-mt-32 space-y-4">
+        <h2 className="text-xl font-semibold">Shipment tracking</h2>
+        {courier ? <CourierTrackingPanel delivery={courier} carrierEvents={carrierEvents} carrierStage={carrierStage} carrierStatus={carrierStatus} /> : null}
+        {data.order.payment_status === "paid" && !["cancelled", "delivered", "received", "courier_returned"].includes(progress)
+          ? <CourierTrackingRefresh /> : null}
+        {details.map((detail) =>
+          detail ? (
+            <article key={detail.shipment.id} className="space-y-3">
+              <ShipmentTrackingCard
+                shipment={detail.shipment}
+                events={detail.events as never[]}
+                points={detail.points as RoutePoint[]}
+              />
+            </article>
+          ) : null,
+        )}
+        {!details.length && !courier ? (
+          <p className="rounded-2xl border bg-[var(--surface)] p-8 text-center text-[var(--muted-text)]">
+            {data.order.status === "cancelled" ? "This order was cancelled." : "Courier tracking will appear here after SEN hands over your parcel."}
+          </p>
+        ) : null}
+      </section>
       <CustomerPurchaseDocuments orderId={id} customerId={profile.id} />
       <OrderOnlinePayment orderId={id} customerId={profile.id} total={data.order.total_amount} paid={data.order.paid_amount} />
       <section className="mt-5 grid gap-4 lg:grid-cols-[1.2fr_.8fr]">
@@ -148,25 +193,6 @@ export default async function CustomerOrderPage({
             ) : null}
           </div>
         </aside>
-      </section>
-      <section className="mt-6 space-y-7">
-        <h2 className="text-xl font-semibold">Shipment tracking</h2>
-        {details.map((detail) =>
-          detail ? (
-            <article key={detail.shipment.id} className="space-y-3">
-              <ShipmentTrackingCard
-                shipment={detail.shipment}
-                events={detail.events as never[]}
-                points={detail.points as RoutePoint[]}
-              />
-            </article>
-          ) : null,
-        )}
-        {!details.length ? (
-          <p className="rounded-2xl border bg-[var(--surface)] p-8 text-center text-[var(--muted-text)]">
-            No customer-visible shipment has been created yet.
-          </p>
-        ) : null}
       </section>
       <section className="mt-6 rounded-2xl border bg-[var(--surface)] p-5">
         <h2 className="text-xl font-semibold">Documents</h2>
