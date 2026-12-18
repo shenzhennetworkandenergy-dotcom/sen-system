@@ -150,6 +150,8 @@ export type RmbCustomerJobDetail = {
   destinationQrUrl: string | null;
 };
 
+const RMB_PREFERENCE_BATCH_SIZE = 50;
+
 export async function getRmbCustomerOptions(): Promise<RmbAdminCustomerOption[]> {
   const db = createSupabaseAdminClient();
   const { data, error } = await db
@@ -161,18 +163,19 @@ export async function getRmbCustomerOptions(): Promise<RmbAdminCustomerOption[]>
     .limit(500);
   if (error) throw new Error("Unable to load customers.");
   const customers = (data ?? []) as CustomerSearchOption[];
-  if (!customers.length) return [];
-  const { data: preferences, error: preferenceError } = await db
-    .from("rmb_customer_preferences")
-    .select("customer_id,service_percentage")
-    .in("customer_id", customers.map((customer) => customer.id));
-  if (preferenceError) throw new Error("Unable to load RMB customer preferences.");
-  const percentageByCustomer = new Map(
-    (preferences ?? []).map((item: { customer_id: string; service_percentage: number }) => [
-      item.customer_id,
-      Number(item.service_percentage),
-    ]),
-  );
+  const percentageByCustomer = new Map<string, number>();
+  // PostgREST puts the IDs in the URL. Keep each request small enough for the gateway.
+  for (let start = 0; start < customers.length; start += RMB_PREFERENCE_BATCH_SIZE) {
+    const batch = customers.slice(start, start + RMB_PREFERENCE_BATCH_SIZE);
+    const { data: preferences, error: preferenceError } = await db
+      .from("rmb_customer_preferences")
+      .select("customer_id,service_percentage")
+      .in("customer_id", batch.map((customer) => customer.id));
+    if (preferenceError) throw new Error("Unable to load RMB customer preferences.");
+    for (const preference of preferences ?? []) {
+      percentageByCustomer.set(preference.customer_id, Number(preference.service_percentage));
+    }
+  }
   return customers.map((customer) => ({
     ...customer,
     service_percentage: percentageByCustomer.get(customer.id) ?? null,
