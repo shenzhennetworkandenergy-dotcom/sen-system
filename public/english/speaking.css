@@ -1,0 +1,58 @@
+.speaking-entry{display:grid;width:100%;margin:15px 0 0;background:linear-gradient(105deg,#fffbec,#fff);border-color:#f3deb3}
+.speaking-entry b{font-size:16px;letter-spacing:0}
+.speaking-entry .tile{background:#ffdc69;color:#0c544a;border-radius:50%}
+.coach-page .speaking-entry{margin:0 0 15px}
+.talk-page{padding-bottom:25px;max-width:540px}
+.talk-page h1{font-weight:900;letter-spacing:-.5px}
+.turns{color:var(--muted);margin:4px 2px 12px;font-size:14px}
+.turns div{display:grid;grid-template-columns:repeat(3,34px);gap:5px}
+.turns i{height:6px;background:#d3e2e0;border-radius:5px}
+.turns .now{background:#e1a12a}
+.turns .pass{background:#00a085}
+.prompt{border-radius:25px;padding:17px 22px 22px;background:radial-gradient(ellipse at 95% 14%,#0a9886,transparent 60%),#055b53;color:#fff;box-shadow:0 7px 24px -15px #08433d80}
+.prompt .mascot{width:58px;margin:-4px 9px 0 -6px}
+.prompt .row span{flex:1;font-size:14px;color:#c5faee;font-weight:700}
+.prompt .square{border:none;border-radius:50%;background:#e0fff1;color:#00594e}
+.speaking .prompt .square{background:#ffdc69}
+.prompt h2{font-size:clamp(22px,6.5vw,30px);margin:9px 0 3px;letter-spacing:-.5px;font-weight:900}
+.prompt p{color:#dcfff6}
+.repeat-en{display:flex;align-items:center;margin:5px 0 -12px;color:#dbfff5;min-height:44px;font-size:14px}
+.repeat-en .icon{width:17px;height:17px;margin-right:7px}
+.heard,.tip{border-radius:18px;padding:14px 17px;margin-top:12px}
+.heard{background:white;border:1px solid var(--line)}
+.heard b,.tip strong{font-weight:800;font-size:18px;display:block;overflow-wrap:anywhere;line-height:1.3;margin-top:3px}
+.heard b:first-letter{text-transform:uppercase}
+.heard .square{border-radius:50%;margin-left:8px}
+.heard .icon{width:18px;fill:currentColor}
+.tip .row{margin:-4px -5px 4px 0}
+.tip .square{background:#ffffffb0;border:none;border-radius:50%}
+.tip p{color:#31494a;font-size:15px}
+.tip strong{margin-top:7px}
+.record-zone{text-align:center;padding:26px 0 13px}
+.microphone{display:grid;place-items:center;width:82px;height:82px;color:white;background:var(--green);box-shadow:0 4px 0 #02554d,0 0 0 10px #d9efe9;border-radius:50%;margin:0 auto 20px}
+.microphone .icon{width:36px;height:36px}
+.microphone:disabled{background:#659b95;box-shadow:0 0 0 8px #e4eeed}
+[data-phase=recording] .microphone{background:#d6444d;box-shadow:0 3px 0 #b03139,0 0 0 9px #ffe6e7}
+[data-phase=recording] .microphone .icon{fill:currentColor;width:23px}
+.record-zone meter{width:145px;height:13px;display:block;margin:8px auto}
+.record-zone meter[hidden]{display:none}
+.record-zone strong{display:block;max-width:360px;margin:auto}
+.speech-tools{display:flex;align-items:center;justify-content:space-between;margin-top:4px;padding:8px 0;border-top:1px solid var(--line)}
+.speech-tools button{display:flex;align-items:center;font-size:14px;min-height:44px;color:var(--green);padding:0 6px}
+.speech-tools .icon{width:18px;margin-right:6px}
+.speech-tools button:last-child .icon{margin:0 0 0 4px}
+.talk-page button:disabled:not(.microphone){opacity:.5}
+.talk-page .privacy{margin:0;text-align:center;font-size:13px}
+[data-phase=feedback] .microphone{width:64px;height:64px}
+[data-phase=feedback] .microphone .icon{width:29px;height:29px}
+@media(max-width:360px){
+  .talk-page h1{font-size:18px}
+  .talk-page .prompt{padding:14px 16px}
+  .speaking-entry{gap:10px;padding:12px}
+  .speaking-entry b{font-size:14px}
+}
+@media(prefers-reduced-motion:no-preference){
+  .speaking .prompt .mascot{animation:bob 1.3s ease-in-out infinite}
+  [data-phase=recording] .microphone{animation:pulse-mic 1.4s ease-in-out infinite}
+  @keyframes pulse-mic{50%{box-shadow:0 3px 0 #b03139,0 0 0 15px #ffe6e780}}
+}

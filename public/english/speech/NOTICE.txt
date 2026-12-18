@@ -1,0 +1,13 @@
+Offline speech recognition in SEN English
+
+Vosk API and vosk-model-small-en-us-0.15 by Alpha Cephei
+https://github.com/alphacep/vosk-api
+https://alphacephei.com/vosk/models
+Model redistributed with the contents unchanged and archive layout changed.
+
+vosk-browser 0.0.8 by Ciaran O'Reilly and contributors
+https://github.com/ccoreilly/vosk-browser
+The Vosk WASM loader was extracted and adapted to use static JavaScript bindings.
+Worker communication is implemented separately by SEN English.
+
+These components are distributed under the Apache License 2.0. See LICENSE.txt.

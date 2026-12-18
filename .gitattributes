@@ -1,3 +1,6 @@
 * text=auto eol=lf
 *.png binary
 *.ico binary
+# Preserve generated speech assets byte-for-byte with the signed Android package.
+public/english/speech/vosk.js binary
+public/english/VOICE-CREDITS.txt -text whitespace=cr-at-eol

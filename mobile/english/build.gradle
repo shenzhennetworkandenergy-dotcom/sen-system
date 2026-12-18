@@ -1,0 +1,41 @@
+plugins { id 'com.android.application' version '8.13.2' }
+
+def keyFile = System.getenv('SEN_ENGLISH_KEYSTORE')
+def keySecret = System.getenv('SEN_ENGLISH_STORE_PASSWORD')
+
+android {
+    namespace 'bd.com.sen.english'
+    compileSdk 36
+    buildToolsVersion '36.0.0'
+    defaultConfig {
+        applicationId 'bd.com.sen.english'
+        minSdk 26
+        targetSdk 36
+        versionCode 3
+        versionName '1.2.0'
+    }
+    sourceSets.main.assets.srcDirs = ['../../public/english']
+    signingConfigs {
+        if (keyFile && keySecret) {
+            english {
+                storeFile file(keyFile)
+                storePassword keySecret
+                keyAlias 'english'
+                keyPassword keySecret
+                storeType 'PKCS12'
+            }
+        }
+    }
+    buildTypes {
+        debug { applicationIdSuffix '.preview' }
+        release {
+            if (keyFile && keySecret) signingConfig signingConfigs.english
+        }
+    }
+}
+tasks.register('checkEnglishSigning') {
+    doLast {
+        if (!keyFile || !keySecret) throw new GradleException('Supply the separate SEN English release key.')
+    }
+}
+tasks.matching { it.name == 'preReleaseBuild' }.configureEach { dependsOn 'checkEnglishSigning' }
