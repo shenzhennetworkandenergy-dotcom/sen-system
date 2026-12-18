@@ -1,0 +1,9 @@
+<resources>
+    <style name="EnglishTheme" parent="android:style/Theme.Material.Light.NoActionBar">
+        <item name="android:windowBackground">#F6F9F9</item>
+        <item name="android:statusBarColor">#F6F9F9</item>
+        <item name="android:windowLightStatusBar">true</item>
+        <item name="android:navigationBarColor">#143638</item>
+    </style>
+    <color name="mint">#D2FAEB</color>
+</resources>

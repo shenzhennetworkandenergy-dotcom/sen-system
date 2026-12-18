@@ -1,4 +1,5 @@
 import { DashboardShell } from "@/components/dashboard/Shell";
+import { EnglishDownload } from "@/components/mobile/EnglishDownload";
 import release from "@/config/attendance-receiver-release.json";
 import { getPermissionMatrix } from "@/lib/auth/permissions";
 import { requireProfile } from "@/lib/auth/session";
@@ -11,11 +12,12 @@ export default async function DownloadsPage() {
   return (
     <DashboardShell
       title="Downloads"
-      subtitle="Install SEN software on an office computer."
+      subtitle="Get SEN software for Android and Windows."
       admin={isAdmin}
       employeePermissions={permissions}
     >
       <div className="max-w-4xl space-y-5">
+        <EnglishDownload />
         <section aria-labelledby="receiver-download" className="rounded-2xl border bg-[var(--surface)] p-5 sm:p-7">
           <div className="flex flex-col gap-5 sm:flex-row sm:items-start sm:justify-between">
             <div className="space-y-2">

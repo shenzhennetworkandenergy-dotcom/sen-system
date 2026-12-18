@@ -3,11 +3,12 @@ import Image from "next/image";
 import { WebsiteHeader } from "@/components/layout/WebsiteHeader";
 import { PublicFooter } from "@/components/layout/PublicFooter";
 import { InstallApp } from "@/components/mobile/InstallApp";
+import { EnglishDownload } from "@/components/mobile/EnglishDownload";
 import { mobileApp } from "@/lib/mobile/app";
 import "../mobile.css";
 
 export const metadata: Metadata = {
-  title: "Get the SEN app",
+  title: "Download Center · SEN & SEN English",
   description: "Download SEN for Android or add SEN to your iPhone Home Screen. Use your existing SEN account.",
   alternates: { canonical: "/app" },
   appleWebApp: { capable: true, statusBarStyle: "default", title: "SEN" },
@@ -15,10 +16,12 @@ export const metadata: Metadata = {
 
 export default function AppDownloadPage() {
   return <div className="public-experience sen-app-page"><WebsiteHeader /><main className="mx-auto w-full max-w-5xl px-4 py-10 sm:py-16">
-    <div className="sen-app-hero">
+    <h1 className="mb-5 text-3xl font-bold tracking-tight">Download Center</h1>
+    <EnglishDownload />
+    <div className="sen-app-hero mt-12">
       <Image src="/mobile/icon-192.png" alt="SEN" width={88} height={88} className="mx-auto rounded-2xl" priority />
       <p className="mt-5 text-sm font-bold uppercase tracking-widest text-cyan-700">SEN · Shenzhen Energy &amp; Networks</p>
-      <h1 className="mt-3 text-3xl font-bold tracking-tight sm:text-5xl">SEN, ready for your phone.</h1>
+      <h2 className="mt-3 text-3xl font-bold tracking-tight sm:text-5xl">SEN, ready for your phone.</h2>
       <p className="mx-auto mt-4 max-w-xl text-base leading-7 text-slate-600">Products, quotations, sales and your daily workspace. The same account and access, with a home on your phone.</p>
       <p className="mt-3 text-sm text-slate-500" lang="bn">একই SEN অ্যাকাউন্ট দিয়ে মোবাইলে কাজ করুন। ইন্টারনেট সংযোগ প্রয়োজন।</p>
     </div>
