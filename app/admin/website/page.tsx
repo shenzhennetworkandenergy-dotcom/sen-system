@@ -11,6 +11,7 @@ import { bengaliDefaults, websiteAssets } from "@/lib/public-website/presentatio
 import { updateWebsiteAction } from "./actions";
 import { SubmitButton } from "./submit-button";
 import { MenuEditor } from "./menu-editor";
+import { waqiaEditor } from "@/lib/waqia/access";
 
 export const metadata: Metadata = { title: "Public Website", robots: { index: false, follow: false } };
 export const dynamic = "force-dynamic";
@@ -24,7 +25,8 @@ export default async function WebsiteControlPage({
 }: {
   searchParams: Promise<{ page?: string; success?: string; error?: string }>;
 }) {
-  const { supabase } = await requireProfile(["admin"]);
+  const { supabase, profile } = await requireProfile(["admin"]);
+  const canManageWaqia = await waqiaEditor(profile, supabase);
   const query = await searchParams;
   const page = isWebsitePage(query.page) ? query.page : "home";
   const { data: row } = await supabase.from("public_website_pages")
@@ -41,6 +43,7 @@ export default async function WebsiteControlPage({
   return (
     <DashboardShell admin title="Public Website" subtitle="Manage the content visitors see on the SEN website.">
       <nav aria-label="Website pages" className="mb-4 flex flex-wrap gap-2">
+        {canManageWaqia && <a className={outline} href="/admin/website/waqia">Shenzhen Waqia</a>}
         {websitePages.map((item) => (
           <Link key={item} href={`${routes.adminWebsite}?page=${item}`} aria-current={page === item ? "page" : undefined}
             className={page === item ? "rounded-lg bg-blue-700 px-4 py-2 text-sm font-semibold !text-white" : outline}>

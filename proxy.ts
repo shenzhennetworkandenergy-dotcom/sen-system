@@ -34,6 +34,22 @@ async function refreshSenSession(request: NextRequest, incoming: Headers) {
 export async function proxy(request: NextRequest) {
   const incoming = new Headers(request.headers);
   incoming.delete(ACCOUNTS_REQUEST_PATH);
+  const host = incoming.get("host")?.split(":")[0].toLowerCase();
+  if (host === "shenzhenwaqia.sen.com.bd") {
+    const path = request.nextUrl.pathname;
+    if (!["GET", "HEAD"].includes(request.method) ||
+        !(path === "/" || path === "/api/waqia" || path.startsWith("/waqia/"))) {
+      return new NextResponse("Not found", { status: 404 });
+    }
+    incoming.delete("cookie");
+    incoming.delete("authorization");
+    if (path === "/") {
+      const page = request.nextUrl.clone();
+      page.pathname = "/waqia/index.html";
+      return NextResponse.rewrite(page, { request: { headers: incoming } });
+    }
+    return NextResponse.next({ request: { headers: incoming } });
+  }
   if (!accountsHost(request.headers)) {
     const pageRequest = request.headers.get("accept")?.includes("text/html") ||
       request.headers.get("rsc") === "1" ||

@@ -1,0 +1,25 @@
+# Import only after verifying the candidate under the branch Host header.
+shenzhenwaqia.sen.com.bd {
+    encode zstd gzip
+    header {
+        X-Content-Type-Options nosniff
+        X-Frame-Options DENY
+        Referrer-Policy strict-origin-when-cross-origin
+        Content-Security-Policy "default-src 'self'; script-src 'self'; img-src 'self' data:; font-src 'self'; style-src 'self'; connect-src 'self'; frame-ancestors 'none'; base-uri 'none'; object-src 'none'; form-action 'none'"
+    }
+    @visitor {
+        method GET HEAD
+        path / /api/waqia /waqia/*
+    }
+    handle @visitor {
+        reverse_proxy 127.0.0.1:13101 {
+            header_up Host shenzhenwaqia.sen.com.bd
+            header_up -Cookie
+            header_up -Authorization
+            header_down -Set-Cookie
+        }
+    }
+    handle {
+        respond 404
+    }
+}

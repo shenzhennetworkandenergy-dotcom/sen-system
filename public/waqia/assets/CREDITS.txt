@@ -1,0 +1,22 @@
+Shenzhen skyline photograph
+Title: The panorama of Futian Shenzhen
+Author: Charlie fong
+Source: https://commons.wikimedia.org/wiki/File:The_panorama_of_Futian_Shenzhen.jpg
+Original: https://upload.wikimedia.org/wikipedia/commons/8/80/The_panorama_of_Futian_Shenzhen.jpg
+License: Creative Commons Attribution-ShareAlike 4.0 International
+License URL: https://creativecommons.org/licenses/by-sa/4.0/
+Changes: resized to 1600 pixels wide and converted to WebP; displayed with cropping and overlays.
+The adapted photograph remains available under CC BY-SA 4.0.
+
+Manrope font
+Source: Google Fonts / fonts.gstatic.com
+License: SIL Open Font License 1.1. See manrope-OFL.txt in this folder.
+
+Shenzhen Waqia supplied the original 万吉亚 company logo (waqia-logo.webp).
+The company supplied the bilingual header (waqia-header.webp) and the license for the watermarked reference view.
+The company supplied the portraits of Naimul Hassan and Rabeya Akter Lucky.
+
+The wireless networking banner is original generated artwork for the Waqia preview.
+The eight business category photographs come from SEN's website category library.
+The eight hardware illustrations in product0.jpg through product7.jpg were drawn for Waqia.
+They depict generic product categories, not a particular manufacturer's models.
