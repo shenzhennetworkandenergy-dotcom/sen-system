@@ -9,6 +9,7 @@ import {
 } from "@/app/admin/rmb-payments/actions";
 import { DashboardShell } from "@/components/dashboard/Shell";
 import { requireProfile } from "@/lib/auth/session";
+import { formatRmbForeignAmount } from "@/lib/rmb-payments/calculations";
 import { getRmbPaymentJob, nextRmbStatus, rmbStatusLabels } from "@/lib/rmb-payments/data";
 
 export const dynamic = "force-dynamic";
@@ -17,8 +18,8 @@ function shown(value: string | null | undefined) {
   return value || "—";
 }
 
-function money(value: number, digits = 2) {
-  return Number(value).toLocaleString("en-US", { minimumFractionDigits: digits, maximumFractionDigits: digits });
+function money(value: number, digits = 2, maximum = digits) {
+  return Number(value).toLocaleString("en-US", { minimumFractionDigits: digits, maximumFractionDigits: maximum });
 }
 
 function ProofImage({ url, alt }: { url: string; alt: string }) {
@@ -59,7 +60,7 @@ export default async function RmbPaymentDetailPage({
 
     <div className="grid gap-4 md:grid-cols-3">
       <section className="rounded-xl border bg-[var(--surface)] p-4"><h2 className="font-bold">Customer</h2><p className="mt-2">{customer?.full_name || customer?.email || "—"}</p><p className="text-sm text-[var(--muted)]">{shown(customer?.company_name)} · {shown(customer?.phone)}</p></section>
-      <section className="rounded-xl border bg-[var(--surface)] p-4"><h2 className="font-bold">Foreign amount</h2><p className="mt-2 text-xl font-bold">{job.foreign_currency} {money(job.foreign_amount, 4)}</p>{job.extra_service_applied ? <dl className="mt-2 grid grid-cols-[1fr_auto] gap-x-3 text-sm"><dt>Extra service</dt><dd>{money(job.service_percentage || 0, 4)}%</dd><dt>Service amount</dt><dd>{money(job.service_amount || 0, 4)}</dd><dt>Adjusted RMB</dt><dd>{money(job.adjusted_rmb_amount || job.foreign_amount, 4)}</dd></dl> : <p className="mt-2 text-sm text-[var(--muted)]">Extra service: Off</p>}<p className="mt-2 text-sm text-[var(--muted)]">Rate: {money(job.agreed_bdt_rate, 6)}</p></section>
+      <section className="rounded-xl border bg-[var(--surface)] p-4"><h2 className="font-bold">Foreign amount</h2><p className="mt-2 text-xl font-bold">{job.foreign_currency} {formatRmbForeignAmount(job.foreign_amount)}</p>{job.extra_service_applied ? <dl className="mt-2 grid grid-cols-[1fr_auto] gap-x-3 text-sm"><dt>Extra service</dt><dd>{money(job.service_percentage || 0, 4)}%</dd><dt>Service amount</dt><dd>{money(job.service_amount || 0, 4, 12)}</dd><dt>Adjusted {job.foreign_currency}</dt><dd>{money(job.adjusted_rmb_amount || job.foreign_amount, 4, 12)}</dd></dl> : <p className="mt-2 text-sm text-[var(--muted)]">Extra service: Off</p>}<p className="mt-2 text-sm text-[var(--muted)]">Rate: {money(job.agreed_bdt_rate, 6)}</p></section>
       <section className="rounded-xl bg-slate-900 p-4 text-white"><h2 className="font-bold">BDT payable</h2><p className="mt-2 text-2xl font-bold">BDT {money(job.calculated_bdt_payable)}</p><p className="text-sm text-slate-300">Database calculated</p></section>
     </div>
 

@@ -8,6 +8,7 @@ import { redirect } from "next/navigation";
 import { requireProfile } from "@/lib/auth/session";
 import { normalizeBasicCustomerInput } from "@/lib/customers/basic";
 import { createBasicCustomerRecord, type CreatedBasicCustomer } from "@/lib/customers/create-basic";
+import { normalizeBdt, quoteRmb } from "@/lib/rmb-payments/calculations";
 import {
   rmbPaymentMethodContexts,
   rmbPaymentMethodTypes,
@@ -280,6 +281,10 @@ export async function createRmbPaymentAction(_state: RmbPaymentFormState, form: 
     const percentage = values.extra_service_applied
       ? servicePercentage(values.service_percentage)
       : null;
+    const quote = quoteRmb({ foreign: foreignAmount }, agreedRate, percentage);
+    if (!quote || quote.payable !== normalizeBdt(String(form.get("calculated_bdt_payable") ?? ""))) {
+      throw new Error("Check the foreign amount, agreed rate and BDT payable before saving.");
+    }
     if (!values.china_payment_method_id || !values.china_destination_type) throw new Error("Choose a China payment method.");
     const needsQr = values.china_destination_type === "WECHAT" || values.china_destination_type === "ALIPAY";
     const qrFile = imageFile(form, "china_destination_qr", needsQr);
@@ -425,6 +430,7 @@ export async function setRmbActiveRateAction(form: FormData) {
     });
     if (error) throw new Error(error.message);
     revalidatePath("/admin/rmb-payments");
+    revalidatePath("/admin/rmb-payments/new");
     redirect(`/admin/rmb-payments?success=${encodeURIComponent("Active RMB rate saved.")}`);
   } catch (error) {
     if (error && typeof error === "object" && "digest" in error) throw error;

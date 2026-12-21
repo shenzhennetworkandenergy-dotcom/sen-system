@@ -3,6 +3,7 @@ import { connection } from "next/server";
 
 import { DashboardShell } from "@/components/dashboard/Shell";
 import { requireProfile } from "@/lib/auth/session";
+import { formatRmbForeignAmount } from "@/lib/rmb-payments/calculations";
 import { getRmbActiveRates, getRmbPaymentWorkspace, getRmbSetupOptions, rmbStatusLabels } from "@/lib/rmb-payments/data";
 import { setRmbActiveRateAction } from "./actions";
 
@@ -49,7 +50,7 @@ export default async function RmbPaymentsPage() {
             <td className="px-4 py-3 font-semibold">{job.job_reference}</td>
             <td className="px-4 py-3">{job.customer?.full_name || job.customer?.email || "—"}</td>
             <td className="px-4 py-3">{job.foreign_currency}</td>
-            <td className="px-4 py-3">{money(job.foreign_amount, 4)}</td>
+            <td className="px-4 py-3">{formatRmbForeignAmount(job.foreign_amount)}</td>
             <td className="px-4 py-3">{money(job.agreed_bdt_rate, 6)}</td>
             <td className="px-4 py-3 font-semibold">BDT {money(job.calculated_bdt_payable)}</td>
             <td className="px-4 py-3">{rmbStatusLabels[job.current_status]}</td>
