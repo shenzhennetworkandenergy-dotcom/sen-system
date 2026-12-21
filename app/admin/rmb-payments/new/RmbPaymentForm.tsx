@@ -1,6 +1,7 @@
 "use client";
 
-import { useActionState, useEffect, useMemo, useState } from "react";
+import Link from "next/link";
+import { useActionState, useMemo, useState } from "react";
 
 import {
   createRmbCurrencyAction,
@@ -17,7 +18,7 @@ import {
 } from "@/app/admin/rmb-payments/actions";
 import { BasicCustomerFields } from "@/components/customers/BasicCustomerFields";
 import { customerOptionLabel, customerPrimaryName, customerSecondaryLabel, filterCustomerOptions } from "@/lib/customers/search";
-import { calculateRmbEstimate } from "@/lib/rmb-payments/calculations";
+import { formatRmbForeignAmount, normalizeBdt, quoteRmb } from "@/lib/rmb-payments/calculations";
 import type { RmbAdminCustomerOption, RmbCurrencyOption, RmbPaymentMethodOption, RmbPaymentMethodType } from "@/lib/rmb-payments/data";
 
 const blankValues: RmbPaymentFormValues = {
@@ -66,21 +67,62 @@ export function RmbPaymentForm({
   customers: initialCustomers,
   currencies: initialCurrencies,
   methods: initialMethods,
+  activeRates,
 }: {
   customers: RmbAdminCustomerOption[];
   currencies: RmbCurrencyOption[];
   methods: RmbPaymentMethodOption[];
+  activeRates: Record<string, string>;
 }) {
   const defaultCurrency = initialCurrencies.find((item) => item.code === "RMB")?.code || initialCurrencies[0]?.code || "";
-  const [values, setValues] = useState({ ...blankValues, foreign_currency: defaultCurrency });
+  const [values, setValues] = useState({
+    ...blankValues, foreign_currency: defaultCurrency, agreed_bdt_rate: activeRates[defaultCurrency] ?? "",
+  });
+  // A null budget means the user last edited the foreign amount. Keep that side
+  // fixed when the rate, selected customer or service percentage changes.
+  const [budget, setBudget] = useState<string | null>(null);
+  const [editingBdt, setEditingBdt] = useState(false);
   const [customers, setCustomers] = useState(initialCustomers);
   const [currencies, setCurrencies] = useState(initialCurrencies);
   const [methods, setMethods] = useState(initialMethods);
   const [formState, formAction, pending] = useActionState(createRmbPaymentAction, initialFormState);
-  const [customerState, customerAction, customerPending] = useActionState(createRmbCustomerAction, initialCustomerState);
-  const [currencyState, currencyAction, currencyPending] = useActionState(createRmbCurrencyAction, initialCurrencyState);
-  const [customerMethodState, customerMethodAction, customerMethodPending] = useActionState(createRmbPaymentMethodAction, initialMethodState);
-  const [chinaMethodState, chinaMethodAction, chinaMethodPending] = useActionState(createRmbPaymentMethodAction, initialMethodState);
+  const [customerState, customerAction, customerPending] = useActionState(
+    async (state: RmbCustomerActionState, form: FormData) => {
+      const result = await createRmbCustomerAction(state, form);
+      if (result.customer) {
+        const customer = { ...result.customer, service_percentage: null };
+        setCustomers((current) => [customer, ...current.filter((item) => item.id !== customer.id)]);
+        chooseCustomer(customer);
+      }
+      return result;
+    }, initialCustomerState,
+  );
+  const [currencyState, currencyAction, currencyPending] = useActionState(
+    async (state: RmbCurrencyActionState, form: FormData) => {
+      const result = await createRmbCurrencyAction(state, form);
+      const currency = result.currency;
+      if (currency) {
+        setCurrencies((current) => [...current.filter((item) => item.code !== currency.code), currency].sort((a, b) => a.code.localeCompare(b.code)));
+        setValues((current) => ({ ...current, foreign_currency: currency.code, agreed_bdt_rate: "" }));
+      }
+      return result;
+    }, initialCurrencyState,
+  );
+  function addMethod(destination: "customer" | "china") {
+    return async (state: RmbMethodActionState, form: FormData) => {
+      const result = await createRmbPaymentMethodAction(state, form);
+      const method = result.method;
+      if (method) {
+        setMethods((current) => [...current.filter((item) => item.id !== method.id), method]);
+        setValues((current) => destination === "customer"
+          ? { ...current, customer_payment_method_id: method.id }
+          : { ...current, china_payment_method_id: method.id, china_destination_type: method.method_type });
+      }
+      return result;
+    };
+  }
+  const [customerMethodState, customerMethodAction, customerMethodPending] = useActionState(addMethod("customer"), initialMethodState);
+  const [chinaMethodState, chinaMethodAction, chinaMethodPending] = useActionState(addMethod("china"), initialMethodState);
   const [preferenceState, preferenceAction, preferencePending] = useActionState(
     async (state: RmbCustomerPreferenceActionState, form: FormData) => {
       const nextState = await saveRmbCustomerPreferenceAction(state, form);
@@ -94,34 +136,6 @@ export function RmbPaymentForm({
     initialPreferenceState,
   );
 
-  useEffect(() => {
-    if (formState.error) setValues(formState.values);
-  }, [formState]);
-  useEffect(() => {
-    if (!customerState.customer) return;
-    const customer = { ...customerState.customer, service_percentage: null };
-    setCustomers((current) => [customer, ...current.filter((item) => item.id !== customer.id)]);
-    setValues((current) => ({ ...current, customer_id: customer.id, customer_query: customerOptionLabel(customer), extra_service_applied: false, service_percentage: "" }));
-  }, [customerState.customer]);
-  useEffect(() => {
-    if (!currencyState.currency) return;
-    const currency = currencyState.currency;
-    setCurrencies((current) => [...current.filter((item) => item.code !== currency.code), currency].sort((a, b) => a.code.localeCompare(b.code)));
-    setValues((current) => ({ ...current, foreign_currency: currency.code }));
-  }, [currencyState.currency]);
-  useEffect(() => {
-    if (!customerMethodState.method) return;
-    const method = customerMethodState.method;
-    setMethods((current) => [...current.filter((item) => item.id !== method.id), method]);
-    setValues((current) => ({ ...current, customer_payment_method_id: method.id }));
-  }, [customerMethodState.method]);
-  useEffect(() => {
-    if (!chinaMethodState.method) return;
-    const method = chinaMethodState.method;
-    setMethods((current) => [...current.filter((item) => item.id !== method.id), method]);
-    setValues((current) => ({ ...current, china_payment_method_id: method.id, china_destination_type: method.method_type }));
-  }, [chinaMethodState.method]);
-
   const suggestions = useMemo(
     () => filterCustomerOptions(customers, values.customer_query) as RmbAdminCustomerOption[],
     [customers, values.customer_query],
@@ -130,10 +144,22 @@ export function RmbPaymentForm({
   const customerMethods = methods.filter((method) => ["CUSTOMER_PAYMENT", "BOTH"].includes(method.context));
   const chinaMethods = methods.filter((method) => ["CHINA_PAYMENT", "BOTH"].includes(method.context));
   const chinaMethod = chinaMethods.find((method) => method.id === values.china_payment_method_id) ?? null;
-  const foreignAmount = Number(values.foreign_amount);
-  const agreedRate = Number(values.agreed_bdt_rate);
-  const percentage = values.extra_service_applied ? Number(values.service_percentage) : 0;
-  const estimate = calculateRmbEstimate(foreignAmount, agreedRate, percentage);
+  const activeRate = activeRates[values.foreign_currency];
+  const quote = quoteRmb(
+    budget === null ? { foreign: values.foreign_amount } : { bdt: budget },
+    values.agreed_bdt_rate,
+    values.extra_service_applied ? values.service_percentage : null,
+  );
+  const foreignAmount = budget === null ? values.foreign_amount : quote?.foreign ?? "";
+  const payable = budget ?? quote?.payable ?? "";
+  const displayPayable = !editingBdt && quote
+    ? quote.payable.replace(/\B(?=(\d{3})+\.)/g, ",")
+    : payable;
+  const amountError = budget && !normalizeBdt(budget)
+    ? "Enter a positive BDT amount with up to two decimal places."
+    : !quote && (budget || foreignAmount) && values.agreed_bdt_rate && (!values.extra_service_applied || values.service_percentage)
+      ? "Check the amount, rate and service charge. The total must match to the poisha."
+      : "";
 
   function update<K extends keyof RmbPaymentFormValues>(key: K, value: RmbPaymentFormValues[K]) {
     setValues((current) => ({ ...current, [key]: value }));
@@ -185,18 +211,75 @@ export function RmbPaymentForm({
             {selectedCustomer ? <p className="mt-2 text-sm text-emerald-700">Selected: {customerOptionLabel(selectedCustomer)}</p> : null}
           </div>
           <label className="font-semibold">Currency
-            <select name="foreign_currency" required className={inputClass} value={values.foreign_currency} onChange={(event) => update("foreign_currency", event.target.value)}>
+            <select name="foreign_currency" required className={inputClass} value={values.foreign_currency} onChange={(event) => {
+              const code = event.target.value;
+              setValues((current) => ({ ...current, foreign_currency: code, agreed_bdt_rate: activeRates[code] ?? "" }));
+            }}>
               {currencies.map((currency) => <option key={currency.code} value={currency.code}>{currency.code} · {currency.name} ({currency.symbol})</option>)}
             </select>
           </label>
-          <label className="font-semibold">Foreign amount<input name="foreign_amount" type="number" min="0.0001" step="0.0001" required className={inputClass} value={values.foreign_amount} onChange={(event) => update("foreign_amount", event.target.value)} /></label>
-          <label className="font-semibold">Agreed BDT rate<input name="agreed_bdt_rate" type="number" min="0.000001" step="0.000001" required className={inputClass} value={values.agreed_bdt_rate} onChange={(event) => update("agreed_bdt_rate", event.target.value)} /></label>
+          <label className="font-semibold">Foreign amount
+            <input name="foreign_amount" type="number" min="0.000001" step="0.000001" inputMode="decimal" required
+              placeholder="0.00" className={inputClass} value={foreignAmount} onChange={(event) => {
+                setBudget(null);
+                update("foreign_amount", event.target.value);
+              }} />
+          </label>
+          <label className="font-semibold">Agreed BDT rate
+            <input name="agreed_bdt_rate" type="number" min="0.000001" step="0.000001" inputMode="decimal" required
+              placeholder="Enter a rate" className={inputClass} value={values.agreed_bdt_rate}
+              onChange={(event) => update("agreed_bdt_rate", event.target.value)} />
+          </label>
+          <div className="flex flex-wrap items-center gap-2 self-end pb-2 text-sm">
+            {activeRate ? <>
+              <span className="rounded-full bg-emerald-50 px-3 py-1 font-semibold text-emerald-800">
+                Active rate · 1 {values.foreign_currency} = {activeRate} BDT
+              </span>
+              {Number(values.agreed_bdt_rate) !== Number(activeRate) ?
+                <button type="button" className="font-semibold text-blue-700 underline dark:text-blue-300"
+                  onClick={() => update("agreed_bdt_rate", activeRate)}>Use active rate</button>
+                : <span className="text-[var(--muted)]">Editable for this job</span>}
+            </> : <span className="text-amber-800 dark:text-amber-300">No active rate. Enter the agreed rate for this job.</span>}
+          </div>
           <div className="rounded-lg border bg-slate-50 p-4 md:col-span-2">
             <label className="flex items-center gap-2 font-semibold"><input name="extra_service_applied" type="checkbox" checked={values.extra_service_applied} onChange={(event) => update("extra_service_applied", event.target.checked)} />Apply extra service charge</label>
             {values.extra_service_applied ? <label className="mt-3 block font-semibold">Service percentage<input name="service_percentage" type="number" min="0.0001" max="100" step="0.0001" required className={inputClass} value={values.service_percentage} onChange={(event) => update("service_percentage", event.target.value)} /></label> : null}
             {selectedCustomer?.service_percentage !== null && selectedCustomer?.service_percentage !== undefined ? <p className="mt-2 text-sm text-[var(--muted)]">Customer default: {selectedCustomer.service_percentage}%</p> : <p className="mt-2 text-sm text-[var(--muted)]">No saved customer default.</p>}
           </div>
-          <div className="rounded-lg bg-slate-900 p-4 text-white md:col-span-2"><p className="text-xs uppercase tracking-wide text-slate-300">Calculated BDT payable</p><p className="mt-1 text-2xl font-bold">BDT {estimate.payable.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</p>{values.extra_service_applied ? <dl className="mt-3 grid grid-cols-[1fr_auto] gap-x-4 gap-y-1 text-sm"><dt>Base RMB</dt><dd>{estimate.baseAmount.toLocaleString("en-US", { minimumFractionDigits: 4, maximumFractionDigits: 4 })}</dd><dt>Extra {values.service_percentage || "0"}%</dt><dd>{estimate.serviceAmount.toLocaleString("en-US", { maximumFractionDigits: 8 })}</dd><dt>Adjusted RMB</dt><dd>{estimate.adjustedAmount.toLocaleString("en-US", { maximumFractionDigits: 8 })}</dd></dl> : null}<p className="mt-2 text-xs text-slate-300">Confirmed authoritatively by the database.</p></div>
+          <div className="rounded-xl bg-slate-900 p-4 text-white md:col-span-2">
+            <div className="grid items-center gap-4 md:grid-cols-2">
+              <div className="min-w-0">
+                <label htmlFor="bdt-payable" className="text-xs font-semibold uppercase tracking-wide text-slate-200">Calculated BDT payable</label>
+                <div className="mt-2 flex items-center rounded-lg border border-slate-500 bg-slate-800 pl-3 focus-within:border-sky-300">
+                  <span className="mr-3 font-bold text-sky-200">BDT</span>
+                  <input id="bdt-payable" name="calculated_bdt_payable" type="text" inputMode="decimal" required
+                    autoComplete="off" maxLength={40} placeholder="0.00" aria-describedby="bdt-help"
+                    aria-invalid={!!amountError} className="min-w-0 flex-1 rounded-lg px-3 py-2 text-xl font-bold tabular-nums"
+                    value={displayPayable} onFocus={(event) => event.currentTarget.select()} onBlur={() => setEditingBdt(false)}
+                    onChange={(event) => {
+                      setEditingBdt(true);
+                      setBudget(event.target.value);
+                    }} />
+                </div>
+                <p id="bdt-help" className="mt-2 text-sm text-slate-300">
+                  Enter a BDT total here to calculate the foreign amount{values.extra_service_applied ? " after service charges" : ""}.
+                </p>
+              </div>
+              <div aria-live="polite" className="min-w-0 text-sm">
+                {amountError ? <p className="text-amber-200">{amountError}</p> : quote ?
+                  <dl className="grid grid-cols-[auto_1fr] items-baseline gap-x-4 gap-y-1 text-right tabular-nums">
+                    <dt className="text-left text-slate-300">Base {values.foreign_currency}</dt>
+                    <dd className="break-all text-lg font-bold text-sky-200">{formatRmbForeignAmount(quote.foreign)}</dd>
+                    {values.extra_service_applied && <>
+                      <dt className="text-left text-slate-300">Extra {values.service_percentage}%</dt>
+                      <dd className="break-all">{Number(quote.service).toLocaleString("en-US", { maximumFractionDigits: 12 })}</dd>
+                      <dt className="text-left text-slate-300">Adjusted {values.foreign_currency}</dt>
+                      <dd className="break-all">{Number(quote.adjusted).toLocaleString("en-US", { maximumFractionDigits: 12 })}</dd>
+                    </>}
+                  </dl> : <p className="text-slate-300">Enter an amount in either currency and a rate to see the conversion.</p>}
+              </div>
+            </div>
+          </div>
         </div>
       </section>
 
@@ -256,7 +339,10 @@ export function RmbPaymentForm({
       </section>
 
       <label className="block font-semibold">Internal note<textarea name="note" className={inputClass} value={values.note} onChange={(event) => update("note", event.target.value)} /></label>
-      <div className="flex gap-3"><button disabled={pending} className="rounded-lg bg-[var(--primary)] px-5 py-2 font-semibold text-white disabled:opacity-60">{pending ? "Creating…" : "Create RMB Job"}</button><a href="/admin/rmb-payments" className="rounded-lg border px-5 py-2 font-semibold">Cancel</a></div>
+      <div className="flex gap-3">
+        <button disabled={pending || !quote} className="rounded-lg bg-[var(--primary)] px-5 py-2 font-semibold text-white disabled:opacity-60">{pending ? "Creating…" : "Create RMB Job"}</button>
+        <Link href="/admin/rmb-payments" className="rounded-lg border px-5 py-2 font-semibold">Cancel</Link>
+      </div>
     </form>
 
     <form action={preferenceAction} className="rounded-xl border bg-[var(--surface)] p-5">
