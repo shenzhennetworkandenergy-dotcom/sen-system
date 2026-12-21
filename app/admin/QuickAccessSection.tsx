@@ -26,7 +26,7 @@ function QuickAccessIcon({ name }: { name: (typeof quickAccessLinks)[number]["ic
   return <svg aria-hidden="true" viewBox="0 0 24 24" className="h-6 w-6 shrink-0" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">{shape}</svg>;
 }
 
-export function QuickAccessSection() {
+export function QuickAccessSection({ showNikah = false }: { showNikah?: boolean }) {
   return <section aria-labelledby="quick-access-title" className="mb-3 rounded-2xl border border-sky-200 bg-[var(--surface)] p-3 shadow-sm">
     <div className="mb-3 flex flex-wrap items-center gap-2.5">
       <span aria-hidden="true" className="text-xl leading-none text-blue-600">⚡</span>
@@ -42,6 +42,19 @@ export function QuickAccessSection() {
         <span className="min-w-0"><span className="block text-sm font-bold leading-tight">{label}</span><span className={`mt-1 block text-xs leading-tight ${dark ? "text-slate-800" : "text-white/90"}`}>{subtitle}</span></span>
         <span aria-hidden="true" className="ml-auto grid h-8 w-8 shrink-0 place-items-center rounded-full bg-white/25 text-xl leading-none transition-transform group-hover:translate-x-0.5">→</span>
       </a>)}
+      {showNikah && <form method="post" action="/admin/nikah" target="_blank" rel="noopener">
+        <button type="submit" className="group flex h-full min-h-[76px] w-full cursor-pointer items-center gap-3 rounded-xl bg-gradient-to-r from-[#50234f] to-[#a41c5f] px-4 py-3 text-left text-white shadow-sm transition-transform hover:-translate-y-0.5 focus-visible:outline-3 focus-visible:outline-offset-2 focus-visible:outline-blue-800 motion-reduce:transform-none">
+          <span className="grid h-12 w-12 shrink-0 place-items-center rounded-full bg-white/20 ring-1 ring-white/20">
+            <svg aria-hidden="true" width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinejoin="round">
+              <path d="M12 21 3.7 12.6C-1.4 6.9 6.8-.1 12 5.8 17.2-.1 25.4 6.9 20.3 12.6Z"/>
+              <path d="M8 16v-3q0-2 4-5 4 3 4 5v3M8 13h8"/>
+            </svg>
+          </span>
+          <span className="min-w-0"><span className="block text-sm font-bold leading-tight">Nikah Muslimeen</span>
+            <span className="mt-1 block text-xs leading-tight text-white/90">Super Admin · opens in a new tab</span></span>
+          <span aria-hidden="true" className="ml-auto grid h-8 w-8 shrink-0 place-items-center rounded-full bg-white/25 text-xl leading-none transition-transform group-hover:translate-x-0.5">↗</span>
+        </button>
+      </form>}
     </div>
   </section>;
 }
