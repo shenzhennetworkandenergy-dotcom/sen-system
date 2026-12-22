@@ -49,6 +49,7 @@ export function CheckoutConfirmation({
   codEnabled,
   selectedItemIds,
   operationId,
+  prepared = false,
   total,
 }: {
   action: (formData: FormData) => void | Promise<void>;
@@ -60,6 +61,7 @@ export function CheckoutConfirmation({
   codEnabled: boolean;
   selectedItemIds: string[];
   operationId: string;
+  prepared?: boolean;
   total: number;
 }) {
   const dialog = useRef<HTMLDialogElement>(null);
@@ -192,7 +194,7 @@ export function CheckoutConfirmation({
         <textarea
           value={notes}
           onChange={(event) => setNotes(event.target.value.slice(0, 4000))}
-          rows={3}
+          rows={prepared ? 1 : 3}
           className="mt-1 w-full rounded-xl border bg-white p-3 text-base text-slate-950"
         />
       </label>

@@ -18,9 +18,10 @@ export type CartLine = {
 const currency = new Intl.NumberFormat("en-BD", { style: "currency", currency: "BDT", maximumFractionDigits: 2 });
 
 export function CartCheckout({
-  items, checkoutAction, updateAction, addresses, email, phone, eps, codEnabled, operationId, shippingForm, billing,
+  items, prepared = false, checkoutAction, updateAction, addresses, email, phone, eps, codEnabled, operationId, shippingForm, billing,
 }: {
   items: CartLine[];
+  prepared?: boolean;
   checkoutAction: (data: FormData) => Promise<void>;
   updateAction: (data: FormData) => Promise<void>;
   addresses: CheckoutAddress[];
@@ -32,7 +33,7 @@ export function CartCheckout({
   shippingForm: ReactNode;
   billing?: import("@/lib/customers/billing").BillingChoice;
 }) {
-  const [checkedIds, setCheckedIds] = useState<Set<string>>(() => new Set());
+  const [checkedIds, setCheckedIds] = useState<Set<string>>(() => new Set(prepared ? items.map(item => item.id) : []));
   const selected = items.filter((item) => checkedIds.has(item.id));
   const total = selected.reduce((sum, item) => sum + item.lineTotal, 0);
   const allSelected = selected.length === items.length;
@@ -42,17 +43,17 @@ export function CartCheckout({
       <section className="min-w-0 space-y-3" aria-label="Cart items">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <p className="text-sm font-semibold" aria-live="polite">{selected.length} of {items.length} items selected</p>
-          <div className="flex flex-wrap gap-2">
+          {!prepared && <div className="flex flex-wrap gap-2">
             {!allSelected ? <button type="button" className="rounded-lg border bg-white px-3 py-2 text-sm font-semibold"
               onClick={() => setCheckedIds(new Set(items.map((item) => item.id)))}>Select all</button> : null}
             {selected.length ? <button type="button" className="rounded-lg border bg-white px-3 py-2 text-sm font-semibold"
               onClick={() => setCheckedIds(new Set())}>Clear selection</button> : null}
-          </div>
+          </div>}
         </div>
         {items.map((item) => (
           <article key={item.id} className="flex items-start gap-3 rounded-2xl border bg-white p-4 sm:gap-4 sm:p-5">
             <label className="relative grid h-11 w-11 shrink-0 cursor-pointer place-items-center">
-              <input type="checkbox" checked={checkedIds.has(item.id)}
+              <input type="checkbox" disabled={prepared} checked={checkedIds.has(item.id)}
                 aria-label={`Select ${item.name}${item.configuration ? " (" + item.configuration + ")" : ""} for checkout`}
                 className="peer absolute inset-0 h-full w-full cursor-pointer opacity-0"
                 onChange={(event) => {
@@ -72,7 +73,7 @@ export function CartCheckout({
                 {item.configuration ? <p className="mt-1 text-sm font-medium text-blue-700">{item.configuration}</p> : null}
                 <p className="text-sm text-slate-500">{item.sku}</p>
               </div>
-              <CartQuantityForm action={updateAction} itemId={item.id} quantity={item.quantity} productName={item.name} />
+              {prepared ? <b>Quantity · {item.quantity}</b> : <CartQuantityForm action={updateAction} itemId={item.id} quantity={item.quantity} productName={item.name} />}
               <b>{currency.format(item.lineTotal)}</b>
             </div>
           </article>
@@ -86,7 +87,7 @@ export function CartCheckout({
         </p>
         {!selected.length ? <p className="mt-2 text-sm text-slate-600">Select the items you want to order.</p> : null}
         {addresses.length ? (
-          <CheckoutConfirmation billing={billing} action={checkoutAction} addresses={addresses} email={email} phone={phone}
+          <CheckoutConfirmation prepared={prepared} billing={billing} action={checkoutAction} addresses={addresses} email={email} phone={phone}
             eps={eps} codEnabled={codEnabled} selectedItemIds={selected.map((item) => item.id)} operationId={operationId} total={total} />
         ) : shippingForm}
       </aside>

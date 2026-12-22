@@ -7,6 +7,7 @@ import styles from "./company-whatsapp.module.css";
 import { WhatsappContactEditor } from "./WhatsappContactEditor";
 import { WhatsappContactImport } from "./WhatsappContactImport";
 import { WhatsappPriceReply } from "./WhatsappPriceReply";
+import { WhatsappOrderLink } from "./WhatsappOrderLink";
 import { WhatsappProductLink } from "./WhatsappProductLink";
 import { whatsappRequest } from "./whatsapp-request";
 
@@ -35,6 +36,7 @@ export function WhatsappInbox({ employee, ready, sendReady, initialContact, onRe
   const [editing, setEditing] = useState<WhatsappContact | "new" | null>(null);
   const [notice, setNotice] = useState("");
   const [sendingProductLink, setSendingProductLink] = useState(false);
+  const [ordering, setOrdering] = useState(false);
   const listId = useId();
   const query = search.trim();
   const directoryKey = JSON.stringify([view, query, offset, revision]);
@@ -133,6 +135,7 @@ export function WhatsappInbox({ employee, ready, sendReady, initialContact, onRe
     setEditing(null);
     setActiveIndex(-1);
     setSendingProductLink(false);
+    setOrdering(false);
   }
 
   if (!ready) return <div className={styles.form}><p className={styles.connection}>The WhatsApp inbox has not been connected yet.</p></div>;
@@ -151,10 +154,14 @@ export function WhatsappInbox({ employee, ready, sendReady, initialContact, onRe
       <div className={styles.actions}>
         {!employee && <button className={styles.secondary} type="button" onClick={() => setEditing(selected)}>Save or link contact</button>}
         <button className={styles.secondary} type="button" aria-haspopup="dialog" onClick={() => setSendingProductLink(true)}>Send a product link</button>
+        <button className={styles.primary} type="button" aria-haspopup="dialog" onClick={() => setOrdering(true)}>Create Order Link</button>
         {page?.canQuote && selected.customer_profile_id && <a className={styles.secondary + " " + styles.inlineAction}
           href={"/admin/quotations/new?customer=" + encodeURIComponent(selected.customer_profile_id)} target="_blank" rel="noopener">Create quotation</a>}
         <button className={styles.primary} type="button" disabled={!canReply} onClick={() => onReply(selected)}>Reply</button>
       </div>
+      {ordering && <WhatsappOrderLink contact={selected} canSend={sendReady && canReply}
+        onLink={employee ? undefined : () => { setOrdering(false); setEditing(selected); }}
+        onClose={() => setOrdering(false)} />}
       {sendingProductLink && <WhatsappProductLink contact={selected} ready={sendReady} canReply={canReply} onClose={() => setSendingProductLink(false)} />}
       {canReply && <WhatsappPriceReply onSelect={(text) => onReply(selected, text)} />}
       {!inbox && <p className={styles.note} role="status">Loading messages…</p>}
