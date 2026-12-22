@@ -21,7 +21,8 @@ export default async function LoginPage({
   await redirectAuthenticatedUser(next);
   if (!accountDeletion && !powerSemiOrder && !requestedMethod && params.portal !== "staff") {
     const loginHref = next ? `/login?${new URLSearchParams({ next })}` : "/login";
-    return <CustomerEmailSignIn next={next} loginHref={loginHref} />;
+    return <CustomerEmailSignIn next={next} loginHref={loginHref}
+      pinEnabled={customerPinEnabled()} startWithPin={params.method === "pin"} />;
   }
   const phoneEnabled = customerPhoneAuthEnabled();
   const remembered = await lastCustomerLoginMethod();

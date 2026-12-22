@@ -34,7 +34,7 @@ export function customerPinPassword(identity: string, pin: string) {
 export function generateCustomerPin(phone: string | null) {
   let pin: string;
   do {
-    pin = String(randomInt(1_000_000)).padStart(6, "0");
+    pin = String(randomInt(10_000)).padStart(4, "0");
   } while (matchesPhoneEnding(pin, phone));
   return pin;
 }

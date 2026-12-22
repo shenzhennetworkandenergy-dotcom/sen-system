@@ -8,6 +8,8 @@ import { writeAuditLog } from "@/lib/audit/log";
 import {
   customerEmailChallengeCookie, customerEmailCodeHash, newCustomerEmailCode, normalizeSignInEmail, sendCustomerEmailCode,
 } from "@/lib/auth/customer-email-code";
+import { allowCustomerPinAttempt, clearCustomerPinAttempts, customerPinEnabled, customerPinIdentity, customerPinPassword, findCustomerPinLogin } from "@/lib/auth/customer-pin";
+import { normalizeCustomerPin } from "@/lib/auth/customer-pin-format";
 import { accountForLogin, createLoginClient, establishPortalSession } from "@/lib/auth/portal-session";
 import { accountPortals, isAccountPortal } from "@/lib/auth/portals";
 import { clientIpHash, rateLimit } from "@/lib/chatbot/security";
@@ -30,7 +32,7 @@ async function clearCodeChallenge() {
 async function finishPublicSignIn(
   account: { id: string; role: AccountRole },
   portal: AccountRole,
-  method: "email_code" | "password",
+  method: "email_code" | "password" | "customer_pin",
   next: string | null,
 ): Promise<never> {
   await writeAuditLog({ actorId: account.id, actorRole: portal, action: "auth.login", module: "auth",
@@ -98,6 +100,34 @@ export async function signInStaffFromEmail(emailInput: string, next: string | nu
 
   await clearCodeChallenge();
   return finishPublicSignIn(account, portal, "password", next);
+}
+
+export async function signInWithCustomerPin(next: string | null, _previous: string, form: FormData) {
+  const email = normalizeSignInEmail(form.get("email"));
+  const pin = normalizeCustomerPin(form.get("pin"));
+  const invalid = "Unable to sign in. Check your email and customer PIN.";
+  if (!customerPinEnabled() || !email || !pin) return invalid;
+
+  const ip = clientIpHash({ headers: await headers() });
+  const identity = await findCustomerPinLogin({ email });
+  const attempt = identity ?? customerPinIdentity({ email });
+  if (!attempt || !await allowCustomerPinAttempt(attempt, ip)) {
+    return "Too many attempts. Please wait before trying your PIN again.";
+  }
+  if (!identity) return invalid;
+
+  const auth = createLoginClient().auth;
+  const { data, error } = await auth.signInWithPassword({ email, password: customerPinPassword(identity, pin) });
+  if (error || !data.session || !data.user) return invalid;
+  const account = await accountForLogin(data.user.id);
+  if (!account || account.role !== "customer" || !await establishPortalSession(auth, data.session, account, "customer")) {
+    await auth.signOut({ scope: "local" });
+    return invalid;
+  }
+
+  await clearCustomerPinAttempts(identity);
+  await clearCodeChallenge();
+  return finishPublicSignIn(account, "customer", "customer_pin", next);
 }
 
 export async function verifyCustomerEmailCode(next: string | null, _previous: string, form: FormData) {
