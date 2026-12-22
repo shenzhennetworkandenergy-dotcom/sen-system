@@ -19,7 +19,8 @@ import { shippingContact } from "@/lib/orders/quick-shipping";
 import { manageEpsCheckoutAction } from "@/app/account/orders/[id]/pay/actions";
 import { saveAddressAction } from "@/app/account/addresses/actions";
 
-import { checkoutAction, updateCartAction } from "./actions";
+import { matchesPreparedItems, orderCartPath } from "@/lib/whatsapp/cart-link";
+import { checkoutAction, checkoutOrderLinkAction, updateCartAction } from "./actions";
 
 export const dynamic = "force-dynamic";
 
@@ -44,12 +45,13 @@ type CartVariation = {
 export default async function CartPage({
   searchParams,
 }: {
-  searchParams: Promise<{ success?: string; error?: string; checkout?: string }>;
+  searchParams: Promise<{ success?: string; error?: string; checkout?: string; order?: string }>;
 }) {
   await connection();
-  if (!(await getCurrentProfile()).user) redirect("/login?next=%2Fcart");
-  const { profile } = await requireProfile(["customer", "admin"]);
   const notice = await searchParams;
+  const orderPath = orderCartPath(notice.order);
+  if (!(await getCurrentProfile()).user) redirect(orderPath ? "/login?order=" + notice.order : "/login?next=%2Fcart");
+  const { profile } = await requireProfile(["customer", "admin"]);
   const db = createSupabaseAdminClient();
   const [eps, codEnabled, savedCheckouts, { requests }] = await Promise.all([
     availableEpsGateway(),
@@ -95,10 +97,21 @@ export default async function CartPage({
     };
   });
 
+  const { data: prepared } = orderPath
+    ? await db.from("whatsapp_cart_links").select("id,cart_id,item_ids,selection")
+      .eq("id", notice.order).eq("profile_id", profile.id).is("order_id", null)
+      .gt("expires_at", new Date().toISOString()).maybeSingle()
+    : { data: null };
+  const unavailable = notice.order !== undefined && (!prepared || prepared.cart_id !== cart?.id ||
+    !matchesPreparedItems(prepared.selection, prepared.item_ids, cartLines));
+  const shown = prepared && !unavailable
+    ? (prepared.item_ids as string[]).map(id => cartLines.find(item => item.id === id)!)
+    : cartLines;
+
   return (
     <>
       <PublicHeader />
-      <main className="min-h-[70vh] bg-slate-50 py-12 text-slate-950">
+      <main className={prepared ? "min-h-[70vh] bg-slate-50 py-5 text-slate-950" : "min-h-[70vh] bg-slate-50 py-12 text-slate-950"}>
         <Container>
           <div className="flex flex-wrap items-center justify-between gap-3">
             <h1 className="text-4xl font-bold text-slate-950">Your cart</h1>
@@ -120,7 +133,7 @@ export default async function CartPage({
               {notice.error}
             </p>
           ) : null}
-          {savedCheckouts.length > 0 ? (
+          {!prepared && savedCheckouts.length > 0 ? (
             <section className="mt-5 rounded-2xl border border-blue-200 bg-blue-50 p-5" aria-labelledby="saved-checkouts">
               <h2 id="saved-checkouts" className="font-bold">Saved EPS checkouts</h2>
               <ul className="mt-3 space-y-2">
@@ -151,13 +164,25 @@ export default async function CartPage({
               </ul>
             </section>
           ) : null}
-          {cartLines.length ? (
-            <CartCheckout billing={await checkoutBillingChoice(profile.id)} items={cartLines} updateAction={updateCartAction} checkoutAction={checkoutAction}
+          {prepared && !unavailable && <section className="mt-4 flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-emerald-200 bg-emerald-50 px-4 py-3 text-emerald-950"><div>
+            <h2 className="text-lg font-bold">Prepared for you by SEN</h2>
+            <p className="mt-1 text-sm">Review the quantities and shipping address, then pay with EPS.
+              {cartLines.length > shown.length ? " Your other cart items are saved separately." : ""}</p></div>
+            <Link href="/cart" className="inline-block text-sm font-bold underline">View or edit full cart</Link>
+          </section>}
+          {unavailable ? <section role="alert" className="mt-6 rounded-2xl border bg-white p-6">
+            <h2 className="text-lg font-bold">This order link is unavailable</h2>
+            <p className="mt-1">Check that you signed in to the right account. The link may have expired, changed or already been used.</p>
+            <Link href="/cart" className="mt-3 inline-block font-bold underline">Open my full cart</Link>
+          </section> : shown.length ? (
+            <CartCheckout key={prepared?.id ?? "cart"} prepared={Boolean(prepared)} billing={await checkoutBillingChoice(profile.id)}
+              items={shown} updateAction={updateCartAction} checkoutAction={prepared ? checkoutOrderLinkAction.bind(null, prepared.id) : checkoutAction}
               addresses={addresses ?? []} email={profile.email ?? ""} phone={profile.phone ?? ""}
-              eps={eps ? { testMode: eps.test_mode } : null} codEnabled={codEnabled} operationId={crypto.randomUUID()}
+              eps={eps ? { testMode: eps.test_mode } : null} codEnabled={!prepared && codEnabled} operationId={crypto.randomUUID()}
               shippingForm={
                 <form action={saveAddressAction.bind(null, "cart")} className="mt-5 space-y-3">
                   <h3 className="font-bold">Shipping address</h3>
+                  {prepared && <input type="hidden" name="cart_order" value={prepared.id} />}
                   <QuickShippingFields {...shippingContact(profile)} />
                   <button className="w-full rounded-xl bg-slate-950 px-5 py-3 font-bold text-white">Save address</button>
                 </form>

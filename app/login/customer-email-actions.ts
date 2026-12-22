@@ -14,6 +14,8 @@ import { accountForLogin, createLoginClient, establishPortalSession } from "@/li
 import { accountPortals, isAccountPortal } from "@/lib/auth/portals";
 import { clientIpHash, rateLimit } from "@/lib/chatbot/security";
 import { dashboardPathForRole, type AccountRole } from "@/lib/constants/routes";
+import { orderIdFromPath } from "@/lib/whatsapp/cart-link";
+import { orderLoginCustomer } from "@/lib/whatsapp/cart-link-server";
 import { safeEpsProductResume } from "@/lib/orders/eps-product-checkout";
 import { createSupabaseAdminClient } from "@/lib/supabase/admin";
 
@@ -39,7 +41,7 @@ async function finishPublicSignIn(
     entityType: "profile", entityId: account.id, targetProfileId: account.id, description: "User signed in.",
     metadata: { account_role: account.role, portal, method } });
   revalidatePath("/", "layout");
-  const destination = portal === "customer" && (next === "/cart" ? next : safeEpsProductResume(next));
+  const destination = portal === "customer" && (next === "/cart" || orderIdFromPath(next) ? next : safeEpsProductResume(next));
   redirect(destination || dashboardPathForRole(portal));
 }
 
@@ -76,6 +78,17 @@ export async function startEmailSignIn(previous: EmailSignInState, form: FormDat
   } catch {
     return { ...previous, error: "We couldn't start sign-in. Please try again shortly." };
   }
+}
+
+export async function startOrderSignIn(next: string, previous: EmailSignInState): Promise<EmailSignInState> {
+  const id = orderIdFromPath(next);
+  const customer = id && await orderLoginCustomer(id);
+  if (!customer) return { error: "This order link is unavailable. Check My Orders or ask SEN for a new link." };
+  const form = new FormData();
+  form.set("email", customer.email);
+  const result = await startEmailSignIn({}, form);
+  return result.sentAt ? { sentAt: result.sentAt }
+    : { sentAt: previous.sentAt, error: result.error || "Unable to send a code for this order." };
 }
 
 export async function signInStaffFromEmail(emailInput: string, next: string | null, _previous: string, form: FormData) {
@@ -143,6 +156,10 @@ export async function verifyCustomerEmailCode(next: string | null, _previous: st
   if (error || typeof email !== "string") return invalid;
   await clearCodeChallenge();
 
+  const orderId = orderIdFromPath(next);
+  const customer = orderId ? await orderLoginCustomer(orderId) : null;
+  if (orderId && customer?.email !== email.toLowerCase()) return "Request a new code from your order link.";
+
   // A staff account may have gained its role after the code was sent.
   const { data: staffRole, error: roleError } = await db.rpc("staff_role_for_sign_in_email", { requested_email: email });
   if (roleError || staffRole) return "Start again with your email to sign in.";
@@ -156,7 +173,7 @@ export async function verifyCustomerEmailCode(next: string | null, _previous: st
   if (authError || !verified.user || !verified.session) return "Unable to sign in. Request a new code.";
 
   const account = await accountForLogin(verified.user.id);
-  if (!account || account.role !== "customer" || !await establishPortalSession(auth, verified.session, account, "customer")) {
+  if (!account || (customer && account.id !== customer.id) || account.role !== "customer" || !await establishPortalSession(auth, verified.session, account, "customer")) {
     await auth.signOut({ scope: "local" });
     return "Unable to sign in with this email.";
   }

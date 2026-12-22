@@ -6,14 +6,20 @@ import { redirectAuthenticatedUser } from "@/lib/auth/session";
 import { safeEpsProductResume } from "@/lib/orders/eps-product-checkout";
 import { accountDeletionPath } from "@/lib/auth/account-deletion";
 import { LoginForm } from "./LoginForm";
-import { CustomerEmailSignIn } from "./CustomerEmailSignIn";
+import { orderCartPath } from "@/lib/whatsapp/cart-link";
+import { CustomerEmailSignIn, OrderEmailSignIn } from "./CustomerEmailSignIn";
 
 export default async function LoginPage({
   searchParams,
 }: {
-  searchParams: Promise<{ error?: string; message?: string; next?: string; method?: string; portal?: string }>;
+  searchParams: Promise<{ error?: string; message?: string; next?: string; order?: string; method?: string; portal?: string }>;
 }) {
   const params = await searchParams;
+  const orderPath = orderCartPath(params.order);
+  if (orderPath) {
+    await redirectAuthenticatedUser(orderPath);
+    return <OrderEmailSignIn key={orderPath} next={orderPath} />;
+  }
   const accountDeletion = params.next === accountDeletionPath;
   const next = accountDeletion ? accountDeletionPath : params.next === "/cart" ? "/cart" : safeEpsProductResume(params.next);
   const requestedMethod = params.method === "email" || params.method === "phone" || params.method === "username" ? params.method : null;

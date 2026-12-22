@@ -4,7 +4,7 @@ import { useActionState, useState } from "react";
 import { customerPinPattern } from "@/lib/auth/customer-pin-format";
 import { portalLabels } from "@/lib/auth/portals";
 import type { AccountRole } from "@/lib/constants/routes";
-import { signInStaffFromEmail, signInWithCustomerPin, startEmailSignIn, verifyCustomerEmailCode } from "./customer-email-actions";
+import { signInStaffFromEmail, signInWithCustomerPin, startEmailSignIn, startOrderSignIn, verifyCustomerEmailCode } from "./customer-email-actions";
 
 const fieldClass = "mt-2 w-full rounded-xl border border-slate-300 bg-white px-4 py-3 text-slate-950";
 const buttonClass = "mt-4 w-full rounded-xl bg-[#1e375b] px-4 py-3 font-semibold text-white disabled:opacity-60";
@@ -44,6 +44,25 @@ function CodeForm({ email, next, busy }: { email: string; next: string | null; b
     {error ? <p className="mt-3 text-sm text-red-700" role="alert">{error}</p> : null}
     <button className={buttonClass} disabled={verifying || busy}>{verifying ? "Signing in…" : "Sign in"}</button>
   </form>;
+}
+
+export function OrderEmailSignIn({ next }: { next: string }) {
+  const [state, send, busy] = useActionState(startOrderSignIn.bind(null, next), {});
+  return <main className="mx-auto max-w-md px-6 py-16">
+    <p className="text-sm font-bold text-emerald-700">SEN · Order link</p>
+    <h1 className="mt-2 text-3xl font-bold">Open your cart</h1>
+    <div className="mt-6 rounded-2xl border border-slate-200 bg-white p-6 text-slate-950 shadow-sm">
+      {state.sentAt
+        ? <CodeForm key={state.sentAt} email="your registered email address" next={next} busy={busy} />
+        : <p className="text-sm text-slate-600">To review this order, verify the email registered to the SEN account for this cart.</p>}
+      <form action={send}>
+        <button className={state.sentAt ? "mt-4 text-sm underline" : buttonClass} disabled={busy}>
+          {busy ? "Sending…" : state.sentAt ? "Resend code" : "Send email code"}
+        </button>
+      </form>
+      {state.error && <p className="mt-3 text-sm text-red-700" role="alert">{state.error}</p>}
+    </div>
+  </main>;
 }
 
 function StaffForm({ email, portals, next }: { email: string; portals: readonly AccountRole[]; next: string | null }) {
