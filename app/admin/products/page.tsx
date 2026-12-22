@@ -1,5 +1,6 @@
 /* eslint-disable @next/next/no-html-link-for-pages, @next/next/no-img-element */
 import { connection } from "next/server";
+import { ProductSearch } from "./ProductSearch";
 
 import { archiveProductAction } from "@/app/admin/products/actions";
 import { DashboardShell } from "@/components/dashboard/Shell";
@@ -23,8 +24,8 @@ export default async function ProductsPage({searchParams}:{searchParams:Promise<
       <a href="/admin/inventory/export" className="rounded-lg border px-4 py-2.5 font-semibold">Export inventory CSV</a>
       <a href="/admin/products/import" className="rounded-lg border px-4 py-2.5 font-semibold">Import products CSV</a>
     </div>
-    <form className="mb-4 grid gap-2 rounded-xl border bg-[var(--surface)] p-3 sm:grid-cols-2 lg:grid-cols-4">
-      <input name="q" aria-label="Search products" placeholder="Search name or SKU" defaultValue={params.q} className="rounded-lg border p-2.5"/>
+    <form className="relative z-20 mb-4 grid gap-2 overflow-visible rounded-xl border bg-[var(--surface)] p-3 sm:grid-cols-2 lg:grid-cols-4">
+      <ProductSearch key={params.q} initialValue={params.q ?? ""}/>
       <select name="category" aria-label="Category" defaultValue={params.category} className="rounded-lg border p-2.5"><option value="">All categories</option>{options.categories.map((item)=><option key={item.id} value={item.id}>{item.name}</option>)}</select>
       <select name="brand" aria-label="Brand" defaultValue={params.brand} className="rounded-lg border p-2.5"><option value="">All brands</option>{options.brands.map((item)=><option key={item.id} value={item.id}>{item.name}</option>)}</select>
       <select name="type" aria-label="Product type" defaultValue={params.type} className="rounded-lg border p-2.5"><option value="">All types</option><option value="simple">Simple</option><option value="variable">Variable</option></select>

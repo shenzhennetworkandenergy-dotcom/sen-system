@@ -1,5 +1,6 @@
 import "server-only";
 import { createSupabaseAdminClient } from "@/lib/supabase/admin";
+import { productSearchPattern, productSuggestions, type ProductSuggestion } from "./product-suggestions";
 import { deriveStockStatus, quantity } from "@/lib/inventory/stock";
 import { getBusinessCategories } from "@/lib/catalog/business-categories";
 
@@ -26,21 +27,64 @@ export async function getProductOptions() {
   return { categories: categories ?? [], brands: brands ?? [], attributes: attributes ?? [], businessCategories };
 }
 
-export async function getProductList(params: ProductListParams) {
-  const db = createSupabaseAdminClient(), page = Math.max(1, Number.parseInt(params.page ?? "1") || 1), size = 25;
+async function productListQuery<Columns extends string>(
+  db: ReturnType<typeof createSupabaseAdminClient>, params: ProductListParams, columns: Columns,
+) {
   const stockFilter = params.stock && ["in_stock", "low_stock", "out_of_stock", "on_backorder"].includes(params.stock) ? params.stock : null;
-  let allowedIds: string[] | null = null;
+  let query = db.from("products").select(columns, { count: "exact" }).neq("status", "archived");
   if (params.category) {
-    const { data } = await db.from("product_category_assignments").select("product_id").eq("category_id", params.category);
-    allowedIds = (data ?? []).map((item) => item.product_id);
-    if (!allowedIds.length) return { products: [], count: 0, page, size };
+    const { data, error } = await db.from("product_category_assignments").select("product_id").eq("category_id", params.category);
+    if (error) throw new Error("Unable to filter by category.");
+    if (!data.length) return { query: null, stockFilter };
+    query = query.in("id", data.map(item => item.product_id));
   }
-  let query = db.from("products").select("id,name,slug,sku,product_type,status,public_catalogue_visible,featured,brand_id,regular_price,sale_price,currency,stock_status,low_stock_threshold,allow_backorders,updated_at", { count: "exact" }).neq("status", "archived");
-  if (params.q) query = query.or(`name.ilike.%${params.q.slice(0, 80)}%,sku.ilike.%${params.q.slice(0, 80)}%`);
+  const pattern = typeof params.q === "string" ? productSearchPattern(params.q) : "";
+  if (pattern) {
+    const { data: brands, error } = await db.from("brands").select("id").ilike("name", pattern);
+    if (error) throw new Error("Unable to search brands.");
+    // Quote the pattern so commas and parentheses in a product name stay literal.
+    const conditions = ["name", "sku", "model_number"].map(field => field + ".ilike." + JSON.stringify(pattern));
+    if (brands.length) conditions.push("brand_id.in.(" + brands.map(brand => brand.id).join(",") + ")");
+    query = query.or(conditions.join(","));
+  }
   if (params.brand) query = query.eq("brand_id", params.brand);
   if (params.type && ["simple", "variable"].includes(params.type)) query = query.eq("product_type", params.type);
   if (params.status && ["draft", "active"].includes(params.status)) query = query.eq("status", params.status);
-  if (allowedIds) query = query.in("id", allowedIds);
+  return { query, stockFilter };
+}
+
+export async function getProductSuggestions(params: ProductListParams, signal: AbortSignal) {
+  const db = createSupabaseAdminClient();
+  const fields = "id,name,sku,model_number,status,brand:brands(name)";
+  const { query, stockFilter } = params.stock
+    ? await productListQuery(db, params, `${fields},low_stock_threshold,allow_backorders,inventory_balances(available)`)
+    : await productListQuery(db, params, fields);
+  const matches: ProductSuggestion[] = [];
+  if (query) {
+    // Keep the same filters as the table, without signing media or loading the edit form for every keystroke.
+    const ordered = query.order("id").abortSignal(signal);
+    for (let offset = 0; ; ) {
+      const { data, count, error } = await ordered.range(offset, offset + 249);
+      if (error) throw new Error("Unable to search products.");
+      for (const product of data) {
+        if (stockFilter && "inventory_balances" in product) {
+          const available = product.inventory_balances.reduce((sum, balance) => sum + quantity(balance.available), 0);
+          if (deriveStockStatus(available, quantity(product.low_stock_threshold), product.allow_backorders) !== stockFilter) continue;
+        }
+        const brand = Array.isArray(product.brand) ? product.brand[0] : product.brand;
+        matches.push({ ...product, brand: brand?.name ?? null });
+      }
+      offset += data.length;
+      if (!data.length || offset >= (count ?? 0)) break;
+    }
+  }
+  return productSuggestions(matches);
+}
+
+export async function getProductList(params: ProductListParams) {
+  const db = createSupabaseAdminClient(), page = Math.max(1, Number.parseInt(params.page ?? "1") || 1), size = 25;
+  const { query, stockFilter } = await productListQuery(db, params, "id,name,slug,sku,product_type,status,public_catalogue_visible,featured,brand_id,regular_price,sale_price,currency,stock_status,low_stock_threshold,allow_backorders,updated_at");
+  if (!query) return { products: [], count: 0, page, size };
   const ascending = params.sort === "name";
   const orderedQuery = query.order(ascending ? "name" : "updated_at", { ascending });
   // Stock state is derived from live warehouse balances, so those candidates

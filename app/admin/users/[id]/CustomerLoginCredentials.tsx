@@ -15,12 +15,14 @@ export function CustomerLoginCredentials({
   const [state, setState] = useState<CustomerCredentialsState>({});
   const [pending, startTransition] = useTransition();
   const [copyStatus, setCopyStatus] = useState("");
+  const [loginUrl, setLoginUrl] = useState("");
   const { credentials } = state;
   const credentialLabel = usesPin ? "PIN" : "password";
 
   function generateCredentials() {
     if (!window.confirm(`Set a new ${credentialLabel} for this customer? It will replace their existing sign-in credential.`)) return;
     setCopyStatus("");
+    if (usesPin) setLoginUrl(new URL("/login?method=pin", window.location.origin).href);
     startTransition(async () => {
       try {
         setState(await generate());
@@ -32,7 +34,10 @@ export function CustomerLoginCredentials({
 
   async function copyCredentials(credentials: NonNullable<CustomerCredentialsState["credentials"]>) {
     try {
-      await navigator.clipboard.writeText(`Username: ${credentials.username}\n${usesPin ? "PIN" : "Password"}: ${credentials.password}`);
+      const details = usesPin
+        ? `Login page: ${loginUrl}\nUsername: ${credentials.username}\nLogin PIN: ${credentials.password}`
+        : `Username: ${credentials.username}\nPassword: ${credentials.password}`;
+      await navigator.clipboard.writeText(details);
       setCopyStatus("Login details copied.");
     } catch {
       setCopyStatus("Copy is unavailable. Select and copy the login details above.");
@@ -60,9 +65,13 @@ export function CustomerLoginCredentials({
             <div className="mt-4 grid max-w-lg gap-3 rounded-xl border p-4" aria-label="New login details">
               <p className="text-sm font-semibold" role="status">Customer login ready</p>
               <dl className="grid gap-2 text-sm">
+                {usesPin && <div><dt className="font-semibold">Login page</dt>
+                  <dd className="break-all"><a className="text-blue-800 underline" href={loginUrl} target="_blank" rel="noreferrer">{loginUrl}</a></dd>
+                </div>}
                 <div><dt className="font-semibold">Username</dt><dd className="break-all">{credentials.username}</dd></div>
-                <div><dt className="font-semibold">New {credentialLabel}</dt><dd><code className="break-all">{credentials.password}</code></dd></div>
+                <div><dt className="font-semibold">{usesPin ? "Login PIN" : "New password"}</dt><dd><code className="break-all">{credentials.password}</code></dd></div>
               </dl>
+              {usesPin && <p className="text-sm text-blue-900">The link opens customer PIN sign-in directly. Use this four-digit PIN there.</p>}
               <p className="text-sm text-[var(--muted-text)]">Copy and share these details privately. The {credentialLabel} is shown here until you leave or reload this page.</p>
               <button
                 type="button"
