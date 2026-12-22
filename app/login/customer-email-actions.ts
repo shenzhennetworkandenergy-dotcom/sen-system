@@ -8,10 +8,10 @@ import { writeAuditLog } from "@/lib/audit/log";
 import {
   customerEmailChallengeCookie, customerEmailCodeHash, newCustomerEmailCode, normalizeSignInEmail, sendCustomerEmailCode,
 } from "@/lib/auth/customer-email-code";
-import { allowCustomerPinAttempt, clearCustomerPinAttempts, customerPinEnabled, customerPinIdentity, customerPinPassword, findCustomerPinLogin } from "@/lib/auth/customer-pin";
+import { allowCustomerPinAttempt, clearCustomerPinAttempts, customerPinEnabled, customerPinIdentity, customerPinPassword, findCustomerPinLogin, generateCustomerPin } from "@/lib/auth/customer-pin";
 import { normalizeCustomerPin } from "@/lib/auth/customer-pin-format";
 import { accountForLogin, createLoginClient, establishPortalSession } from "@/lib/auth/portal-session";
-import { accountPortals, isAccountPortal } from "@/lib/auth/portals";
+import { claimReminder, deliveryPinLength, pinMailbox, readDeliveryPin, rememberCustomerPin, saveDeliveryPin } from "@/lib/auth/customer-pin-delivery";
 import { clientIpHash, rateLimit } from "@/lib/chatbot/security";
 import { dashboardPathForRole, type AccountRole } from "@/lib/constants/routes";
 import { orderIdFromPath } from "@/lib/whatsapp/cart-link";
@@ -19,7 +19,7 @@ import { orderLoginCustomer } from "@/lib/whatsapp/cart-link-server";
 import { safeEpsProductResume } from "@/lib/orders/eps-product-checkout";
 import { createSupabaseAdminClient } from "@/lib/supabase/admin";
 
-export type EmailSignInState = { email?: string; sentAt?: number; portals?: readonly AccountRole[]; error?: string };
+export type EmailSignInState = { email?: string; digits?: number; sentAt?: number; step?: "password" | "pin" | "setup" | "code"; error?: string };
 
 async function staffRoleForEmail(db: ReturnType<typeof createSupabaseAdminClient>, email: string) {
   const { data, error } = await db.rpc("staff_role_for_sign_in_email", { requested_email: email });
@@ -45,58 +45,101 @@ async function finishPublicSignIn(
   redirect(destination || dashboardPathForRole(portal));
 }
 
+const setupCookie = "sen-pin-setup";
+const unavailable = "We couldn't start sign-in. Check your email or try again shortly.";
+const waitToSend = "Please wait a minute before requesting another email.";
+const tooMany = "Too many requests. Try again in a few minutes.";
+
+async function sendChallenge(email: string, code: string, setup?: Awaited<ReturnType<typeof pinMailbox>>) {
+  const challenge = randomUUID();
+  const cookie = setup ? setupCookie : customerEmailChallengeCookie;
+  const { data: issued, error } = await createSupabaseAdminClient().rpc("issue_customer_email_sign_in_code", {
+    requested_email: email, requested_challenge: challenge,
+    requested_hash: customerEmailCodeHash(setup ? "setup:" + challenge : challenge, code),
+  });
+  if (error) throw error;
+  if (!issued) return false;
+  if (setup) {
+    await saveDeliveryPin(email, setup, code, false);
+  }
+  await sendCustomerEmailCode(email, code, setup ? "setup" : "otp");
+  (await cookies()).set(cookie, challenge, {
+    httpOnly: true, secure: process.env.NODE_ENV === "production", sameSite: "lax", path: "/login", maxAge: 300,
+  });
+  return true;
+}
+
+async function allowEmailRequest(kind: "lookup" | "delivery") {
+  const ip = clientIpHash({ headers: await headers() });
+  // Checking an address never consumes the shared OTP and reminder delivery budget.
+  return rateLimit([`sign-in-email:${kind}:${ip}`], 20, 900_000);
+}
+
 export async function startEmailSignIn(previous: EmailSignInState, form: FormData): Promise<EmailSignInState> {
   const email = normalizeSignInEmail(form.get("email"));
-  if (!email) return { ...previous, error: "Enter a valid email address." };
-
-  const ip = clientIpHash({ headers: await headers() });
-  if (!rateLimit([`customer-email-code-send:${ip}`], 20, 900_000)) {
-    return { ...previous, error: "Too many requests. Try again in a few minutes." };
-  }
-
+  if (!email) return { error: "Enter a valid email address." };
+  const retry = form.get("retry") === "yes";
+  // All decisions are based on the current account, never on a submitted role or prior state.
+  const failure = (error: string): EmailSignInState => retry
+    ? { email, step: previous.step === "setup" ? "setup" : previous.step === "code" ? "code" : "pin", error }
+    : { error };
+  if (!await allowEmailRequest("lookup")) return failure(tooMany);
   try {
     const db = createSupabaseAdminClient();
-    const staffRole = await staffRoleForEmail(db, email);
-    if (staffRole) {
+    if (await staffRoleForEmail(db, email)) {
       await clearCodeChallenge();
-      return { email, portals: accountPortals(staffRole) };
+      return { email, step: "password" };
     }
-
-    const code = newCustomerEmailCode();
-    const challenge = randomUUID();
-    const { data: issued, error } = await db.rpc("issue_customer_email_sign_in_code", {
-      requested_email: email, requested_challenge: challenge, requested_hash: customerEmailCodeHash(challenge, code),
-    });
-    if (error) throw error;
-    if (!issued) return { ...previous, error: "Please wait before requesting another code." };
-
-    await sendCustomerEmailCode(email, code);
-    (await cookies()).set(customerEmailChallengeCookie, challenge, {
-      httpOnly: true, secure: process.env.NODE_ENV === "production", sameSite: "lax", path: "/login", maxAge: 300,
-    });
-    return { email, sentAt: Date.now() };
+    if (!customerPinEnabled()) {
+      if (!await allowEmailRequest("delivery")) return failure(tooMany);
+      if (!await sendChallenge(email, newCustomerEmailCode())) return failure(waitToSend);
+      return { email, step: "code", sentAt: Date.now() };
+    }
+    const box = await pinMailbox(email);
+    if (box.active) {
+      const digits = deliveryPinLength(box);
+      if (!retry) return { email, step: "pin", digits };
+      if (!await allowEmailRequest("delivery")) return { ...failure(tooMany), digits };
+      if (!await claimReminder(email, box)) return { ...failure(waitToSend), digits };
+      const pin = readDeliveryPin(email, box);
+      if (!pin) throw new Error("No saved PIN.");
+      await sendCustomerEmailCode(email, pin, "reminder");
+      return { email, step: "pin", digits, sentAt: Date.now() };
+    }
+    // An older credential still works. Only replace it on explicit recovery and mailbox verification.
+    if (box.verified && box.hasPassword && box.knownPin && !retry) return { email, step: "pin" };
+    if (!await allowEmailRequest("delivery")) return failure(tooMany);
+    const code = readDeliveryPin(email, box) ?? generateCustomerPin(box.phone);
+    if (!await sendChallenge(email, code, box)) {
+      if (box.sealed && (await cookies()).has(setupCookie)) return { email, step: "setup", error: waitToSend };
+      return failure(waitToSend);
+    }
+    return { email, step: "setup", sentAt: Date.now() };
   } catch {
-    return { ...previous, error: "We couldn't start sign-in. Please try again shortly." };
+    return failure(unavailable);
   }
 }
 
 export async function startOrderSignIn(next: string, previous: EmailSignInState): Promise<EmailSignInState> {
   const id = orderIdFromPath(next);
-  const customer = id && await orderLoginCustomer(id);
-  if (!customer) return { error: "This order link is unavailable. Check My Orders or ask SEN for a new link." };
-  const form = new FormData();
-  form.set("email", customer.email);
-  const result = await startEmailSignIn({}, form);
-  return result.sentAt ? { sentAt: result.sentAt }
-    : { sentAt: previous.sentAt, error: result.error || "Unable to send a code for this order." };
+  if (!id || !await allowEmailRequest("delivery")) return { error: "Please try your order link again later." };
+  try {
+    const customer = await orderLoginCustomer(id);
+    if (!customer || await staffRoleForEmail(createSupabaseAdminClient(), customer.email)) {
+      return { error: "This order link is unavailable. Check My Orders or ask SEN for a new link." };
+    }
+    if (await sendChallenge(customer.email, newCustomerEmailCode())) return { sentAt: Date.now() };
+    return { sentAt: previous.sentAt, error: waitToSend };
+  } catch {
+    return { sentAt: previous.sentAt, error: "Unable to send a code for this order." };
+  }
 }
 
 export async function signInStaffFromEmail(emailInput: string, next: string | null, _previous: string, form: FormData) {
   const email = normalizeSignInEmail(emailInput);
   const password = form.get("password");
-  const portal = form.get("portal");
-  const invalid = "Unable to sign in. Check your password and selected portal.";
-  if (!email || typeof password !== "string" || !password || password.length > 4096 || !isAccountPortal(portal)) return invalid;
+  const invalid = "Unable to sign in. Check your email and password.";
+  if (!email || typeof password !== "string" || !password || password.length > 4096) return invalid;
 
   const ip = clientIpHash({ headers: await headers() });
   if (!rateLimit([`staff-email-login:${ip}`], 18, 300_000)) return "Too many attempts. Please try again shortly.";
@@ -105,14 +148,14 @@ export async function signInStaffFromEmail(emailInput: string, next: string | nu
   if (error || !data.session || !data.user) return invalid;
 
   const account = await accountForLogin(data.user.id);
-  if (!account || account.role === "customer" || !accountPortals(account.role).includes(portal) ||
-      !await establishPortalSession(auth, data.session, account, portal)) {
+  if (!account || account.role === "customer" ||
+      !await establishPortalSession(auth, data.session, account, account.role)) {
     await auth.signOut({ scope: "local" });
     return invalid;
   }
 
   await clearCodeChallenge();
-  return finishPublicSignIn(account, portal, "password", next);
+  return finishPublicSignIn(account, account.role, "password", next);
 }
 
 export async function signInWithCustomerPin(next: string | null, _previous: string, form: FormData) {
@@ -128,6 +171,7 @@ export async function signInWithCustomerPin(next: string | null, _previous: stri
     return "Too many attempts. Please wait before trying your PIN again.";
   }
   if (!identity) return invalid;
+  const box = await pinMailbox(email).catch(() => null);
 
   const auth = createLoginClient().auth;
   const { data, error } = await auth.signInWithPassword({ email, password: customerPinPassword(identity, pin) });
@@ -138,6 +182,12 @@ export async function signInWithCustomerPin(next: string | null, _previous: stri
     return invalid;
   }
 
+  // A successful legacy sign-in supplies the original PIN without ever reading an Auth password.
+  if (box?.verified && !box.active && box.id === account.id) {
+    await saveDeliveryPin(email, box, pin, true).catch(() => {
+      console.warn("PIN reminder enrollment deferred.");
+    });
+  }
   await clearCustomerPinAttempts(identity);
   await clearCodeChallenge();
   return finishPublicSignIn(account, "customer", "customer_pin", next);
@@ -179,4 +229,52 @@ export async function verifyCustomerEmailCode(next: string | null, _previous: st
   }
 
   return finishPublicSignIn(account, "customer", "email_code", next);
+}
+
+// The setup challenge is distinct from an order OTP. A verified order must never rotate a customer PIN.
+export async function activateCustomerPin(next: string | null, expectedEmail: string, _previous: string, form: FormData) {
+  const code = normalizeCustomerPin(form.get("code"));
+  const jar = await cookies();
+  const challenge = jar.get(setupCookie)?.value;
+  const invalid = "This PIN is incorrect or expired. Check it or request another email.";
+  if (!customerPinEnabled() || !code || code.length !== 4 || !challenge || !/^[0-9a-f-]{36}$/.test(challenge)) return invalid;
+  const db = createSupabaseAdminClient();
+  const { data: email, error } = await db.rpc("consume_customer_email_sign_in_code", {
+    requested_challenge: challenge, requested_hash: customerEmailCodeHash("setup:" + challenge, code),
+  });
+  if (error || typeof email !== "string" || email !== normalizeSignInEmail(expectedEmail)) return invalid;
+  jar.set(setupCookie, "", { path: "/login", maxAge: 0 });
+  const retry = "We couldn't activate your PIN. Start again with your email.";
+  try {
+    const box = await pinMailbox(email);
+    if (box.active || readDeliveryPin(email, box) !== code) return invalid;
+    const identity = customerPinIdentity({ email });
+    if (!identity) return invalid;
+    const password = customerPinPassword(identity, code);
+    // Create a new account only after the owner has demonstrated access to the mailbox.
+    if (!box.id) {
+      const { data, error } = await db.auth.admin.createUser({
+        email, email_confirm: true, password, user_metadata: { full_name: email.split("@")[0] },
+      });
+      if (error || !data.user) return retry;
+      await rememberCustomerPin(data.user.id, email, code);
+    } else {
+      const account = await accountForLogin(box.id);
+      if (account?.role !== "customer") return invalid;
+      const current = await pinMailbox(email);
+      if (box.id !== current.id || box.revision !== current.revision || box.sealed !== current.sealed) return invalid;
+      const result = await db.auth.admin.updateUserById(box.id, {
+        password, ...(!box.verified ? { email_confirm: true } : {}),
+      });
+      if (result.error) return retry;
+      await rememberCustomerPin(box.id, email, code);
+    }
+    await clearCustomerPinAttempts(identity);
+  } catch {
+    return retry;
+  }
+  const login = new FormData();
+  login.set("email", email);
+  login.set("pin", code);
+  return signInWithCustomerPin(next, "", login);
 }

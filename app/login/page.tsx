@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { SignInShell } from "./SignInShell";
 import { customerPhoneAuthEnabled } from "@/lib/auth/customer-phone-access";
 import { lastCustomerLoginMethod } from "@/lib/auth/customer-login-method";
 import { customerPinEnabled } from "@/lib/auth/customer-pin";
@@ -27,8 +28,8 @@ export default async function LoginPage({
   await redirectAuthenticatedUser(next);
   if (!accountDeletion && !powerSemiOrder && !requestedMethod && params.portal !== "staff") {
     const loginHref = next ? `/login?${new URLSearchParams({ next })}` : "/login";
-    return <CustomerEmailSignIn next={next} loginHref={loginHref}
-      pinEnabled={customerPinEnabled()} startWithPin={params.method === "pin"} />;
+    return <SignInShell><CustomerEmailSignIn next={next} loginHref={loginHref}
+      pinEnabled={customerPinEnabled()} startWithPin={params.method === "pin"} /></SignInShell>;
   }
   const phoneEnabled = customerPhoneAuthEnabled();
   const remembered = await lastCustomerLoginMethod();

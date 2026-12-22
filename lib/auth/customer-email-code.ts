@@ -22,7 +22,7 @@ export function customerEmailCodeHash(challenge: string, code: string) {
   return createHmac("sha256", Buffer.from(key, "hex")).update(challenge).update(":").update(code).digest("hex");
 }
 
-export async function sendCustomerEmailCode(email: string, code: string) {
+export async function sendCustomerEmailCode(email: string, code: string, purpose: "otp" | "setup" | "reminder" = "otp") {
   const from = process.env.SEN_CUSTOMER_EMAIL_FROM;
   const host = process.env.SEN_CUSTOMER_EMAIL_SMTP_HOST;
   const port = Number(process.env.SEN_CUSTOMER_EMAIL_SMTP_PORT ?? 587);
@@ -38,7 +38,11 @@ export async function sendCustomerEmailCode(email: string, code: string) {
     connectionTimeout: 10_000, greetingTimeout: 10_000, socketTimeout: 10_000,
   });
   await transport.sendMail({
-    from, to: { name: "", address: email }, subject: "Your SEN sign-in code",
-    text: `Your sign-in code is ${code}. It expires in 5 minutes.\n\nIf you did not request it, you can ignore this email.`,
+    from, to: { name: "", address: email }, subject: purpose === "otp" ? "Your SEN sign-in code" : "Your SEN sign-in PIN",
+    text: purpose === "reminder"
+      ? `Your current SEN PIN is ${code}. Sign in at https://www.sen.com.bd/login. Keep this PIN private. If you did not request this reminder, contact SEN.`
+      : purpose === "setup"
+      ? `Your SEN PIN is ${code}. Enter it on the sign-in page within 5 minutes to activate it. Then use the same PIN each time you sign in. Never share it. If you did not request this, ignore this email.`
+      : `Your sign-in code is ${code}. It expires in 5 minutes.\n\nIf you did not request it, you can ignore this email.`,
   });
 }
