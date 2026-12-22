@@ -4,11 +4,12 @@ import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { requireProfile } from "@/lib/auth/session";
 import { customerLoginEmail, generateCustomerPassword } from "@/lib/auth/customer-login-credentials";
+import { rememberCustomerPin } from "@/lib/auth/customer-pin-delivery";
 import { clearCustomerPinAttempts, customerPinEnabled, customerPinIdentity, customerPinPassword, generateCustomerPin } from "@/lib/auth/customer-pin";
 import { customerPinHelp, matchesPhoneEnding, normalizeCustomerPin } from "@/lib/auth/customer-pin-format";
 import { getPermissionCatalogue, getPermissionTemplates, updateAccountAccess, updatePermissionOverrides } from "@/lib/auth/permissions";
 import { isAccountRole, isAccountStatus, uniqueStrings } from "@/lib/auth/access-validation";
-import { normalizePowerSemiUsername, powerSemiFullName, validPowerSemiPassword } from "@/lib/auth/powersemi-credentials";
+import { normalizePowerSemiUsername, powerSemiAuthDomain, powerSemiFullName, validPowerSemiPassword } from "@/lib/auth/powersemi-credentials";
 import { writeAuditLog } from "@/lib/audit/log";
 import { createSupabaseAdminClient } from "@/lib/supabase/admin";
 import { registerArchiveEntry, removeArchiveEntry } from "@/lib/deletion/archive";
@@ -97,7 +98,12 @@ export async function generateCustomerCredentialsAction(
     password: pinIdentity ? customerPinPassword(pinIdentity, password) : password,
   });
   if (error) return { error: "Unable to set the customer’s password. Please try again." };
-  if (pinIdentity) await clearCustomerPinAttempts(pinIdentity);
+  if (pinIdentity) {
+    await clearCustomerPinAttempts(pinIdentity);
+    await rememberCustomerPin(userId, username.toLowerCase(), password).catch(() => {
+      console.warn("Generated PIN reminder enrollment deferred.");
+    });
+  }
 
   await writeAuditLog({
     actorId: profile.id,
@@ -138,7 +144,15 @@ export async function resetUserPasswordAction(userId: string, formData: FormData
     console.error("Admin password reset failed", { message: error.message, status: error.status });
     redirect(destination(userId, "error", "Unable to set the temporary password."));
   }
-  if (pinIdentity) await clearCustomerPinAttempts(pinIdentity);
+  if (pinIdentity) {
+    await clearCustomerPinAttempts(pinIdentity);
+    const pin = normalizeCustomerPin(temporaryPassword);
+    if (pin && pinIdentity.startsWith("email:") && !pinIdentity.endsWith(powerSemiAuthDomain)) {
+      await rememberCustomerPin(userId, pinIdentity.slice(6), pin).catch(() => {
+        console.warn("Reset PIN reminder enrollment deferred.");
+      });
+    }
+  }
   await writeAuditLog({ actorId: profile.id, actorRole: profile.role, targetProfileId: userId, action: "account.password_reset_by_admin", module: "users", entityType: "profile", entityId: userId, description: "Administrator set a temporary password. The password value was not recorded." });
   revalidatePath(`/admin/users/${userId}`);
   redirect(destination(userId, "success", pinIdentity ? "Customer PIN set. Share it privately." : "Temporary password set securely. Share it privately and ask the user to change it."));
