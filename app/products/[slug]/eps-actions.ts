@@ -55,8 +55,9 @@ export async function checkoutProductWithEps(
   }
   if (phone.length > 40 || !isValidCheckoutPhone(phone)) return { error: "Enter a valid contact phone number with its country code if needed." };
 
+  const personal = form.get("billing_identity") === "personal";
   const fingerprint = createHash("sha256").update(JSON.stringify([
-    "product", profile.id, product.id, selection.variationId, selection.quantity, addressId, newAddress, email, phone, expectedTotal,
+    "product", profile.id, product.id, selection.variationId, selection.quantity, addressId, newAddress, email, phone, expectedTotal, ...(personal ? ["personal"] : []),
   ])).digest("hex");
   const { data: newOrderId, error } = await createSupabaseAdminClient().rpc("customer_checkout_product_eps", {
     actor_profile_id: profile.id,
@@ -70,6 +71,7 @@ export async function checkoutProductWithEps(
     requested_variation_id: selection.variationId,
     requested_quantity: selection.quantity,
     requested_new_address: newAddress,
+    ...(personal ? { requested_personal_billing: true } : {}),
   });
   let orderId = newOrderId;
   if (error?.code === "P0001" && error.message.startsWith("An EPS payment for this product is already open")) {

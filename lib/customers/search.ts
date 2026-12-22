@@ -5,7 +5,7 @@ export type CustomerIdentity = {
   phone?: string | null;
 };
 
-export type CustomerSearchOption = CustomerIdentity & { id: string };
+export type CustomerSearchOption = CustomerIdentity & { id: string; billing?: { personal: CustomerIdentity | null } | null };
 
 export function customerPrimaryName(customer: CustomerIdentity) {
   return (
@@ -48,6 +48,9 @@ export function filterCustomerOptions(
         customer.company_name,
         customer.email,
         customer.phone,
+        customer.billing?.personal?.full_name,
+        customer.billing?.personal?.phone,
+        customer.billing?.personal?.email,
       ]
         .filter(Boolean)
         .join(" ")

@@ -1,3 +1,4 @@
+import { billingTitle, billingContact, type BillingSnapshot } from "@/lib/customers/billing";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { connection } from "next/server";
@@ -19,7 +20,7 @@ export default async function EpsReceipt({
   const [{ data: order }, attempts] = await Promise.all([
     createSupabaseAdminClient()
       .from("sales_orders")
-      .select("order_number,total_amount")
+      .select("order_number,total_amount,billing_identity_snapshot,shipping_address_snapshot")
       .eq("id", id)
       .eq("customer_profile_id", profile.id)
       .maybeSingle(),
@@ -29,6 +30,13 @@ export default async function EpsReceipt({
     ["paid", "sandbox_paid"].includes(a.status),
   );
   if (!order || !received.length) notFound();
+  const paymentIds = received.flatMap(a => a.sale_payment_id ? [a.sale_payment_id] : []);
+  const { data: identities, error } = paymentIds.length
+    ? await createSupabaseAdminClient().from("sale_receipt_billing").select("payment_id,snapshot").in("payment_id",paymentIds)
+    : { data: [], error: null };
+  if (error) throw new Error("Unable to read payment details.");
+  const identity = (identities?.find(row => row.payment_id === received[0].sale_payment_id)?.snapshot
+    ?? order.billing_identity_snapshot ?? { full_name: order.shipping_address_snapshot?.recipient_name }) as BillingSnapshot;
   return (
     <main className={styles.page}>
       <nav className={styles.controls}>
@@ -41,7 +49,8 @@ export default async function EpsReceipt({
         <p>
           Order: <b>{order.order_number}</b>
         </p>
-        <p>Customer: {profile.full_name || profile.email}</p>
+        <p>Customer: {identity.legacy ? identity.full_name || identity.email : billingTitle(identity)}</p>
+        {!identity.legacy && billingContact(identity) && <p>Contact Person: {billingContact(identity)}</p>}
         {received.map((a) => (
           <section key={a.id} className={styles.payment}>
             <h2>

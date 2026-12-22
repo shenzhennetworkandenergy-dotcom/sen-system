@@ -28,6 +28,7 @@ export default async function RegisterPage({ searchParams }: { searchParams: Pro
         <form action={registerPowerSemiAccount} className="mt-8 grid gap-4">
           {next ? <input type="hidden" name="next" value={next} /> : null}
           <label>পুরো নাম<input name="full_name" autoComplete="name" maxLength={200} required className={field} /></label>
+          <label>প্রতিষ্ঠানের নাম (ব্যক্তিগত বিলের জন্য খালি রাখুন)<input name="company_name" autoComplete="organization" maxLength={200} className={field} /></label>
           <label>
             ইউজারনেম
             <input name="username" autoComplete="username" autoCapitalize="none" pattern={powerSemiUsernamePattern} maxLength={32} required className={field} aria-describedby="username-help" />
@@ -71,14 +72,7 @@ export default async function RegisterPage({ searchParams }: { searchParams: Pro
               <option>India</option>
             </select>
           </label>
-          <label>
-            Customer type
-            <select name="customer_type" defaultValue="individual" className={field}>
-              <option value="individual">Individual</option>
-              <option value="company">Company</option>
-            </select>
-          </label>
-          <label className="md:col-span-2">Company name<input name="company_name" className={field} /></label>
+          <label className="md:col-span-2">Company name (optional, leave blank for individual billing)<input name="company_name" autoComplete="organization" maxLength={200} className={field} /></label>
           <button className="rounded bg-[var(--primary)] px-4 py-3 text-[var(--primary-foreground)] md:col-span-2">Create account</button>
         </form>
       </main>

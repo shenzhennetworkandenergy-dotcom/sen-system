@@ -58,6 +58,7 @@ export type DraftSaleAdjustment = {
 };
 
 export type DraftSaleInput = {
+  personalBilling?: boolean;
   customerId: string;
   addressId: string | null;
   address: AddressSnapshot;
@@ -350,6 +351,9 @@ export function parseDraftSaleInput(
   const source = String(form.get("sales_source") ?? "direct_office").trim();
   if (!SALES_SOURCES.has(source)) throw new Error("Sales source is invalid.");
 
+  const billTo = form.get("billing_identity") ?? "primary";
+  if (billTo !== "primary" && billTo !== "personal") throw new Error("Select a billing identity.");
+  if (billTo === "personal" && billingAddressId) throw new Error("Use the personal billing address for this sale.");
   const rawItems = parseArray(form, "items");
   if (!rawItems.length) throw new Error("At least one product is required.");
   const items = rawItems.map((value, index) => parseItem(value, index, mode === "quotation"));
@@ -371,6 +375,7 @@ export function parseDraftSaleInput(
 
   return {
     customerId,
+    ...(billTo === "personal" ? { personalBilling: true } : {}),
     addressId,
     address,
     billingAddressId,
@@ -395,6 +400,7 @@ function commonSaleRpcArguments(actorProfileId: string, input: DraftSaleInput) {
   return {
     actor_profile_id: actorProfileId,
     requested_customer_id: input.customerId,
+    ...(input.personalBilling ? { requested_personal_billing: true } : {}),
     requested_address_id: input.addressId,
     requested_address: input.address,
     requested_billing_address_id: input.billingAddressId,

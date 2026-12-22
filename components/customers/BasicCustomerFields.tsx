@@ -13,6 +13,7 @@ export function BasicCustomerFields({
         name="company_name"
         maxLength={200}
         placeholder="Company name"
+        title="Leave blank for individual billing"
         className={fieldClassName}
       />
       <input

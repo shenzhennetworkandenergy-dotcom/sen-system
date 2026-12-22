@@ -133,7 +133,7 @@ export default async function SharedProfilePage({
           <label className="text-sm font-semibold">Country<input name="country_name" defaultValue={data.country_name ?? "Bangladesh"} className={field}/></label>
         </Section>
         <Section title="Work" description="Company and professional information." action={updateProfileSectionAction.bind(null,"work")}>
-          <label className="text-sm font-semibold">Company<input name="company_name" defaultValue={data.company_name ?? ""} className={field}/></label>
+          <label className="text-sm font-semibold">Company<input readOnly value={data.company_name ?? ""} className={field}/><span className="text-xs font-normal">Managed by an administrator for billing.</span></label>
           <label className="text-sm font-semibold">Job title<input name="job_title" defaultValue={data.job_title ?? ""} className={field}/></label>
           <label className="text-sm font-semibold">Department<input name="department" defaultValue={data.department ?? ""} className={field}/></label>
           <label className="text-sm font-semibold md:col-span-2">Professional summary<textarea name="professional_summary" rows={3} defaultValue={data.professional_summary ?? ""} className={field}/></label>

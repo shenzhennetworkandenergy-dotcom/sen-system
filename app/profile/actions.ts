@@ -25,7 +25,6 @@ const sections = {
     "country_name",
   ],
   work: [
-    "company_name",
     "job_title",
     "department",
     "professional_summary",

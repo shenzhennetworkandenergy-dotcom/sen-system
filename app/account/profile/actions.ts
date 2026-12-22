@@ -12,12 +12,9 @@ const destination = (kind: "success"|"error", message: string) => `/account/prof
 
 export async function updateProfileAction(form: FormData) {
   const { profile } = await requireProfile(["customer","employee","admin"]);
-  const customerType = String(form.get("customer_type") ?? profile.customer_type ?? "individual");
-  if (!["individual","company"].includes(customerType)) redirect(destination("error","Invalid customer type."));
   const payload = {
     full_name: text(form,"full_name",160), phone: text(form,"phone",60),
     country_code: (text(form,"country_code",2) ?? "BD").toUpperCase(), country_name: text(form,"country_name",100),
-    customer_type: customerType, company_name: customerType === "company" ? text(form,"company_name",200) : null,
     updated_at: new Date().toISOString(),
   };
   if (!payload.full_name) redirect(destination("error","Name is required."));

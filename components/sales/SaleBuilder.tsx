@@ -27,7 +27,9 @@ import { QUOTATION_STOCK_SAVED } from "@/lib/inventory/quotation-stock";
 import type { QuotationSaleInitial } from "@/lib/quotations/sale-conversion-types";
 import { roundMoney } from "@/lib/validation/numbers";
 
-type Customer = CustomerSearchOption;
+import { billingTitle, billingContact, type BillingRecord } from "@/lib/customers/billing";
+
+type Customer = CustomerSearchOption & { billing?: BillingRecord | null };
 type Product = SalePickerProduct;
 type Variation = { id:string; product_id:string; name:string|null; sku:string; regular_price:number|null; sale_price:number|null };
 type Balance = { product_id:string; variation_id:string|null; warehouse_id:string; available:number };
@@ -104,7 +106,15 @@ export function SaleBuilder({
     setBlockedStockPopupRow(stockPopup.current ? "" : row.key);
   }
 
+  function deliveryFor(id: string) {
+    const bill = customers.find(item => item.id === id)?.billing?.main;
+    if (bill?.address_line && bill.city && bill.phone) return "";
+    return addresses.find(address => address.profile_id === id && address.is_default_shipping)?.id ?? "";
+  }
   const customer = customers.find((item) => item.id === customerId);
+  const [personal, setPersonal] = useState(false);
+  const identity = personal ? customer?.billing?.personal : customer?.billing?.main;
+  const addressKey = customerId + (personal ? ":personal" : ":primary");
   const customerAddresses = addresses.filter((item) => item.profile_id === customerId);
   const validProductIds = useMemo(() => new Set(products.map((product) => product.id)), [products]);
   const selected = useMemo(() => rows.map((row) => {
@@ -155,23 +165,46 @@ export function SaleBuilder({
         selectedCustomerId={customerId}
         locked={Boolean(initialQuotation || initialSale)}
         onSelectionChange={(selectedCustomer) => {
+          setPersonal(false);
           setCustomerId(selectedCustomer?.id ?? "");
-          setAddressId(selectedCustomer ? addresses.find((address) => address.profile_id === selectedCustomer.id && address.is_default_shipping)?.id ?? "" : "");
+          setAddressId(selectedCustomer ? deliveryFor(selectedCustomer.id) : "");
           setBillingAddressId("");
         }}
         fieldClassName={field}
       />
       <label className="text-sm font-semibold">Sales source<select name="sales_source" defaultValue={initialSale?.salesSource} disabled={Boolean(initialSale)} className={field}>{["website","facebook","whatsapp","phone","email","direct_office","existing_customer","sales_representative","referral","other"].map((item)=><option key={item} value={item}>{item.replaceAll("_"," ")}</option>)}</select></label>
       <label className="text-sm font-semibold">Expected delivery<input name="expected_delivery_date" type="date" value={expectedDeliveryDate} disabled={Boolean(initialSale)} onChange={(event)=>setExpectedDeliveryDate(event.target.value)} className={field}/></label>
+      {!initialSale && identity && <div className="grid items-center gap-3 rounded-xl border border-indigo-100 bg-indigo-50/70 p-4 text-sm text-slate-900 lg:col-span-3 lg:grid-cols-[minmax(200px,1fr)_2fr]">
+        {customer?.billing?.personal ? <label className="font-semibold">Bill this purchase to
+          <select className="mt-1 block w-full rounded-lg border border-slate-300 bg-white p-2" name="billing_identity"
+            value={personal ? "personal" : "primary"} onChange={event => {
+              const next = event.target.value === "personal";
+              setPersonal(next);
+              setBillingAddressId("");
+              setAddressId(next ? "" : deliveryFor(customerId));
+            }}>
+            <option value="primary">Company · {customer.billing.main.company_name}</option>
+            <option value="personal">Personal · {customer.billing.personal.full_name}</option>
+          </select>
+        </label> : <p className="font-semibold">{identity.company_name ? "Company" : "Individual"} billing</p>}
+        <div className="min-w-0 [overflow-wrap:anywhere]">
+          <strong className="text-base">{billingTitle(identity)}</strong>
+          {billingContact(identity) && <p>Contact Person · {billingContact(identity)}</p>}
+          <p>{[identity.phone,identity.email].filter(Boolean).join(" · ")}</p>
+          <p>{identity.address_line ? [identity.address_line,identity.city,identity.region,identity.postal_code,identity.country].filter(Boolean).join(", ") : "Uses the sale address"}</p>
+        </div>
+      </div>}
       <label className="text-sm font-semibold">Warehouse<select name="warehouse_id" value={warehouseId} disabled={Boolean(initialSale)} onChange={(event)=>setWarehouseId(event.target.value)} className={field} required>{warehouses.map((item)=><option key={item.id} value={item.id}>{item.code} · {item.name}</option>)}</select>{initialSale ? <input type="hidden" name="warehouse_id" value={warehouseId}/> : null}</label>
       <label className="text-sm font-semibold">Delivery address<select name="address_id" value={addressId} disabled={Boolean(initialSale)} onChange={(event)=>setAddressId(event.target.value)} className={field}><option value="">{initialSale?.shippingAddressLabel || "Enter below"}</option>{customerAddresses.map((item)=><option key={item.id} value={item.id}>{item.recipient_name}, {item.address_line_1}</option>)}</select></label>
-      <label className="text-sm font-semibold">Billing address<select name="billing_address_id" value={billingAddressId} disabled={Boolean(initialSale)} onChange={(event)=>setBillingAddressId(event.target.value)} className={field}><option value="">{initialSale?.billingAddressLabel || "Same as delivery"}</option>{customerAddresses.map((item)=><option key={item.id} value={item.id}>{item.recipient_name}, {item.address_line_1}</option>)}</select></label>
+      <label className="text-sm font-semibold">Billing address<select name="billing_address_id" value={billingAddressId} disabled={Boolean(initialSale) || personal} onChange={(event)=>setBillingAddressId(event.target.value)} className={field}><option value="">{initialSale?.billingAddressLabel || (identity?.address_line ? "Use billing identity address" : "Same as delivery")}</option>{customerAddresses.map((item)=><option key={item.id} value={item.id}>{item.recipient_name}, {item.address_line_1}</option>)}</select></label>
       {!addressId && !initialSale ? <>
-        <input key={`${customerId}:name`} name="recipient_name" placeholder="Recipient name" defaultValue={customer?.full_name ?? ""} className={field} required/>
-        <input key={`${customerId}:phone`} name="phone" placeholder="Phone" defaultValue={customer?.phone ?? ""} className={field} required/>
-        <input name="address_line_1" placeholder="Delivery address" className={field} required/>
-        <input name="city" placeholder="City" className={field} required/>
-        <input name="country_code" defaultValue="BD" maxLength={2} className={field} required/>
+        <input key={`${addressKey}:name`} name="recipient_name" placeholder="Recipient name" defaultValue={identity ? identity.full_name || identity.company_name || "" : customer?.full_name ?? ""} className={field} required/>
+        <input key={`${addressKey}:phone`} name="phone" placeholder="Phone" defaultValue={identity ? identity.phone ?? "" : customer?.phone ?? ""} className={field} required/>
+        <input key={addressKey + "address"} defaultValue={identity?.address_line ?? ""} name="address_line_1" placeholder="Delivery address" className={field} required/>
+        <input key={addressKey + "city"} defaultValue={identity?.city ?? ""} name="city" placeholder="City" className={field} required/>
+        <input key={addressKey + "region"} name="region" placeholder="Region" className={field} defaultValue={identity?.region ?? ""}/>
+        <input key={addressKey + "postal"} name="postal_code" placeholder="Postal code" className={field} defaultValue={identity?.postal_code ?? ""}/>
+        <input key={addressKey + "country"} name="country_code" defaultValue={identity?.country?.length === 2 ? identity.country : "BD"} maxLength={2} className={field} required/>
       </> : null}
     </section>
 

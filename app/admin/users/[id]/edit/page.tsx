@@ -1,6 +1,8 @@
 import { notFound } from "next/navigation";
 import { connection } from "next/server";
 
+import { BillingEditor } from "@/components/customers/BillingEditor";
+import { customerBilling } from "@/lib/customers/billing-server";
 import { DashboardShell } from "@/components/dashboard/Shell";
 import { isAccountPortal } from "@/lib/auth/portals";
 import { requireProfile } from "@/lib/auth/session";
@@ -18,41 +20,27 @@ export default async function EditCustomerPage({ params, searchParams }: { param
   const [{ id }, message] = await Promise.all([params, searchParams]);
   if (!/^[0-9a-f-]{36}$/i.test(id)) notFound();
   const db = createSupabaseAdminClient();
-  const { data: customer, error } = await db.from("profiles").select("id,role,email,full_name,company_name,customer_type,phone,alternate_phone,country,country_name,country_code,address_line,city,region,postal_code").eq("id", id).is("archived_at", null).maybeSingle();
+  const { data: customer, error } = await db.from("profiles").select("id,role,email").eq("id", id).is("archived_at", null).maybeSingle();
   if (error) throw new Error("Unable to load profile information.");
   if (!customer || !isAccountPortal(customer.role)) notFound();
   const isCustomer = customer.role === "customer";
-  const [{ data: addresses, error: addressError }, auth] = await Promise.all([
+  const [{ data: addresses, error: addressError }, auth, record] = await Promise.all([
     db.from("customer_addresses").select("id,profile_id,recipient_name,phone,alternate_phone,address_line_1,address_line_2,area,city,region,postal_code,country_code,delivery_instructions,map_label,is_default_shipping").eq("profile_id", id).order("updated_at", { ascending: false }),
-    db.auth.admin.getUserById(id),
+    db.auth.admin.getUserById(id), customerBilling(id),
   ]);
   if (addressError) throw new Error("Unable to load customer addresses.");
   const phoneIsAuthIdentity = !auth.error && Boolean(auth.data.user?.phone);
   const phoneEditUnavailable = Boolean(auth.error || !auth.data.user || phoneIsAuthIdentity);
   const saveProfile = saveUserProfileAction.bind(null, id);
 
-  return <DashboardShell admin title={isCustomer ? "Edit Customer" : "Edit profile"} subtitle="Update account contact details and saved addresses.">
+  return <DashboardShell admin title={isCustomer ? "Edit Customer" : "Edit profile"} subtitle="Manage the customer’s billing identity, contact information and saved delivery addresses.">
     <div className="mb-4 flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-blue-200 bg-blue-50 p-4 text-sm text-blue-950">
       <p>{isCustomer ? "Edit Business Categories and District on the customer detail page." : "These profile details are shared across this account’s portals."}</p>
       <a href={`/admin/users/${id}`} className="rounded-lg border border-blue-300 bg-white px-3 py-2 font-semibold hover:bg-blue-100">Cancel and return</a>
     </div>
     {message.error ? <p role="alert" className="mb-4 rounded-xl border border-red-300 bg-red-50 p-4 text-sm font-medium text-red-950">{message.error}</p> : null}
     <form action={saveProfile} className="rounded-2xl border bg-[var(--surface)] p-5 shadow-sm sm:p-6">
-      <h2 className="text-xl font-bold">{isCustomer ? "Customer profile" : "Account profile"}</h2>
-      <p className="mt-1 text-sm text-[var(--muted-text)]">Change only what needs correction. Unchanged fields are not written again.</p>
-      <div className="mt-5 grid gap-4 sm:grid-cols-2">
-        <label className={label}>Full Name<input name="full_name" defaultValue={customer.full_name ?? ""} maxLength={160} className={field} /></label>
-        <label className={label}>Company Name<input name="company_name" defaultValue={customer.company_name ?? ""} maxLength={200} className={field} /></label>
-        <label className={label}>Customer Type<select name="customer_type" defaultValue={customer.customer_type ?? ""} className={field}><option value="">Not specified</option><option value="individual">Individual</option><option value="company">Company</option></select></label>
-        <label className={label}>Phone Number<input name="phone" type="tel" defaultValue={customer.phone ?? ""} maxLength={60} required={Boolean(customer.phone)} disabled={phoneEditUnavailable} className={field} />{phoneEditUnavailable ? <span className="mt-1 block text-xs font-normal text-amber-800">This phone is tied to authentication or Auth status is unavailable; it cannot be changed here safely.</span> : null}</label>
-        <label className={label}>Alternate Phone<input name="alternate_phone" type="tel" defaultValue={customer.alternate_phone ?? ""} maxLength={60} className={field} /></label>
-        <div className={label}>Email Address<div className={`${field} bg-slate-50 text-slate-600`} aria-label="Email address, read only">{customer.email ?? "Not set"}</div><p className="mt-1 text-xs font-normal text-slate-600">Email editing is excluded from V1 to keep Supabase Auth and profile email synchronized.</p></div>
-        <label className={label}>Country<input name="country" defaultValue={customer.country ?? customer.country_name ?? customer.country_code ?? ""} maxLength={100} className={field} /></label>
-        <label className={`${label} sm:col-span-2`}>Address Line<input name="address_line" defaultValue={customer.address_line ?? ""} maxLength={300} className={field} /></label>
-        <label className={label}>City<input name="city" defaultValue={customer.city ?? ""} maxLength={120} className={field} /></label>
-        <label className={label}>Region / District<input name="region" defaultValue={customer.region ?? ""} maxLength={120} className={field} /><span className="mt-1 block text-xs font-normal text-slate-600">This is the existing profile region; structured Phase 1 District is edited separately.</span></label>
-        <label className={label}>Postal Code<input name="postal_code" defaultValue={customer.postal_code ?? ""} maxLength={30} className={field} /></label>
-      </div>
+      <BillingEditor record={record} loginEmail={customer.email} authPhone={phoneEditUnavailable} />
       <div className="mt-6 flex flex-wrap gap-3"><button type="submit" className="rounded-xl bg-[var(--primary)] px-5 py-3 font-bold text-[var(--primary-foreground)]">Save Changes</button><a href={`/admin/users/${id}`} className="rounded-xl border px-5 py-3 font-semibold">Cancel</a></div>
     </form>
 

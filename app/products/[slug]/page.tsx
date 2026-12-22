@@ -17,6 +17,7 @@ import { startConversationAction } from "@/app/account/messages/actions";
 import { getCurrentProfile } from "@/lib/auth/session";
 import { customerContactEmail } from "@/lib/auth/powersemi-credentials";
 import { readEpsProductSelection } from "@/lib/orders/eps-product-checkout";
+import { checkoutBillingChoice } from "@/lib/customers/billing-server";
 import { shippingContact } from "@/lib/orders/quick-shipping";
 import { availableEpsGateway } from "@/lib/payments/eps-server";
 import { createSupabaseAdminClient } from "@/lib/supabase/admin";
@@ -77,7 +78,7 @@ export default async function PublicProductDetailPage({ params, searchParams }: 
         .eq("profile_id", profile.id).order("is_default_shipping", { ascending: false }).order("created_at");
       if (!error) eps = {
         operationId: randomUUID(), signedIn: true, testMode: gateway.test_mode, email: customerContactEmail(profile.email, user?.email),
-        ...shippingContact(profile), addresses: addresses ?? [],
+        ...shippingContact(profile), billing: await checkoutBillingChoice(profile.id), addresses: addresses ?? [],
       };
     }
   }

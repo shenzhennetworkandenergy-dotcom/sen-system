@@ -10,8 +10,6 @@ export const customerAddressEditFields = [
   "area", "city", "region", "postal_code", "country_code", "delivery_instructions", "map_label",
 ] as const;
 
-type CustomerEditField = (typeof customerEditFields)[number];
-
 export function normalizeCustomerEdit(input: Record<string, unknown>, options: { allowEmptyPhone?: boolean } = {}) {
   const checked = normalizeProfileInput(Object.fromEntries(
     ["full_name", "company_name", "phone", "alternate_phone", "address_line", "city", "region", "postal_code"]
@@ -23,7 +21,7 @@ export function normalizeCustomerEdit(input: Record<string, unknown>, options: {
   if (customerType && customerType !== "individual" && customerType !== "company") throw new Error("Choose Individual or Company.");
   if (!checked.full_name && !checked.company_name) throw new Error("Enter a full name or company name.");
   if (!checked.phone && !options.allowEmptyPhone) throw new Error("Enter a phone number.");
-  return { ...checked, customer_type: customerType || null, country: country || null };
+  return { ...checked, customer_type: checked.company_name ? "company" : "individual", country: country || null };
 }
 
 export function changedCustomerFields(current: Record<string, unknown>, next: ReturnType<typeof normalizeCustomerEdit>) {

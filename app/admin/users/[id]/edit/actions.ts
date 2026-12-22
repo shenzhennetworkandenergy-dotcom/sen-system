@@ -5,7 +5,9 @@ import { redirect } from "next/navigation";
 
 import { requireProfile } from "@/lib/auth/session";
 import { isAccountPortal } from "@/lib/auth/portals";
-import { changedCustomerAddressFields, changedCustomerFields, customerAddressEditFields, customerEditFields, normalizeCustomerEdit, rejectUnexpectedCustomerFields } from "@/lib/customers/edit";
+import { changedCustomerAddressFields, customerAddressEditFields, rejectUnexpectedCustomerFields } from "@/lib/customers/edit";
+import { billingFields, billingInputName, readBillingIdentity } from "@/lib/customers/billing";
+import { customerBilling } from "@/lib/customers/billing-server";
 import { addressFromForm, uuid } from "@/lib/orders/validation";
 import { createSupabaseAdminClient } from "@/lib/supabase/admin";
 
@@ -13,31 +15,33 @@ const editPath = (customerId: string) => `/admin/users/${customerId}/edit`;
 const failure = (customerId: string, message: string) => `${editPath(customerId)}?error=${encodeURIComponent(message)}`;
 
 export async function saveUserProfileAction(profileId: string, form: FormData) {
-  await requireProfile(["admin"]);
+  const { profile } = await requireProfile(["admin"]);
   const id = uuid(profileId, "Profile");
   const db = createSupabaseAdminClient();
-  const { data: target, error: lookupError } = await db.from("profiles").select("id,role,full_name,company_name,customer_type,phone,alternate_phone,country,country_name,country_code,address_line,city,region,postal_code").eq("id", id).is("archived_at", null).maybeSingle();
+  const { data: target, error: lookupError } = await db.from("profiles").select("id,role,updated_at").eq("id", id).is("archived_at", null).maybeSingle();
   if (lookupError || !target || !isAccountPortal(target.role)) redirect(failure(id, "This account could not be verified."));
-  let patch: Record<string, string | null>;
+  const record = await customerBilling(id);
   try {
-    rejectUnexpectedCustomerFields(form.keys(), customerEditFields);
-    const input = Object.fromEntries(customerEditFields.map((field) => [field, form.get(field) ?? target[field] ?? ""]));
-    const next = normalizeCustomerEdit(input, { allowEmptyPhone: !target.phone });
-    patch = changedCustomerFields(target, next);
-    if (patch.phone) {
-      const auth = await db.auth.admin.getUserById(id);
-      if (auth.error || !auth.data.user || auth.data.user.phone) throw new Error("Phone is an authentication identifier for this account and cannot be edited here.");
-    }
+    const dual = form.get("keep_personal") === "on";
+    const allowed = ["revision", "keep_personal", "retire_personal",
+      ...billingFields(false).map(key => billingInputName(key, false)),
+      ...(dual ? billingFields(true).map(key => billingInputName(key, true)) : [])];
+    rejectUnexpectedCustomerFields(form.keys(), allowed);
+    const main = readBillingIdentity(form, false);
+    const personal = dual ? readBillingIdentity(form, true) : null;
+    if (record.main.phone && !main.phone) throw new Error("Enter a phone number.");
+    if (personal && !main.company_name) throw new Error("Add a company before enabling personal purchases.");
+    if (record.personal && !personal && form.get("retire_personal") !== "on") throw new Error("Confirm the change to personal billing.");
+    if (form.get("revision") !== String(record.revision)) throw new Error("The billing details have changed. Refresh before saving.");
+    const { error } = await db.rpc("admin_save_billing_identity", {
+      actor_id: profile.id, target_id: id, expected_role: target.role, expected_revision: record.revision,
+      expected_updated_at: target.updated_at, main_details: main, personal_details: personal,
+    });
+    if (error) throw new Error(error.message.includes("Profile changed") ? "The profile has changed. Refresh before saving." : "Unable to save billing information.");
   } catch (error) {
-    redirect(failure(id, error instanceof Error ? error.message : "Invalid profile information."));
+    redirect(failure(id, error instanceof Error ? error.message : "Invalid billing information."));
   }
-  if (Object.keys(patch).length) {
-    const { data, error } = await db.from("profiles").update({ ...patch, updated_at: new Date().toISOString() }).eq("id", id).eq("role", target.role).is("archived_at", null).select("id").maybeSingle();
-    if (error || !data) {
-      console.error("Admin profile update failed", { code: error?.code, message: error?.message });
-      redirect(failure(id, "Unable to save profile changes."));
-    }
-  }
+  revalidatePath("/admin/sales/new");
   revalidatePath(`/admin/users/${id}`);
   revalidatePath("/admin/users");
   redirect(`/admin/users/${id}?success=${encodeURIComponent(target.role === "customer" ? "Customer information updated." : "Profile information updated.")}`);

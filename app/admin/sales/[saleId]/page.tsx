@@ -3,6 +3,7 @@ import { notFound } from "next/navigation";
 import { randomUUID } from "node:crypto";
 import Link from "next/link";
 
+import { billingContact, billingTitle } from "@/lib/customers/billing";
 import { DashboardShell } from "@/components/dashboard/Shell";
 import { SaleLineEditor } from "@/components/sales/SaleLineEditor";
 import { SalePaymentForm } from "@/components/sales/SalePaymentForm";
@@ -91,7 +92,7 @@ export default async function SaleDetail({
   const canSendSaleDocuments = order.status !== "cancelled" && canSendWhatsapp;
   const paymentOperationId = randomUUID();
   const commercialTermsOperationId = randomUUID();
-  const customer = order.customer as {
+  const customer = (order.billing_identity_snapshot ?? order.customer) as {
     full_name: string | null;
     email: string;
     phone: string | null;
@@ -519,8 +520,8 @@ export default async function SaleDetail({
           <article className="rounded-xl border bg-[var(--surface)] p-4">
             <h2 className="font-bold">Customer</h2>
             <p className="mt-2">
-              <b>{customer.full_name || customer.email}</b><br />
-              {customer.company_name}<br />
+              <b>{billingTitle(customer)}</b><br />
+              {billingContact(customer) && <>Contact Person · {billingContact(customer)}<br /></>}
               {customer.email}<br />
               {customer.phone}
             </p>

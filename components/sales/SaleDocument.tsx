@@ -2,6 +2,7 @@ import Image from "next/image";
 import { notFound } from "next/navigation";
 import { connection } from "next/server";
 
+import { billingAddress, billingContact, billingTitle, type BillingSnapshot } from "@/lib/customers/billing";
 import { PrintDocumentButton } from "@/components/sales/PrintDocumentButton";
 import { DocumentBankDetails } from "@/components/documents/DocumentBankDetails";
 import { WhatsappDocumentButton } from "@/components/whatsapp/WhatsappDocumentButton";
@@ -15,6 +16,7 @@ import { readDocumentBankDetails } from "@/lib/documents/bank-details";
 import { canSendCompanyWhatsapp } from "@/lib/whatsapp/messages";
 
 type Snapshot = {
+  billing_identity?: BillingSnapshot;
   order: Record<string, unknown>;
   customer: Record<string, unknown>;
   items: Record<string, unknown>[];
@@ -95,6 +97,8 @@ function AddressBlock({
   title,
   name,
   company,
+  contact,
+  recipient,
   email,
   phone,
   lines,
@@ -102,6 +106,8 @@ function AddressBlock({
   title: string;
   name: string;
   company?: string;
+  contact?: string | null;
+  recipient?: string;
   email?: string;
   phone?: string;
   lines?: string[];
@@ -112,6 +118,8 @@ function AddressBlock({
         {title}
       </p>
       <p className="mt-2 text-sm font-black">{name}</p>
+      {contact && <p className="text-xs"><strong>Contact Person:</strong> {contact}</p>}
+      {recipient && <p className="text-xs"><strong>Recipient:</strong> {recipient}</p>}
       {company ? <p className="text-xs">{company}</p> : null}
       {lines?.filter(Boolean).map((line) => (
         <p key={line} className="text-xs leading-5 text-slate-700">
@@ -127,7 +135,7 @@ function AddressBlock({
 async function loadDraftInvoice(saleId: string, customerId: string) {
   const db = createSupabaseAdminClient();
   const { data: sale, error } = await db.from("sales_orders").select(
-    "order_number,created_at,updated_at,currency,subtotal,discount_amount,shipping_amount,service_amount,tax_amount,total_amount,billing_address_snapshot,shipping_address_snapshot,customer:profiles!sales_orders_customer_profile_id_fkey(full_name,email,phone,company_name),items:sales_order_items(id,product_name_snapshot,sku_snapshot,brand_snapshot,model_number_snapshot,quantity,unit_price,line_discount,line_total)",
+    "order_number,created_at,updated_at,currency,subtotal,discount_amount,shipping_amount,service_amount,tax_amount,total_amount,billing_identity_snapshot,billing_address_snapshot,shipping_address_snapshot,customer:profiles!sales_orders_customer_profile_id_fkey(full_name,email,phone,company_name),items:sales_order_items(id,product_name_snapshot,sku_snapshot,brand_snapshot,model_number_snapshot,quantity,unit_price,line_discount,line_total)",
   ).eq("id", saleId).eq("customer_profile_id", customerId).eq("status", "draft")
     .order("created_at", { referencedTable: "items" }).order("id", { referencedTable: "items" }).maybeSingle();
   if (error || !sale) return null;
@@ -137,7 +145,7 @@ async function loadDraftInvoice(saleId: string, customerId: string) {
     document_number: order.order_number,
     created_at: order.created_at,
     status: "draft",
-    snapshot: { order, customer: customer ?? {}, items, serials: [], generated_at: order.updated_at },
+    snapshot: { order, billing_identity: order.billing_identity_snapshot, customer: customer ?? {}, items, serials: [], generated_at: order.updated_at },
   };
 }
 
@@ -193,14 +201,16 @@ export default async function SaleDocument({
     order.discount_amount,
   );
   const customer = snapshot.customer;
+  const identity = snapshot.billing_identity;
   const address = (order.shipping_address_snapshot ?? {}) as Record<
     string,
     unknown
   >;
-  const billing = (order.billing_address_snapshot ?? address) as Record<
-    string,
-    unknown
-  >;
+  const originalBilling = (order.billing_address_snapshot ?? address) as Record<string, unknown>;
+  const billing = identity ? billingAddress(identity, originalBilling) : originalBilling;
+  const recipient = text(address.recipient_name).trim();
+  const separateRecipient = !!identity && !!recipient && ![identity.full_name,identity.company_name]
+    .some(value => value?.trim().toLowerCase() === recipient.toLowerCase());
   let canSendWhatsapp = false;
   const whatsappKind = data.document_type === "invoice" || data.document_type === "delivery_challan" ? data.document_type : null;
   if (context && whatsappKind && data.status === "generated" && canSendCompanyWhatsapp(context.profile, context.permissions)) {
@@ -219,7 +229,7 @@ export default async function SaleDocument({
     Number(order.total_amount ?? 0) - paidAmount,
     0,
   );
-  const customerName = text(
+  const customerName = identity ? billingTitle(identity) : text(
     customer.full_name ?? customer.company_name ?? customer.email,
     "Customer",
   );
@@ -274,20 +284,23 @@ export default async function SaleDocument({
                 <section className="grid grid-cols-2 gap-8 px-6 py-4">
                   <AddressBlock
                     title="Billed to"
-                    name={text(
+                    name={identity ? customerName : text(
                       billing.recipient_name ??
                         customer.full_name ??
                         customer.email,
                       "Customer",
                     )}
-                    company={text(customer.company_name)}
-                    email={text(customer.email)}
-                    phone={text(billing.phone ?? customer.phone)}
+                    company={identity ? undefined : text(customer.company_name)}
+                    contact={identity && billingContact(identity)}
+                    email={text(identity ? identity.email : customer.email)}
+                    phone={text(identity ? identity.phone ?? billing.phone : billing.phone ?? customer.phone)}
                     lines={addressLines(billing)}
                   />
                   <AddressBlock
                     title="Ship to"
-                    name={text(address.recipient_name, "Customer")}
+                    name={identity ? customerName : text(address.recipient_name, "Customer")}
+                    contact={identity && billingContact(identity)}
+                    recipient={separateRecipient ? recipient : undefined}
                     phone={text(address.phone)}
                     lines={addressLines(address)}
                   />

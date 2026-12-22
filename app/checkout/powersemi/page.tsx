@@ -7,6 +7,7 @@ import { lastCustomerLoginMethod } from "@/lib/auth/customer-login-method";
 import { customerContactEmail } from "@/lib/auth/powersemi-credentials";
 import { getPublicProduct } from "@/lib/catalog/products";
 import { epsProductTotal } from "@/lib/orders/eps-product-checkout";
+import { checkoutBillingChoice } from "@/lib/customers/billing-server";
 import { shippingContact } from "@/lib/orders/quick-shipping";
 import { checkoutIntentSecret, openPowerSemiIntent, powerSemiCookieName, powerSemiResumePath } from "@/lib/orders/powersemi-checkout";
 import { getPaymentOrigin } from "@/lib/payments/eps-config";
@@ -79,7 +80,7 @@ export default async function PowerSemiCheckout({searchParams}: {searchParams: P
     {priceChanged ? <p role="status" className="mt-3">The price changed. Review the updated total before continuing to EPS.</p> : null}
     <input type="hidden" form={epsProductFormId} name="quantity" value={intent.quantity} />
     <EpsProductOrderForm
-      details={{ operationId: intent.id, signedIn: true, testMode: gateway.test_mode, email: customerContactEmail(profile.email, user.email), ...shippingContact(profile), addresses: addresses ?? [] }}
+      details={{ operationId: intent.id, signedIn: true, testMode: gateway.test_mode, email: customerContactEmail(profile.email, user.email), ...shippingContact(profile), billing: await checkoutBillingChoice(profile.id), addresses: addresses ?? [] }}
       selection={{ quantity: intent.quantity, variationId: null }}
       total={currentTotal}
       action={continuePowerSemiCheckout.bind(null, intent.id, currentTotal)}
