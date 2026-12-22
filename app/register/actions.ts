@@ -15,6 +15,12 @@ import { createSupabaseAdminClient } from "@/lib/supabase/admin";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
 import { safeEpsProductResume } from "@/lib/orders/eps-product-checkout";
 
+function initialBilling(form: FormData) {
+  const company = String(form.get("company_name") ?? "").trim();
+  if (company.length > 200 || /[\r\n]/.test(company)) return null;
+  return { company_name: company || null, customer_type: company ? "company" : "individual" };
+}
+
 export type RegistrationState = {
   error?: string;
   phoneToVerify?: string;
@@ -56,6 +62,8 @@ export async function registerPowerSemiAccount(formData: FormData) {
   if (lookup.error) fail("এখন অ্যাকাউন্ট তৈরি করা যাচ্ছে না। একটু পরে আবার চেষ্টা করুন।");
   if (lookup.data) fail("এই ইউজারনেমটি ব্যবহৃত হচ্ছে। অন্য একটি বেছে নিন।");
 
+  const billing = initialBilling(formData);
+  if (!billing) return fail("প্রতিষ্ঠানের নাম ২০০ অক্ষরের মধ্যে লিখুন।");
   const email = `${randomUUID()}${powerSemiAuthDomain}`;
   const identity = customerPinIdentity({ email });
   const authPassword = pin && identity ? customerPinPassword(identity, pin) : password;
@@ -63,6 +71,7 @@ export async function registerPowerSemiAccount(formData: FormData) {
     email,
     email_confirm: true,
     password: authPassword,
+    user_metadata: { full_name: name, ...billing },
     app_metadata: { powersemi_username: username, powersemi_owner_name: name },
   });
   if (error) {
@@ -88,12 +97,16 @@ export async function registerWithEmail(formData: FormData) {
   const supabase = await createSupabaseServerClient();
   const email = String(formData.get("email") ?? "").trim();
   const password = String(formData.get("password") ?? "");
+  const billing = initialBilling(formData);
+  if (!billing) {
+    query.set("error","Enter a company name of up to 200 characters.");
+    redirect(`/register?${query}`);
+  }
   const metadata = {
     full_name: formData.get("full_name"),
     phone: formData.get("phone"),
     country: formData.get("country"),
-    customer_type: formData.get("customer_type"),
-    company_name: formData.get("company_name"),
+    ...billing,
   };
   let authPassword = password;
   if (customerPinEnabled()) {
@@ -122,6 +135,8 @@ export async function registerAction(_previous: RegistrationState, formData: For
   const phone = normalizeAccountPhone(formData.get("phone"));
   if (!phone) return { error: "সঠিক মোবাইল নম্বর লিখুন।" };
 
+  const billing = initialBilling(formData);
+  if (!billing) return { error: "প্রতিষ্ঠানের নাম ২০০ অক্ষরের মধ্যে লিখুন।" };
   const fullName = String(formData.get("full_name") ?? "").trim();
   if (!fullName || fullName.length > 200) return { error: "আপনার পুরো নাম লিখুন।" };
 
@@ -142,7 +157,7 @@ export async function registerAction(_previous: RegistrationState, formData: For
         full_name: fullName,
         phone,
         country: "Bangladesh",
-        customer_type: "individual",
+        ...billing,
       },
     },
   });

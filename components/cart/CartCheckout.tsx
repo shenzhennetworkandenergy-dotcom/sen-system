@@ -18,7 +18,7 @@ export type CartLine = {
 const currency = new Intl.NumberFormat("en-BD", { style: "currency", currency: "BDT", maximumFractionDigits: 2 });
 
 export function CartCheckout({
-  items, checkoutAction, updateAction, addresses, email, phone, eps, codEnabled, operationId, shippingForm,
+  items, checkoutAction, updateAction, addresses, email, phone, eps, codEnabled, operationId, shippingForm, billing,
 }: {
   items: CartLine[];
   checkoutAction: (data: FormData) => Promise<void>;
@@ -30,6 +30,7 @@ export function CartCheckout({
   codEnabled: boolean;
   operationId: string;
   shippingForm: ReactNode;
+  billing?: import("@/lib/customers/billing").BillingChoice;
 }) {
   const [checkedIds, setCheckedIds] = useState<Set<string>>(() => new Set());
   const selected = items.filter((item) => checkedIds.has(item.id));
@@ -85,7 +86,7 @@ export function CartCheckout({
         </p>
         {!selected.length ? <p className="mt-2 text-sm text-slate-600">Select the items you want to order.</p> : null}
         {addresses.length ? (
-          <CheckoutConfirmation action={checkoutAction} addresses={addresses} email={email} phone={phone}
+          <CheckoutConfirmation billing={billing} action={checkoutAction} addresses={addresses} email={email} phone={phone}
             eps={eps} codEnabled={codEnabled} selectedItemIds={selected.map((item) => item.id)} operationId={operationId} total={total} />
         ) : shippingForm}
       </aside>

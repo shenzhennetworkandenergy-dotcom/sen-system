@@ -42,6 +42,7 @@ export async function createBasicCustomerRecord(
     user_metadata: {
       full_name: input.fullName,
       company_name: input.companyName,
+      customer_type: input.companyName ? "company" : "individual",
       email: input.email,
       phone: input.phone,
       role: "customer",
@@ -66,6 +67,7 @@ export async function createBasicCustomerRecord(
     .update({
       full_name: input.fullName,
       company_name: input.companyName,
+      customer_type: input.companyName ? "company" : "individual",
       email: input.email,
       phone: input.phone,
       role: "customer",

@@ -20,6 +20,7 @@ function suggestPassword(phone: string) {
 export function RegistrationForm({ next, pinEnabled }: { next: string | null; pinEnabled: boolean }) {
   const [state, register, registering] = useActionState(registerAction, {});
   const [verification, verify, verifying] = useActionState(verifyRegistrationAction, {});
+  const [company, setCompany] = useState("");
   const [fullName, setFullName] = useState("");
   const [phone, setPhone] = useState("");
   const [password, setPassword] = useState("");
@@ -49,6 +50,11 @@ export function RegistrationForm({ next, pinEnabled }: { next: string | null; pi
       <label className="font-semibold">
         পুরো নাম
         <input name="full_name" autoComplete="name" maxLength={200} required className={field} value={fullName} onChange={(event) => setFullName(event.target.value)} />
+      </label>
+      <label className="font-semibold">
+        প্রতিষ্ঠানের নাম (ঐচ্ছিক)
+        <input name="company_name" autoComplete="organization" maxLength={200} className={field} value={company} onChange={event => setCompany(event.target.value)} />
+        <span className="mt-1 block text-sm font-normal text-[var(--muted-text)]">{company.trim() ? "বিল প্রতিষ্ঠানের নামে হবে। আপনার নাম যোগাযোগের ব্যক্তি হিসেবে থাকবে।" : "খালি রাখলে বিল আপনার নিজের নামে হবে।"}</span>
       </label>
       <label className="font-semibold">
         ফোন নম্বর

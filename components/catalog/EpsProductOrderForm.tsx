@@ -2,6 +2,7 @@
 
 import { useActionState, useEffect, useRef, useState } from "react";
 import type { EpsProductCheckoutState } from "@/app/products/[slug]/eps-actions";
+import { BillingChoiceField } from "@/components/customers/BillingChoiceField";
 import { QuickShippingFields } from "@/components/orders/QuickShippingFields";
 import { OrderNowButton } from "@/components/orders/OrderNowButton";
 import { hasEpsShippingLocation, isValidCheckoutPhone } from "@/lib/orders/checkout-contact";
@@ -10,6 +11,7 @@ import { EpsCheckoutProgress } from "./EpsCheckoutProgress";
 
 export type EpsProductOrderDetails = {
   operationId: string;
+  billing?: import("@/lib/customers/billing").BillingChoice;
   signedIn: boolean;
   testMode: boolean;
   email: string;
@@ -46,7 +48,7 @@ export function EpsProductOrderForm({ details, selection, total, action, express
   const busy = pending || Boolean(checkoutUrl);
   const billingEmail = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(details.email.trim()) ? details.email.trim() : "";
   const needsPhone = ![address?.phone, details.phone].some((value) => value && isValidCheckoutPhone(value));
-  const needsDetails = details.signedIn && (!address || needsPhone);
+  const needsDetails = details.signedIn && (!address || needsPhone || !!details.billing);
   const formRef = useRef<HTMLFormElement>(null);
   const started = useRef(false);
   useEffect(() => {
@@ -82,6 +84,7 @@ export function EpsProductOrderForm({ details, selection, total, action, express
       </div>
       {details.signedIn ? (
         <fieldset className="space-y-3" disabled={busy}>
+          <BillingChoiceField choice={details.billing} />
           {usableAddresses.length ? (
             <label className="block text-sm font-semibold">
               Delivery address

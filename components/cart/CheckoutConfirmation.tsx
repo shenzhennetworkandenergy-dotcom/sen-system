@@ -1,5 +1,6 @@
 "use client";
 
+import { BillingChoiceField } from "@/components/customers/BillingChoiceField";
 import Link from "next/link";
 import { useId, useMemo, useRef, useState } from "react";
 import { useFormStatus } from "react-dom";
@@ -43,6 +44,7 @@ export function CheckoutConfirmation({
   addresses,
   email: initialEmail,
   phone: initialPhone,
+  billing,
   eps = null,
   codEnabled,
   selectedItemIds,
@@ -53,6 +55,7 @@ export function CheckoutConfirmation({
   addresses: CheckoutAddress[];
   email: string;
   phone: string;
+  billing?: import("@/lib/customers/billing").BillingChoice;
   eps?: { testMode: boolean } | null;
   codEnabled: boolean;
   selectedItemIds: string[];
@@ -142,6 +145,7 @@ export function CheckoutConfirmation({
       {selectedItemIds.map((id) => <input key={id} type="hidden" name="selected_item_id" value={id} />)}
       <input type="hidden" name="operation_id" value={operationId} />
       <input type="hidden" name="expected_total" value={total.toFixed(2)} />
+      {online && <BillingChoiceField choice={billing} />}
       <input type="hidden" name="confirmed" value="yes" />
       <label className="block text-sm font-semibold">
         Shipping address

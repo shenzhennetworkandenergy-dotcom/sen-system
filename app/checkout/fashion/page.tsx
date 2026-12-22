@@ -9,6 +9,7 @@ import { hasEpsShippingLocation } from "@/lib/orders/checkout-contact";
 import { epsProductResumePath, epsProductTotal } from "@/lib/orders/eps-product-checkout";
 import { fashionExpressMode, fashionIntentCookie, fashionLocalMode, fashionResumePath, openFashionIntent } from "@/lib/orders/fashion-checkout";
 import { checkoutIntentSecret } from "@/lib/orders/powersemi-checkout";
+import { checkoutBillingChoice } from "@/lib/customers/billing-server";
 import { shippingContact } from "@/lib/orders/quick-shipping";
 import { getPaymentOrigin } from "@/lib/payments/eps-config";
 import { availableEpsGateway, findOpenProductEpsCheckout } from "@/lib/payments/eps-server";
@@ -87,7 +88,7 @@ export default async function FashionCheckout({ searchParams }: { searchParams: 
     <EpsProductOrderForm
       details={{
         operationId: intent.id, signedIn: true, testMode: gateway.test_mode,
-        email: customerContactEmail(profile.email, user.email), ...shippingContact(profile), addresses: saved,
+        email: customerContactEmail(profile.email, user.email), ...shippingContact(profile), billing: await checkoutBillingChoice(profile.id), addresses: saved,
       }}
       selection={{ quantity: intent.quantity, variationId: null }}
       total={currentTotal}

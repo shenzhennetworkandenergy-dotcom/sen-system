@@ -1,4 +1,5 @@
 import "server-only";
+import type { BillingRecord } from "@/lib/customers/billing";
 import {
   mergeRequiredOrderCreationOptions,
   type RequiredOrderCreationOptions,
@@ -15,6 +16,12 @@ function fail(context: string, error: { code?: string; message?: string; details
   if (error) throw new Error(context);
 }
 
+// PostgREST returns the unique reverse relationship as an object.
+function saleCustomer<T extends { billing: unknown }>(row: T) {
+  const billing = (Array.isArray(row.billing) ? row.billing[0] : row.billing) as BillingRecord | null;
+  return { ...row, ...billing?.main, billing };
+}
+
 export async function getOrderCreationOptions(
   actor: CustomerVisibilityActor,
   required?: RequiredOrderCreationOptions,
@@ -24,7 +31,7 @@ export async function getOrderCreationOptions(
   if (required && !customerIdIsVisible(visibleCustomerIds, required.customerId)) {
     throw new Error("Required customer is outside your assigned business categories.");
   }
-  let customerQuery = db.from("profiles").select("id,email,full_name,phone,company_name,status").eq("role", "customer").eq("status", "active").order("full_name").limit(200);
+  let customerQuery = db.from("profiles").select("id,email,full_name,phone,company_name,status,billing:customer_billing_identities!customer_billing_identities_profile_id_fkey(main,personal,revision)").eq("role", "customer").eq("status", "active").order("full_name").limit(200);
   let addressQuery = db.from("customer_addresses").select("*").order("is_default_shipping", { ascending: false }).order("updated_at", { ascending: false }).limit(1000);
   if (visibleCustomerIds !== null) {
     customerQuery = customerQuery.in("id", visibleCustomerIds.length ? visibleCustomerIds : ["00000000-0000-0000-0000-000000000000"]);
@@ -39,7 +46,7 @@ export async function getOrderCreationOptions(
     addressQuery,
   ]);
   for (const [name, result] of Object.entries({ customers, products, variations, balances, warehouses, addresses })) fail(`Unable to load ${name}.`, result.error);
-  const bounded = { customers: customers.data ?? [], products: products.data ?? [], variations: variations.data ?? [], balances: balances.data ?? [], warehouses: warehouses.data ?? [], addresses: addresses.data ?? [] };
+  const bounded = { customers: (customers.data ?? []).map(saleCustomer), products: products.data ?? [], variations: variations.data ?? [], balances: balances.data ?? [], warehouses: warehouses.data ?? [], addresses: addresses.data ?? [] };
   if (!required) return bounded;
 
   const addressIds = [...new Set(required.addressIds)];
@@ -49,7 +56,7 @@ export async function getOrderCreationOptions(
     .filter((variationId): variationId is string => variationId !== null))];
   const exactCustomer = await db
     .from("profiles")
-    .select("id,email,full_name,phone,company_name,status")
+    .select("id,email,full_name,phone,company_name,status,billing:customer_billing_identities!customer_billing_identities_profile_id_fkey(main,personal,revision)")
     .eq("id", required.customerId)
     .eq("role", "customer")
     .eq("status", "active")
@@ -69,7 +76,7 @@ export async function getOrderCreationOptions(
     fail(`Unable to load required ${name}.`, result.error);
   }
   const merged = mergeRequiredOrderCreationOptions(bounded, {
-    customers: exactCustomer.data ? [exactCustomer.data] : [],
+    customers: exactCustomer.data ? [saleCustomer(exactCustomer.data)] : [],
     addresses: exactAddresses.data ?? [],
     products: exactProducts.data ?? [],
     variations: exactVariations.data ?? [],

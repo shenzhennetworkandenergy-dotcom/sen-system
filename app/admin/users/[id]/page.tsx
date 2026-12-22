@@ -1,6 +1,8 @@
 import { notFound } from "next/navigation";
 import { connection } from "next/server";
 
+import { billingTitle, billingContact } from "@/lib/customers/billing";
+import { customerBilling } from "@/lib/customers/billing-server";
 import { DashboardShell } from "@/components/dashboard/Shell";
 import { CustomerClassificationEditor } from "@/components/customers/CustomerClassificationEditor";
 import { customerLoginEmail } from "@/lib/auth/customer-login-credentials";
@@ -35,6 +37,7 @@ export default async function AdminUserDetailPage({ params, searchParams }: { pa
     return <DashboardShell admin title="User detail" subtitle="Review profile details, employment access, permissions and activity."><div className="rounded-xl border border-red-200 bg-red-50 p-6 text-red-900"><h2 className="text-lg font-semibold">Unable to load user details</h2><p className="mt-2 text-sm">Your admin session is still active, but this profile could not be loaded.</p></div></DashboardShell>;
   }
   if (!user) notFound();
+  const billing = await customerBilling(id);
   const userRole = user.role;
   const portals = isAccountPortal(userRole) ? accountPortals(userRole) : [];
   const hasEmployeePortal = portals.includes("employee") && !user.archived_at;
@@ -80,9 +83,24 @@ export default async function AdminUserDetailPage({ params, searchParams }: { pa
   const employeeBusinessAccess = isEmployee ? await getEmployeeBusinessAccess(id) : [];
   const employeeBusinessAccessOptions = isEmployee ? await getEmployeeBusinessAccessOptions() : [];
 
-  return <DashboardShell admin title={user.full_name ?? "User detail"} subtitle="Complete profile, account access, employee permissions and activity.">
+  return <DashboardShell admin title={billingTitle(billing.main)} subtitle="Complete profile, account access, employee permissions and activity.">
     {message.success ? <p className="mb-5 rounded border border-green-200 bg-green-50 p-3 text-green-900">{message.success}</p> : null}
     {message.error ? <p className="mb-5 rounded border border-red-200 bg-red-50 p-3 text-red-900">{message.error}</p> : null}
+    <section className="mb-5 rounded-2xl border bg-[var(--surface)] p-5">
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <h2 className="text-lg font-bold">Billing identities</h2>
+        {!user.archived_at && <a className="rounded-lg bg-[var(--primary)] px-4 py-2 text-sm font-semibold text-white" href={`/admin/users/${id}/edit`}>Edit billing details</a>}
+      </div>
+      <div className="mt-3 grid gap-3 sm:grid-cols-2">
+        {[billing.main,billing.personal].map((entry,index) => entry && <div key={index} className="rounded-xl border border-blue-100 bg-blue-50/60 p-4 text-sm text-slate-700 [overflow-wrap:anywhere]">
+          <p className="mb-1 text-xs font-bold uppercase tracking-wide text-indigo-800">{index ? "Personal" : entry.company_name ? "Company · Default" : "Individual"}</p>
+          <p className="text-base font-bold text-slate-950">{billingTitle(entry)}</p>
+          {billingContact(entry) && <p>Contact Person · {billingContact(entry)}</p>}
+          <p>{[entry.phone,entry.alternate_phone,entry.email].filter(Boolean).join(" · ")}</p>
+          <p>{[entry.address_line,entry.city,entry.region,entry.postal_code,entry.country].filter(Boolean).join(", ")}</p>
+        </div>)}
+      </div>
+    </section>
     {authUser ? <section className="mb-6 rounded-2xl border bg-[var(--surface)] p-6"><h2 className="text-xl font-semibold">Authentication account</h2><p className="mt-2 text-sm text-[var(--muted-text)]">All safe authentication details available to administrators are shown below. Passwords are never readable because Supabase stores secure password hashes.</p><dl className="mt-6 grid gap-4 md:grid-cols-2 xl:grid-cols-3">{authValues.map(([label, item]) => <div key={label}><dt className="text-sm text-[var(--muted-text)]">{label}</dt><dd className="mt-1 break-words font-medium">{item ?? "—"}</dd></div>)}</dl><details className="mt-5 rounded border p-4"><summary className="cursor-pointer font-semibold">Safe account metadata</summary><pre className="mt-3 overflow-auto whitespace-pre-wrap text-xs">{JSON.stringify({ app_metadata: safeMetadata(authUser.app_metadata), user_metadata: safeMetadata(authUser.user_metadata) }, null, 2)}</pre></details></section> : <section className="mb-6 rounded-2xl border border-amber-300 bg-amber-50 p-6 text-amber-950"><h2 className="font-semibold">Authentication record unavailable</h2><p className="mt-2 text-sm">The profile exists, but its Supabase Auth record could not be loaded.</p></section>}
     <section className="rounded-2xl border bg-[var(--surface)] p-6"><div className="flex flex-wrap items-center justify-between gap-3"><div><p className="text-sm text-[var(--muted-text)]">Complete profile</p><h2 className="text-xl font-semibold">Account information</h2></div><div className="flex max-w-full flex-wrap items-center gap-3">{!user.archived_at ? <a href={`/admin/users/${id}/edit`} className="rounded-lg bg-[var(--primary)] px-4 py-2.5 text-sm font-bold text-[var(--primary-foreground)]">{isCustomer ? "Edit Customer" : "Edit profile"}</a> : null}<code className="max-w-full truncate rounded bg-[var(--muted-surface)] px-3 py-2 text-xs" title={user.id}>{user.id}</code></div></div><dl className="mt-6 grid gap-4 md:grid-cols-2 xl:grid-cols-3">{profileValues.map(([label, item]) => <div key={label}><dt className="text-sm text-[var(--muted-text)]">{label}</dt><dd className="mt-1 font-medium capitalize">{item ?? "—"}</dd></div>)}</dl></section>
     {isCustomer ? <section className="mt-6 rounded-2xl border bg-[var(--surface)] p-6"><h2 className="text-xl font-semibold">Saved billing and delivery addresses</h2>{customerAddressesError ? <p className="mt-3 text-sm text-red-800">Unable to load saved addresses.</p> : customerAddresses?.length ? <div className="mt-4 grid gap-3 md:grid-cols-2">{customerAddresses.map((address) => <article key={address.id} className="rounded-xl border p-4"><div className="flex flex-wrap items-center gap-2"><h3 className="font-semibold">{address.recipient_name}</h3>{address.is_default_shipping ? <span className="rounded-full bg-emerald-50 px-2 py-1 text-xs font-bold text-emerald-800">Default delivery</span> : null}</div><p className="mt-2 text-sm leading-6">{address.address_line_1}{address.address_line_2 ? `, ${address.address_line_2}` : ""}<br/>{address.area ? `${address.area}, ` : ""}{address.city}{address.region ? `, ${address.region}` : ""}{address.postal_code ? ` ${address.postal_code}` : ""} · {address.country_code}<br/>{address.phone}</p></article>)}</div> : <p className="mt-3 text-sm text-[var(--muted-text)]">No saved address is available.</p>}</section> : null}

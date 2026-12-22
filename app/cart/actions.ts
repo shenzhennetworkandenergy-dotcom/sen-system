@@ -112,8 +112,9 @@ export async function checkoutAction(form:FormData){
     const {data:address}=await admin.from("customer_addresses").select("postal_code,city,country_code").eq("id",addressId).eq("profile_id",profile.id).maybeSingle();
     if(!address||!hasEpsShippingLocation(address))redirect("/cart?error=Choose%20a%20valid%20shipping%20district%20for%20online%20payment.");
     const operationId=uuid(form.get("operation_id"));
-    const fingerprint=createHash("sha256").update(JSON.stringify([profile.id,addressId,email,phone,notes,expectedTotal,selectedItemIds])).digest("hex");
-    const {data:orderId,error}=await admin.rpc("customer_checkout_selected_cart_eps",{actor_profile_id:profile.id,requested_address_id:addressId,requested_notes:notes,requested_email:email||null,requested_phone:phone,requested_operation_id:operationId,requested_fingerprint:fingerprint,requested_expected_total:expectedTotal,requested_item_ids:selectedItemIds});
+    const personal = form.get("billing_identity") === "personal";
+    const fingerprint=createHash("sha256").update(JSON.stringify([profile.id,addressId,email,phone,notes,expectedTotal,selectedItemIds,...(personal ? ["personal"] : [])])).digest("hex");
+    const {data:orderId,error}=await admin.rpc("customer_checkout_selected_cart_eps",{actor_profile_id:profile.id,requested_address_id:addressId,requested_notes:notes,requested_email:email||null,requested_phone:phone,requested_operation_id:operationId,requested_fingerprint:fingerprint,requested_expected_total:expectedTotal,requested_item_ids:selectedItemIds,...(personal ? { requested_personal_billing: true } : {})});
     if(error||!orderId)redirect(`/cart?error=${encodeURIComponent(checkoutErrorMessage(error))}`);
     revalidatePath("/cart");revalidatePath("/account/orders");
     let checkoutUrl: string;

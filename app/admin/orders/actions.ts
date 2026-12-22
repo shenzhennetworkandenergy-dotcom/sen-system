@@ -27,6 +27,7 @@ export async function createOrderAction(form: FormData) {
     if (!items.length) throw new Error("At least one order item is required.");
     const db = createSupabaseAdminClient();
     const { data, error } = await db.rpc("create_sales_order", {
+      ...(form.get("billing_identity") === "personal" ? { requested_personal_billing: true } : {}),
       actor_profile_id: profile.id, requested_customer_id: customerId, requested_address_id: addressId || null, requested_address: requestedAddress,
       requested_warehouse_id: warehouseId, requested_currency: normalizeCurrencyCode(form.get("currency") ?? "BDT"),
       requested_discount: moneyFromForm(form, "discount_amount", "Order discount") ?? 0, requested_shipping: moneyFromForm(form, "shipping_amount", "Shipping amount") ?? 0, requested_tax: moneyFromForm(form, "tax_amount", "Tax amount") ?? 0,

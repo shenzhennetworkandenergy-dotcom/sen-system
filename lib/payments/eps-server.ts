@@ -11,6 +11,7 @@ import {
 } from "./eps-config";
 
 export type EpsAttempt = {
+  sale_payment_id?: string | null;
   id: string;
   order_id: string;
   profile_id: string;
@@ -150,7 +151,7 @@ export async function getOrderEpsAttempts(
   let query = db
     .from("eps_payment_attempts")
     .select(
-      "id,order_id,profile_id,transaction_id,merchant_transaction_id,test_mode,amount,status,checkout_url,eps_transaction_id,financial_entity,created_at,verified_at,verification_error,last_checked_at",
+      "id,order_id,profile_id,transaction_id,merchant_transaction_id,test_mode,amount,status,checkout_url,eps_transaction_id,financial_entity,created_at,verified_at,verification_error,last_checked_at,sale_payment_id",
     )
     .eq("order_id", orderId)
     .order("created_at", { ascending: false })

@@ -14,6 +14,7 @@ import { availableEpsGateway, getPendingEpsCheckoutChanges, getRecoverableEpsChe
 import { customerCashOnDeliveryEnabled } from "@/lib/payments/customer-cod";
 import { money } from "@/lib/orders/types";
 import { checkoutUnitPriceCents } from "@/lib/orders/eps-product-checkout";
+import { checkoutBillingChoice } from "@/lib/customers/billing-server";
 import { shippingContact } from "@/lib/orders/quick-shipping";
 import { manageEpsCheckoutAction } from "@/app/account/orders/[id]/pay/actions";
 import { saveAddressAction } from "@/app/account/addresses/actions";
@@ -151,7 +152,7 @@ export default async function CartPage({
             </section>
           ) : null}
           {cartLines.length ? (
-            <CartCheckout items={cartLines} updateAction={updateCartAction} checkoutAction={checkoutAction}
+            <CartCheckout billing={await checkoutBillingChoice(profile.id)} items={cartLines} updateAction={updateCartAction} checkoutAction={checkoutAction}
               addresses={addresses ?? []} email={profile.email ?? ""} phone={profile.phone ?? ""}
               eps={eps ? { testMode: eps.test_mode } : null} codEnabled={codEnabled} operationId={crypto.randomUUID()}
               shippingForm={

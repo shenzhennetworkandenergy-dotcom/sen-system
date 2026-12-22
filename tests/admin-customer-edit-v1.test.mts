@@ -60,18 +60,28 @@ test("unarchived accounts have a profile edit link and the form prefills saved v
   const edit = source("../app/admin/users/[id]/edit/page.tsx");
   assert.match(detail, /!user\.archived_at \? <a href=\{`\/admin\/users\/\$\{id\}\/edit`\}/);
   assert.match(detail, /isCustomer \? "Edit Customer" : "Edit profile"/);
-  assert.match(edit, /defaultValue=\{customer\.full_name/);
+  assert.match(edit, /<BillingEditor record=\{record\}/);
+  const editor = source("../components/customers/BillingEditor.tsx");
+  assert.match(editor, /useState\(record\.main\)/);
+  assert.match(editor, /value=\{value\[key\] \?\? ""\}/);
   assert.match(edit, /defaultValue=\{address\.address_line_1/);
 });
 test("email editing is excluded and authentication phone is guarded", () => {
   const edit = source("../app/admin/users/[id]/edit/page.tsx");
   const actions = source("../app/admin/users/[id]/edit/actions.ts");
   assert.doesNotMatch(edit, /name="email"/);
-  assert.match(actions, /auth\.data\.user\.phone/);
+  const sql = source("../supabase/migrations/202612220001_customer_billing_identities.sql");
+  assert.match(actions, /admin_save_billing_identity/);
+  assert.match(sql, /from auth\.users u where u\.id=p\.id and nullif\(u\.phone,''\) is not null/);
+  assert.match(sql, /then p\.phone else main_details->>'phone'/);
+  assert.doesNotMatch(sql, /update auth\.users/i);
 });
-test("updates keep original IDs and only write profile or saved address rows", () => {
+test("edits keep original IDs and only write profile, billing or saved address rows", () => {
   const actions = source("../app/admin/users/[id]/edit/actions.ts");
-  assert.match(actions, /\.eq\("id", id\)\.eq\("role", target\.role\)\.is\("archived_at", null\)/);
+  assert.match(actions, /target_id: id, expected_role: target\.role/);
+  const sql = source("../supabase/migrations/202612220001_customer_billing_identities.sql").split("create function public.admin_save_billing_identity")[1].split("end $$;")[0];
+  assert.match(sql, /where id=target_id and role::text=expected_role\s+and archived_at is null for update/);
+  assert.doesNotMatch(sql, /sales_orders|sale_documents|sale_payments|quotation_requests/);
   assert.match(actions, /\.eq\("id", address\)\.eq\("profile_id", id\)/);
   assert.doesNotMatch(actions, /\.insert\(|\.delete\(|sales_orders|quotation_requests|work_scheduler|customer_business_category_assignments/);
 });

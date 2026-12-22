@@ -3,6 +3,7 @@ import Link from "next/link";
 import { connection } from "next/server";
 import { notFound } from "next/navigation";
 
+import { billingTitle, billingContact, type BillingSnapshot } from "@/lib/customers/billing";
 import { PrintDocumentButton } from "@/components/sales/PrintDocumentButton";
 import { WhatsappDocumentButton } from "@/components/whatsapp/WhatsappDocumentButton";
 import { siteConfig } from "@/config/site";
@@ -14,13 +15,6 @@ import { createSupabaseAdminClient } from "@/lib/supabase/admin";
 import { canSendCompanyWhatsapp } from "@/lib/whatsapp/messages";
 
 type Address = Record<string, unknown>;
-type Customer = {
-  full_name: string | null;
-  company_name: string | null;
-  email: string | null;
-  phone: string | null;
-};
-
 const text = (value: unknown, fallback = "—") => String(value ?? "").trim() || fallback;
 const date = (value: string) => new Intl.DateTimeFormat("en-GB", {
   day: "2-digit",
@@ -78,10 +72,11 @@ export default async function MoneyReceiptDocument({
   const context = sharedCustomerId ? null : await requireAnyPermission(["sales.view", "sales.view_all", "sales.view_own"]);
   const db = createSupabaseAdminClient();
   const saleQuery = db.from("sales_orders")
-    .select("id,order_number,total_amount,currency,created_by,created_at,customer_profile_id,billing_address_snapshot,shipping_address_snapshot,customer:profiles!sales_orders_customer_profile_id_fkey(full_name,company_name,email,phone)")
+    .select("id,order_number,total_amount,currency,created_by,created_at,customer_profile_id,billing_address_snapshot,shipping_address_snapshot")
     .eq("id", saleId);
 
-  const [saleResult, paymentResult, paymentsResult, invoiceResult] = await Promise.all([
+  const [identityResult, saleResult, paymentResult, paymentsResult, invoiceResult] = await Promise.all([
+    db.from("sale_receipt_billing").select("snapshot").eq("payment_id",paymentId).maybeSingle(),
     (sharedCustomerId ? saleQuery.eq("customer_profile_id", sharedCustomerId) : saleQuery).maybeSingle(),
     db.from("sale_payments")
       .select("id,order_id,amount,payment_date,method,reference_number,internal_note,received_by,status,created_at,eps:eps_payment_attempts(status),profiles!sale_payments_received_by_fkey(full_name,email)")
@@ -92,7 +87,7 @@ export default async function MoneyReceiptDocument({
 
   const sale = saleResult.data;
   const payment = paymentResult.data;
-  if (saleResult.error || paymentResult.error || paymentsResult.error || invoiceResult.error || !sale || !payment) notFound();
+  if (identityResult.error || !identityResult.data || saleResult.error || paymentResult.error || paymentsResult.error || invoiceResult.error || !sale || !payment) notFound();
   if (context?.profile.role === "employee" && !context.permissions.has("sales.view") && !context.permissions.has("sales.view_all")
     && sale.created_by !== context.profile.id) notFound();
 
@@ -103,11 +98,11 @@ export default async function MoneyReceiptDocument({
   const thisPayment = Number(payment.amount);
   const paidAfter = previouslyPaid + thisPayment;
   const remaining = Math.max(Number(sale.total_amount) - paidAfter, 0);
-  const customerRelation = sale.customer as unknown as Customer | Customer[] | null;
-  const customer = (Array.isArray(customerRelation) ? customerRelation[0] : customerRelation) ?? { full_name: null, company_name: null, email: null, phone: null };
+  const identity = identityResult.data.snapshot as BillingSnapshot;
+  const customer = identity;
   const receiverRelation = payment.profiles as unknown as { full_name: string | null; email: string | null } | { full_name: string | null; email: string | null }[] | null;
   const receiver = Array.isArray(receiverRelation) ? receiverRelation[0] : receiverRelation;
-  const address = (sale.billing_address_snapshot ?? sale.shipping_address_snapshot ?? {}) as Address;
+  const address = (identity.address ?? sale.billing_address_snapshot ?? sale.shipping_address_snapshot ?? {}) as Address;
   const receiptNumber = moneyReceiptNumber(payment.payment_date, payment.id);
   const currency = sale.currency || "BDT";
   const canSendWhatsapp = context && sale.customer_profile_id && canSendCompanyWhatsapp(context.profile, context.permissions)
@@ -136,8 +131,8 @@ export default async function MoneyReceiptDocument({
         <section className="grid min-h-0 flex-1 grid-cols-[1.55fr_.85fr] gap-4 px-5 py-3 print:py-2">
           <div>
             <div className="mb-2 grid grid-cols-2 gap-4 text-[11px]"><p><b>Receipt No.:</b> <span className="font-bold text-blue-800">{receiptNumber}</span></p><p className="text-right"><b>Date:</b> <span className="font-bold text-blue-800">{date(payment.payment_date)}</span></p></div>
-            <Detail name="Received from" value={text(customer.full_name ?? customer.company_name ?? customer.email, "Customer")} />
-            <Detail name="Company" value={text(customer.company_name)} />
+            <Detail name="Received from" value={identity.legacy ? text(customer.full_name ?? customer.company_name ?? customer.email, "Customer") : billingTitle(identity)} />
+            {identity.legacy ? <Detail name="Company" value={text(customer.company_name)} /> : billingContact(identity) && <Detail name="Contact Person" value={text(billingContact(identity))} />}
             <Detail name="Address" value={addressLine(address)} />
             <div className="grid grid-cols-2 gap-3"><Detail name="Phone" value={text(customer.phone ?? address.phone)} /><Detail name="Email" value={text(customer.email)} /></div>
             <Detail name="Sale / Invoice" value={[sale.order_number, invoiceResult.data?.document_number].filter(Boolean).join(" / ")} />
