@@ -7,7 +7,7 @@ import { OrderProgress } from "@/components/orders/OrderProgress";
 import { ShipmentTrackingCard } from "@/components/orders/ShipmentTrackingCard";
 import { requireAnyPermission } from "@/lib/auth/permissions";
 import { customerOrderStatuses, customerOrderStatusCopy, normalizeCustomerOrderStatus } from "@/lib/orders/customer-status";
-import { getOrderCourierDelivery, getReleasedOnlineOrder } from "@/lib/orders/courier-tracking-data";
+import { getOrderCourierDelivery, getReleasedCourierOrder } from "@/lib/orders/courier-tracking-data";
 import { getOrder, getShipment } from "@/lib/orders/data";
 import { dateTime, label, money, type RoutePoint } from "@/lib/orders/types";
 import { autoAllocateSerialsAction, cancelOrderAction, confirmOrderAction, releaseAllocationAction, updateCustomerOrderStatusAction } from "@/app/admin/orders/actions";
@@ -17,7 +17,7 @@ export default async function OrderPage({ params, searchParams }: { params: Prom
   const [shipmentDetails, courierEligible] = await Promise.all([
     Promise.all(shipments.map((shipment) => getShipment(shipment.id))),
     profile.role === "admin" && order.payment_status === "paid" && !["draft", "cancelled"].includes(order.status)
-      ? getReleasedOnlineOrder(id) : false,
+      ? getReleasedCourierOrder(id) : false,
   ]);
   const courier = courierEligible ? await getOrderCourierDelivery(id) : null;
   const customerStatus = normalizeCustomerOrderStatus(order.customer_status, order.status);

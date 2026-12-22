@@ -8,7 +8,8 @@ const field = "mt-1 w-full rounded-lg border border-slate-300 bg-white px-3 py-2
 const button = "self-end rounded-lg bg-blue-700 px-4 py-2.5 text-sm font-semibold text-white hover:bg-blue-800";
 const secondary = "rounded-lg border border-blue-200 bg-white px-4 py-2.5 text-sm font-bold text-blue-800 hover:bg-blue-50";
 
-export async function CourierHandoffForm({ orderId, orderNumber, assignmentId = null, actorId, delivery, notice }: {
+export async function CourierHandoffForm({ orderId, orderNumber, assignmentId = null, actorId, delivery, notice, salePayment }: {
+  salePayment?: string;
   orderId: string;
   orderNumber: string;
   assignmentId?: string | null;
@@ -37,6 +38,9 @@ export async function CourierHandoffForm({ orderId, orderNumber, assignmentId = 
         {demo && <strong className="rounded bg-amber-100 px-2 py-1 text-xs text-amber-950">LOCAL DEMO · No live booking</strong>}
       </div>
       <p className="mt-1 text-sm text-slate-700">Invoice · <strong className="select-all">{orderNumber}</strong></p>
+      {salePayment && salePayment !== "paid" && !booking && !delivery && <p className="mt-3 rounded-lg border border-amber-200 bg-amber-50 p-3 text-sm text-amber-950">
+        <strong>Payment: {salePayment.replaceAll("_", " ")}.</strong> Automatic booking is for prepaid sales only. Confirm collection terms with Sales before handing over a separately booked parcel.
+      </p>}
       {notice.courier_saved && delivery ? <p role="status" className="mt-3 font-semibold text-emerald-800">Courier details saved.</p> : null}
       {notice.courier_error ? <p role="alert" className="mt-3 font-semibold text-red-800">{notice.courier_error}</p> : null}
 

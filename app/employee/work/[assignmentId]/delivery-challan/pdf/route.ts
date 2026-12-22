@@ -1,7 +1,7 @@
 import { cookies } from "next/headers";
 import { isPrivatePortalCookie } from "@/lib/auth/portals";
 import { getCurrentProfile } from "@/lib/auth/session";
-import { getAssignedEpsChallan } from "@/lib/orders/eps-paid-fulfilment";
+import { getAssignedChallan } from "@/lib/orders/delivery-work";
 import { renderLocalDocumentPdf } from "@/lib/pdf/document-page";
 
 export const runtime = "nodejs";
@@ -12,7 +12,7 @@ export async function GET(_: Request, { params }: { params: Promise<{ assignment
     return new Response(null, { status: 404 });
   }
   const { assignmentId } = await params;
-  const challan = await getAssignedEpsChallan(assignmentId, profile.id);
+  const challan = await getAssignedChallan(assignmentId, profile.id);
   if (!challan) return new Response(null, { status: 404 });
   const sessionCookies = (await cookies()).getAll().filter(({ name }) =>
     isPrivatePortalCookie(name) || /^sb-[\w-]+-auth-token(?:\.\d+)?$/.test(name));

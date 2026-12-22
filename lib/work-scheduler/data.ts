@@ -1,6 +1,6 @@
 import "server-only";
 import { getVisibleCustomerIds, type CustomerVisibilityActor } from "@/lib/customers/visibility";
-import { getOverdueEpsDeliveryIds } from "@/lib/orders/eps-paid-fulfilment";
+import { getOverdueDeliveryIds } from "@/lib/orders/delivery-work";
 import { createSupabaseAdminClient } from "@/lib/supabase/admin";
 import { buildOccurrenceDates, rotationEmployeeForOccurrence, WORK_SCHEDULER_TIMEZONE, type WorkSchedulerScheduleType } from "@/lib/work-scheduler/domain";
 
@@ -124,7 +124,7 @@ export async function getEmployeeWorkDashboard(profileId: string) {
   await materializeWorkSchedulerOccurrences(today, upcomingEnd);
   const [assignments, overdueIds] = await Promise.all([
     loadAssignments({ profileId, fromDate: today, toDate: upcomingEnd }),
-    getOverdueEpsDeliveryIds(profileId, today),
+    getOverdueDeliveryIds(profileId, today),
   ]);
   const overdue = overdueIds.length
     ? await loadAssignments({ profileId, fromDate: "0001-01-01", toDate: addDays(today, -1), overdueDeliveryIds: overdueIds })
@@ -141,7 +141,7 @@ export async function getEmployeePendingWorkCount(profileId: string) {
     .eq("occurrence_date", today)
     .eq("status", "PENDING");
   if (error) throw errorMessage(error, "Unable to load Work Scheduler pending count.");
-  return (count ?? 0) + (await getOverdueEpsDeliveryIds(profileId, today)).length;
+  return (count ?? 0) + (await getOverdueDeliveryIds(profileId, today)).length;
 }
 
 export async function getAdminWorkDashboard(actor: CustomerVisibilityActor) {

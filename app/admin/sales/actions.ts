@@ -345,17 +345,41 @@ export async function createSaleFromQuotationAction(form: FormData) {
 }
 
 export async function confirmSaleAction(saleId: string) {
-  const { profile } = await requirePermission("sales.reserve_stock"), db = createSupabaseAdminClient();
-  const result = await db.rpc("confirm_sales_order", { actor_profile_id: profile.id, requested_order_id: saleId });
-  if (result.error) redirect(target(saleId, "error", safe(result.error.message, "Unable to confirm sale.")));
-  await writeAuditLog({ actorId: profile.id, actorRole: profile.role, action: "sale.confirmed", module: "sales", entityType: "sales_order", entityId: saleId, description: "Sale confirmed and inventory reserved." });
-  revalidatePath("/admin/sales"); revalidatePath(`/admin/sales/${saleId}`); redirect(target(saleId, "success", "Sale confirmed and stock reserved."));
+  return reserveAndAssign(saleId, false);
+}
+
+export async function retrySaleDeliveryAction(saleId: string) {
+  return reserveAndAssign(saleId, true);
+}
+
+async function reserveAndAssign(saleId: string, retryOnly: boolean) {
+  const { profile, permissions } = await requirePermission("sales.reserve_stock");
+  const db = createSupabaseAdminClient();
+  const { data: sale } = await db.from("sales_orders").select("created_by,customer_profile_id").eq("id", saleId).maybeSingle();
+  const scope = resolveSalesVisibilityScope({ role: profile.role, status: profile.status, profileId: profile.id, permissions });
+  if (!sale || !canAccessSaleUnderScope(scope, sale.created_by)) redirect("/admin/sales");
+  await assertCustomerVisibleToActor(profile, sale.customer_profile_id);
+  const result = await db.rpc("confirm_sale_for_delivery", {
+    actor_profile_id: profile.id, requested_order_id: saleId, retry_only: retryOnly,
+  });
+  if (result.error) redirect(target(saleId, "error", safe(result.error.message, "Unable to confirm delivery assignment.")));
+  await writeAuditLog({ actorId: profile.id, actorRole: profile.role, action: retryOnly ? "sale.delivery_retry" : "sale.confirmed",
+    module: "sales", entityType: "sales_order", entityId: saleId, newValues: { delivery: result.data },
+    description: retryOnly ? "Retried delivery assignment." : "Sale confirmed and inventory reserved." });
+  revalidatePath("/admin/sales");
+  revalidatePath(`/admin/sales/${saleId}`);
+  revalidatePath("/employee/work");
+  revalidatePath("/api/employee/inventory/work-counts");
+  const message = result.data === "assigned" ? "Delivery assigned in My Work."
+    : result.data === "waiting" ? "Delivery is waiting for an eligible warehouse employee." : "";
+  redirect(target(saleId, "success", retryOnly ? message : `Sale confirmed and stock reserved. ${message}`));
 }
 
 export async function cancelSaleAction(saleId: string, form: FormData) {
   const { profile } = await requirePermission("sales.cancel"), db = createSupabaseAdminClient(), reason = optionalString(form, "reason", 1000) ?? "Cancelled by staff";
   const result = await db.rpc("cancel_sales_order", { actor_profile_id: profile.id, requested_order_id: saleId, requested_reason: reason });
   if (result.error) redirect(target(saleId, "error", safe(result.error.message, "Unable to cancel sale.")));
+  revalidatePath("/employee/work");
   await writeAuditLog({ actorId: profile.id, actorRole: profile.role, action: "sale.cancelled", module: "sales", entityType: "sales_order", entityId: saleId, description: "Sale cancelled and stock reservations released.", newValues: { reason } });
   revalidatePath("/admin/sales"); revalidatePath(`/admin/sales/${saleId}`); redirect(target(saleId, "success", "Sale cancelled and reservations released."));
 }

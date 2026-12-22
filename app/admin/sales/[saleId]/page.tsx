@@ -16,6 +16,7 @@ import { buildSaleSourceQuotationLookup } from "@/lib/quotations/access-policy";
 import { getSaleSourceQuotationLink } from "@/lib/quotations/traceability";
 import { dateTime, label, money } from "@/lib/orders/types";
 import { getSale, getSaleAccessOwner } from "@/lib/sales/data";
+import { saleDeliverySummary } from "@/lib/orders/delivery-work";
 import { getSalesReturnTotals, salesReturnPermission } from "@/lib/sales/returns";
 import { getAuthorizedPhysicalReturnLinks } from "@/lib/inventory/rma-return-data";
 import {
@@ -26,6 +27,7 @@ import {
 import {
   cancelSaleAction,
   confirmSaleAction,
+  retrySaleDeliveryAction,
   generateSaleDocumentAction,
   updateSaleCommercialTermsAction,
 } from "../actions";
@@ -99,7 +101,10 @@ export default async function SaleDetail({
     company_name: string | null;
   };
   const employee = order.employee as { full_name: string | null; email: string };
-  const returnTotals = await getSalesReturnTotals(saleId);
+  const [returnTotals, delivery] = await Promise.all([
+    getSalesReturnTotals(saleId),
+    order.status !== "draft" && order.status !== "cancelled" ? saleDeliverySummary(saleId) : null,
+  ]);
   const outstanding = Math.max(
     Number(order.total_amount) - Number(order.paid_amount) - returnTotals.credited + returnTotals.refunded,
     0,
@@ -109,6 +114,7 @@ export default async function SaleDetail({
     (item) => !["released", "cancelled"].includes(item.status),
   );
   const isAdmin = profile.role === "admin";
+  const canReserve = isAdmin || permissions.has("sales.reserve_stock");
   const canEditLines =
     !["delivered", "cancelled"].includes(order.status) &&
     (isAdmin || permissions.has("sales.edit"));
@@ -210,7 +216,7 @@ export default async function SaleDetail({
       </section>
 
       <div className="mt-3 flex flex-wrap gap-2">
-        {order.status === "draft" ? (
+        {order.status === "draft" && canReserve ? (
           <form action={confirmSaleAction.bind(null, saleId)}>
             <button className="rounded-lg bg-[var(--primary)] px-4 py-2 font-bold text-[var(--primary-foreground)]">
               Confirm sale & reserve stock
@@ -243,6 +249,21 @@ export default async function SaleDetail({
         ) : null}
       </div>
 
+      {order.status === "draft" && canReserve && <p className="mt-2 text-sm text-[var(--muted-text)]">
+        Reserving stock also sends this sale to the warehouse employee’s My Work for delivery.
+      </p>}
+      {delivery && <section aria-label="Delivery assignment" className={`mt-4 flex flex-wrap items-center justify-between gap-3 rounded-xl border p-4 text-sm ${delivery.assigned ? "border-emerald-200 bg-emerald-50 text-emerald-950" : "border-amber-300 bg-amber-50 text-amber-950"}`}>
+        <div>
+          <h2 className="font-bold">{delivery.assigned ? `Delivery · ${delivery.employee || "Assigned employee"}` : "Delivery · Waiting for assignment"}</h2>
+          <p className="mt-1">{!delivery.assigned ? "Assign an active employee to this warehouse with Release sales stock permission, then retry."
+            : !stockOutRequest ? "Sent to My Work. Generate the invoice to enable Stock Out."
+            : "The employee can follow this sale in My Work through the Steadfast handoff."}</p>
+        </div>
+        {delivery.status && <strong className="rounded-full border border-emerald-300 bg-white px-3 py-1">My Work · {label(delivery.status.toLowerCase())}</strong>}
+        {!delivery.assigned && canReserve && !["shipped","delivered"].includes(order.status) && <form action={retrySaleDeliveryAction.bind(null, saleId)}>
+          <button className="rounded-lg bg-amber-900 px-3 py-2 font-semibold text-white">Retry assignment</button>
+        </form>}
+      </section>}
       <section className="mt-4 grid gap-3 xl:grid-cols-[1.4fr_.6fr]">
         <div className="space-y-3">
           <article className="rounded-xl border border-blue-200 bg-[var(--surface)] p-4 shadow-sm">
