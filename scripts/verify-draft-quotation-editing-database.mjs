@@ -6,7 +6,7 @@ import net from "node:net";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
-import pg from "../../../node_modules/pg/lib/index.js";
+import pg from "pg";
 const { Client } = pg;
 const root = resolve(fileURLToPath(new URL("..", import.meta.url)));
 const timeout = 12_000;

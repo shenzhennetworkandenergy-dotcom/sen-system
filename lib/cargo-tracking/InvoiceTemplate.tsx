@@ -1,11 +1,13 @@
 import type { ReactNode } from "react";
+import type { getCargoJob, getCustomerCargoJob } from "./data";
 import { PrintButton } from "./InvoicePrintButton";
 
+type CargoData = NonNullable<Awaited<ReturnType<typeof getCargoJob | typeof getCustomerCargoJob>>>;
 type InvoiceTemplateProps = {
-  job: any;
-  invoice: any;
-  packages?: any[];
-  customer?: any;
+  job: CargoData["job"];
+  invoice: NonNullable<CargoData["invoice"]>;
+  packages?: CargoData["packages"];
+  customer?: CargoData["job"]["customer"];
   showPrint?: boolean;
 };
 
@@ -17,7 +19,8 @@ export function CargoInvoiceTemplate({ job, invoice, packages = [], customer, sh
   const total = Number(invoice.total_amount ?? 0);
   const finalWeight = Number(invoice.final_billable_weight_kg ?? 0);
   const rate = Number(invoice.applied_rate_per_kg ?? 0);
-  const displayPackages = packages.length ? packages : [{ description: job.goods_summary || "Cargo service", quantity: 1, unit: "Job", weight: null }];
+  const displayPackages: { id?: string; description: string | null; quantity: number | null; unit: string | null; weight: number | null }[] =
+    packages.length ? packages : [{ description: job.goods_summary || "Cargo service", quantity: 1, unit: "Job", weight: null }];
   const paymentLabel = total === 0 ? "ZERO / NO PAYMENT REQUIRED" : invoice.payment_status === "PAID" ? "PAID" : "UNPAID";
 
   return <main className="cargo-invoice mx-auto max-w-5xl bg-white text-slate-900 shadow-xl print:shadow-none">

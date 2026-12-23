@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import { usePathname, useSearchParams } from "next/navigation";
+import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import type { DashboardNavigationItem } from "@/lib/navigation/dashboard";
 
 function NavigationIcon({ name }: { name: string }) {
@@ -33,10 +33,18 @@ type DashboardNavigationProps = {
   workCountsEndpoint?: string;
 };
 
-export function DashboardNavigation({items,workCounts={},workCountsEndpoint}:DashboardNavigationProps){
+const emptyCounts: Record<string,number> = {};
+
+export function DashboardNavigation({items,workCounts=emptyCounts,workCountsEndpoint}:DashboardNavigationProps){
   const [open,setOpen]=useState(false); const pathname=usePathname(); const searchParams=useSearchParams(); const trigger=useRef<HTMLButtonElement>(null);
   const [liveWorkCounts,setLiveWorkCounts]=useState<Record<string,number>>(workCounts);
-  useEffect(()=>{setLiveWorkCounts(workCounts);},[workCounts]);
+  const router = useRouter();
+  const pendingWork = workCounts["employee-work"] ?? 0;
+  const [serverCounts, setServerCounts] = useState(workCounts);
+  if (serverCounts !== workCounts) {
+    setServerCounts(workCounts);
+    setLiveWorkCounts(workCounts);
+  }
   useEffect(()=>{document.body.style.overflow=open?"hidden":""; const close=(event:KeyboardEvent)=>{if(event.key==="Escape"){setOpen(false);trigger.current?.focus();}}; window.addEventListener("keydown",close); return()=>{document.body.style.overflow="";window.removeEventListener("keydown",close);};},[open]);
   useEffect(()=>{
     if(!workCountsEndpoint)return;
@@ -49,7 +57,11 @@ export function DashboardNavigation({items,workCounts={},workCountsEndpoint}:Das
         const response=await fetch(workCountsEndpoint,{cache:"no-store",signal:request.signal});
         if(!response.ok)return;
         const body=await response.json() as {counts?:Record<string,unknown>};
-        const counts=Object.fromEntries(Object.entries(body.counts??{}).filter((entry):entry is [string,number]=>typeof entry[1]==="number"&&Number.isFinite(entry[1])&&entry[1]>0));
+        const pending = body.counts?.["employee-work"];
+        if (!disposed && pathname === "/employee/work" && typeof pending === "number" && pending !== pendingWork) {
+          router.refresh();
+        }
+        const counts=Object.fromEntries(Object.entries(body.counts??{}).filter((entry):entry is [string,number]=>typeof entry[1]==="number"&&Number.isFinite(entry[1])&&entry[1]>=0));
         if(!disposed)setLiveWorkCounts(counts);
       }catch(error){
         if(error instanceof Error&&error.name!=="AbortError")console.error("Inventory badge refresh failed",error);
@@ -60,7 +72,7 @@ export function DashboardNavigation({items,workCounts={},workCountsEndpoint}:Das
     const interval=window.setInterval(()=>{void refresh();},30_000);
     document.addEventListener("visibilitychange",onVisibilityChange);
     return()=>{disposed=true;request?.abort();window.clearInterval(interval);document.removeEventListener("visibilitychange",onVisibilityChange);};
-  },[workCountsEndpoint]);
+  },[workCountsEndpoint,pathname,pendingWork,router]);
   const displayedWorkCounts={...workCounts,...(workCountsEndpoint?liveWorkCounts:{})};
   const groups=[...new Set(items.map((item)=>item.group))];
   const matchesRoute=(route:string)=>{const [path,query=""]=route.split("?");if(pathname!==path)return false;const expected=new URLSearchParams(query);return [...expected].every(([key,value])=>searchParams.get(key)===value);};

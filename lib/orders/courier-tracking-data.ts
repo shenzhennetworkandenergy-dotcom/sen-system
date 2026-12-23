@@ -34,17 +34,20 @@ export async function getSteadfastDeliveryEvents(orderId: string, customerId: st
   return data.map(({ occurred_at, message, provider_status }) => ({ occurred_at, message, provider_status }) satisfies SteadfastEvent);
 }
 
-export async function getReleasedOnlineOrder(orderId: string) {
+export async function getReleasedCourierOrder(orderId: string) {
   const db = createSupabaseAdminClient();
-  const [payment, stockOut] = await Promise.all([
+  const [payment, stockOut, sale] = await Promise.all([
     db.from("eps_payment_attempts").select("id,sale_payments!inner(status)")
       .eq("order_id", orderId).eq("status", "paid").eq("test_mode", false)
       .eq("sale_payments.status", "received").limit(1).maybeSingle(),
     db.from("sales_stock_out_requests").select("id").eq("sales_order_id", orderId)
       .eq("status", "fully_released").limit(1).maybeSingle(),
+    db.from("delivery_work").select("order_id").eq("order_id", orderId).eq("source", "sales")
+      .eq("request_status", "fully_released").eq("invoice_revision_pending", false)
+      .not("invoice_number", "is", null).maybeSingle(),
   ]);
-  if (payment.error || stockOut.error) throw new Error("Unable to check courier handoff eligibility.");
-  return Boolean(payment.data && stockOut.data);
+  if (payment.error || stockOut.error || sale.error) throw new Error("Unable to check courier handoff eligibility.");
+  return Boolean((payment.data && stockOut.data) || sale.data);
 }
 
 export async function getCourierStagesForCustomerOrders(orderIds: string[], customerId: string) {
@@ -70,10 +73,8 @@ export async function getCourierStagesForCustomerOrders(orderIds: string[], cust
 }
 
 export async function isCustomerCourierOrderPacked(orderId: string, customerId: string) {
-  const { data, error } = await createSupabaseAdminClient().from("eps_paid_fulfilments")
-    .select("courier_packed_at,sales_orders!inner(customer_profile_id)")
-    .eq("order_id", orderId).eq("status", "assigned")
-    .eq("sales_orders.customer_profile_id", customerId).maybeSingle();
+  const { data, error } = await createSupabaseAdminClient().from("delivery_work")
+    .select("courier_packed_at").eq("order_id", orderId).eq("customer_profile_id", customerId).maybeSingle();
   if (error) throw new Error("Unable to load packing status.");
   return Boolean(data?.courier_packed_at);
 }

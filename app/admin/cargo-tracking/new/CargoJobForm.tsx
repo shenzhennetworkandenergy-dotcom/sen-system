@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useActionState, useEffect, useState } from "react";
+import { useActionState, useState } from "react";
 import {
   createCargoJobAction,
   type CargoJobFormState,
@@ -65,9 +65,11 @@ export function CargoJobForm({
   });
   const [values, setValues] = useState(initial);
 
-  useEffect(() => {
+  const [previousState, setPreviousState] = useState(state);
+  if (previousState !== state) {
+    setPreviousState(state);
     if (state.error) setValues(state.values);
-  }, [state]);
+  }
 
   const setField = <K extends keyof Omit<CargoJobFormValues, "packages">>(key: K, next: CargoJobFormValues[K]) => {
     setValues((current) => ({ ...current, [key]: next }));

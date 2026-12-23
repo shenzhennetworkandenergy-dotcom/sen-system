@@ -24,9 +24,11 @@ export function CargoCustomerSelector({ customers, selectedId, onSelect, inputCl
   const [activeIndex, setActiveIndex] = useState(0);
   const matches = filterCustomerOptions(customers, query, 12);
 
-  useEffect(() => {
+  const [previousCustomer, setPreviousCustomer] = useState(selectedCustomer);
+  if (previousCustomer !== selectedCustomer) {
+    setPreviousCustomer(selectedCustomer);
     if (selectedCustomer) setQuery(customerPrimaryName(selectedCustomer));
-  }, [selectedCustomer]);
+  }
 
   useEffect(() => {
     inputRef.current?.setCustomValidity(query.trim() && !selectedCustomer ? "Choose a customer from the suggestions." : "");

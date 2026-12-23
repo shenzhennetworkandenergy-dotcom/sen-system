@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
 import test from "node:test";
 import { matchingPurchaseProducts } from "../lib/purchasing/product-selector.ts";
@@ -34,9 +35,12 @@ test("mouse and keyboard selection are available", () => {
   assert.match(selector, /onClick=\{\(\) => choose\(product\)\}/);
 });
 test("existing Add line function is byte-for-byte unchanged", () => {
-  const base = readFileSync("C:/Users/szwaq/.codex/visualizations/2026/09/25/01a0d61b-4bdf-7413-a3aa-4dd3218c553f/authoritative-base-dpl_2wAs1WPxTXFWukiB9KQLXzbQdPZv/src/components/purchasing/PurchaseOrderBuilder.tsx", "utf8");
-  const functionBody = (text: string) => text.slice(text.indexOf("  function addItem()"), text.indexOf("  function updateItem("));
-  assert.equal(functionBody(builder), functionBody(base));
+  // Git baseline 54d4ac6: hash the original function bytes, including whitespace.
+  const start = builder.indexOf("  function addItem()");
+  const end = builder.indexOf("  function updateItem(", start);
+  assert.ok(start >= 0 && end > start);
+  assert.equal(createHash("sha256").update(builder.slice(start, end)).digest("hex"),
+    "e2f76303166ed38116a7487e2086f332784115cd05adc94e9e922f409e3ee886");
 });
 test("a successful Add line remounts selector for the next product", () => {
   assert.match(builder, /<PurchaseProductSelector\s+key=\{items\.length\}/);

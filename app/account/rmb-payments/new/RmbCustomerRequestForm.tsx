@@ -1,6 +1,6 @@
 "use client";
 
-import { useActionState, useEffect, useMemo, useState } from "react";
+import { useActionState, useMemo, useState } from "react";
 import { createRmbCustomerRequestAction, type RmbCustomerRequestState, type RmbCustomerRequestValues } from "../actions";
 import type { RmbCurrencyOption, RmbPaymentMethodOption, RmbRateOption } from "@/lib/rmb-payments/data";
 
@@ -19,9 +19,11 @@ export default function RmbCustomerRequestForm({ currencies, rates, methods, ini
   const [state, formAction, pending] = useActionState(createRmbCustomerRequestAction, initialState);
   const [values, setValues] = useState(initialValues);
   const [rate, setRate] = useState(initialRate);
-  useEffect(() => {
+  const [previous, setPrevious] = useState({ state, rates });
+  if (previous.state !== state || previous.rates !== rates) {
+    setPrevious({ state, rates });
     if (state.error) { setValues(state.values); setRate(state.currentRate ?? rateFor(rates, state.values.currency)); }
-  }, [state, rates]);
+  }
   const update = (key: keyof RmbCustomerRequestValues, value: string) => setValues((current) => ({ ...current, [key]: value }));
   const customerMethods = methods.filter((method) => ["CUSTOMER_PAYMENT", "BOTH"].includes(method.context));
   const chinaMethods = methods.filter((method) => ["CHINA_PAYMENT", "BOTH"].includes(method.context));

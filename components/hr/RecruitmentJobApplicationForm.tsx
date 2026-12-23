@@ -1,10 +1,16 @@
 "use client";
 
 import { useState } from "react";
+import type { getRecruitmentJobApplication } from "@/lib/hr/recruitment-job-application-data";
 import { saveAndReviewRecruitmentJobAction, saveRecruitmentJobDraftAction } from "@/app/employee/hr/recruitment/application/actions";
 
 type Row = Record<string, string | boolean> & { id: string };
-type Props = { application:any; education:any[]; experience:any[]; qualifications:any[]; skills:any[]; documents:any[]; success?:string; error?:string; validationErrors?:Record<string,string> };
+type ApplicationData = Awaited<ReturnType<typeof getRecruitmentJobApplication>>;
+type Props = Pick<ApplicationData, "application" | "education" | "experience" | "qualifications" | "skills" | "documents"> & {
+  success?: string;
+  error?: string;
+  validationErrors?: Record<string, string>;
+};
 const id=()=>crypto.randomUUID();
 const inputClass="w-full rounded-lg border px-3 py-2";
 const sectionClass="space-y-4 rounded-2xl border bg-[var(--surface)] p-5 shadow-sm";

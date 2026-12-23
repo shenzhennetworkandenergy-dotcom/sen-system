@@ -4,7 +4,7 @@ import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { requireProfile } from "@/lib/auth/session";
 import { parseSteadfastTracking, staffCourierStages } from "@/lib/orders/courier-tracking";
-import { getAssignedEpsDeliveryForEmployee } from "@/lib/orders/eps-paid-fulfilment";
+import { getAssignedDeliveryForEmployee } from "@/lib/orders/delivery-work";
 import { bookAssignedParcel, reconcileParcel } from "@/lib/orders/steadfast-parcels";
 import { createSupabaseAdminClient } from "@/lib/supabase/admin";
 
@@ -13,7 +13,7 @@ export async function recordCourierUpdateAction(orderId: string, assignmentId: s
   const path = assignmentId ? `/employee/work/${assignmentId}` : `/admin/orders/${orderId}`;
   const failure = (message: string): never => redirect(`${path}?courier_error=${encodeURIComponent(message)}#courier-handoff`);
   if (assignmentId) {
-    const task = await getAssignedEpsDeliveryForEmployee(assignmentId, profile.id);
+    const task = await getAssignedDeliveryForEmployee(assignmentId, profile.id);
     if (task?.orderId !== orderId || task.cancelled) redirect("/employee/work");
   }
 
@@ -72,7 +72,7 @@ function showCourierResult(orderId: string, path: string, error: string | null) 
 
 export async function markCourierPackedAction(assignmentId: string) {
   const { profile } = await requireProfile(["employee"]);
-  const { data, error } = await createSupabaseAdminClient().rpc("mark_eps_courier_packed", {
+  const { data, error } = await createSupabaseAdminClient().rpc("mark_delivery_packed", {
     actor_id: profile.id,
     assignment_key: assignmentId,
   });

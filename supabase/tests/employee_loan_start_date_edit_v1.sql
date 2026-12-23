@@ -18,7 +18,7 @@ do $$
 declare
   admin_id uuid; employee_id uuid; employee_record uuid; consent uuid; loan uuid;
   pending uuid; version_before bigint; saved_terms jsonb; saved_installments jsonb;
-  history jsonb; payroll uuid; operation uuid; result uuid;
+  history jsonb; payroll uuid; signed_path text; signed_document uuid;
 begin
   select id into strict admin_id from public.profiles where email='admin.local@sen.test' and role='admin' and status='active' and archived_at is null;
   select id into strict employee_id from public.profiles where email='recruitment.job.employee@sen.test' and role='employee' and status='active';
@@ -33,9 +33,11 @@ begin
   perform public.edit_employee_loan_start_date(admin_id,loan,'2090-02-05',version_before);
   perform pg_temp.check_true((select preferred_start_date='2090-02-05' from public.receivable_employee_loan_details where receivable_account_id=loan),'pending date persisted');
   perform pg_temp.check_true((select first_due_date='2090-02-05' and installment_count is null and requested_amount=12000 and employee_record_id=employee_record from public.receivable_accounts where id=loan),'pending terms preserved');
-  -- Explicit synthetic eligibility fixture: the existing application workflow
-  -- leaves repayment method unset. The date-edit feature must not change it.
-  update public.receivable_accounts set default_repayment_method='salary_deduction' where id=loan;
+  -- Set up eligibility through the same audited method change as the admin UI.
+  select version into version_before from public.receivable_accounts where id=loan;
+  perform public.edit_employee_loan_repayment_method_v1(
+    admin_id,loan,'salary_deduction','Synthetic start date test eligibility',
+    timezone('Asia/Dhaka',now())::date,version_before,gen_random_uuid(),true);
   perform public.finalize_employee_loan_terms(admin_id,loan,12000,'Three monthly installments',3,4000,'2090-02-05','Synthetic test','Synthetic local-only agreement.',null,'2089-12-01','LOCAL-TEST-'||loan,admin_id);
   perform public.send_employee_loan_agreement(admin_id,loan);
   select version,to_jsonb(a)-array['first_due_date','final_due_date','updated_at','updated_by','version'] into version_before,saved_terms from public.receivable_accounts a where id=loan;
@@ -64,20 +66,24 @@ begin
   select version into version_before from public.receivable_accounts where id=loan;
   perform public.edit_employee_loan_start_date(admin_id,loan,'2090-03-05',version_before);
   select version into version_before from public.receivable_accounts where id=loan;
-  insert into public.hr_payroll_records(employee_record_id,period_start,period_end,base_salary,gross_pay,deductions,net_pay,currency,status,notes,created_by)
-  values(employee_record,'2090-02-01','2090-02-28',30000,30000,0,30000,'BDT','draft','SYNTHETIC LOCAL TEST',admin_id) returning id into payroll;
+  update public.hr_employee_records set base_salary=30000,salary_currency='BDT' where id=employee_record;
+  payroll:=public.save_hr_payroll_draft_v1(admin_id,employee_record,'2090-02-01','2090-02-28',30000,0,0,0,'BDT','2090-02-28',true,'SYNTHETIC LOCAL TEST');
   perform pg_temp.must_fail(format('select public.edit_employee_loan_start_date(%L,%L,%L,%s)',admin_id,loan,'2090-02-05',version_before),'payroll');
-  update public.hr_payroll_records set status='cancelled' where id=payroll;
-  perform public.record_employee_loan_document(employee_id,loan,'signed_agreement','employee/'||loan||'/synthetic-signed.pdf','synthetic-signed.pdf','application/pdf',10);
+  perform public.cancel_hr_payroll_v1(admin_id,payroll);
+  signed_path:=employee_record||'/'||loan||'/signed-agreement/'||gen_random_uuid()||'.pdf';
+  insert into storage.objects(bucket_id,name) values('receivables-private',signed_path);
+  signed_document:=public.record_employee_loan_document(employee_id,loan,'signed_agreement',signed_path,'synthetic-signed.pdf','application/pdf',10);
   perform pg_temp.must_fail(format('select public.edit_employee_loan_start_date(%L,%L,%L,%s)',admin_id,loan,'2090-04-05',version_before),'signed');
+  -- The isolated payroll container may also have the explicit signed-document review step.
+  if to_regprocedure('public.verify_employee_loan_signed_agreement_v1(uuid,uuid,uuid,boolean)') is not null then
+    perform public.verify_employee_loan_signed_agreement_v1(admin_id,loan,signed_document,true);
+  end if;
   perform public.final_approve_employee_loan(admin_id,loan);
   perform public.confirm_employee_loan_disbursement(admin_id,loan,gen_random_uuid(),12000,'2089-12-01','bank','LOCAL-SYNTHETIC',null,null,null,null,null,null);
   perform pg_temp.check_true((select status='active' and default_repayment_method='salary_deduction' from public.receivable_accounts where id=loan),'existing approval and disbursement remain compatible');
-  insert into public.hr_payroll_records(employee_record_id,period_start,period_end,base_salary,gross_pay,deductions,net_pay,currency,status,notes,created_by)
-  values(employee_record,'2090-03-01','2090-03-31',30000,30000,4000,26000,'BDT','draft','SYNTHETIC LOCAL TEST',admin_id) returning id into payroll;
-  operation:=gen_random_uuid();
-  perform public.prepare_hr_payroll_receivable_plan(admin_id,payroll,jsonb_build_array(jsonb_build_object('receivable_account_id',loan,'amount',4000,'operation_id',operation)),repeat('a',32));
-  perform public.approve_hr_payroll_with_receivables(admin_id,payroll,repeat('a',32));
+  payroll:=public.save_hr_payroll_draft_v1(admin_id,employee_record,'2090-03-01','2090-03-31',30000,0,0,0,'BDT','2090-03-31',true,'SYNTHETIC LOCAL TEST');
+  perform pg_temp.check_true((select deductions=4000 and net_pay=26000 from public.hr_payroll_records where id=payroll),'exactly one salary installment reserved');
+  perform public.confirm_hr_payroll_approval_v1(admin_id,payroll,'2090-03-31',true,(select updated_at from public.hr_payroll_records where id=payroll));
   perform pg_temp.check_true((select count(*)=0 from public.receivable_transactions where receivable_account_id=loan and transaction_type='repayment'),'approval does not repay loan');
   perform public.mark_hr_payroll_paid_with_receivables(admin_id,payroll,gen_random_uuid());
   select jsonb_build_object('transactions',(select jsonb_agg(to_jsonb(t) order by id) from public.receivable_transactions t where receivable_account_id=loan),
