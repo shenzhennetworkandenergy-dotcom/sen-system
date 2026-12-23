@@ -1,6 +1,6 @@
 "use client";
 
-import { useActionState, useEffect, useMemo, useState } from "react";
+import { useActionState, useEffect, useMemo, useRef, useState } from "react";
 
 import {
   acceptRecruitmentTermAction,
@@ -29,17 +29,14 @@ export function RecruitmentTermsStep({
   readingSeconds: number;
   serverNow: string;
 }) {
-  const serverOffset = useMemo(
-    () => new Date(serverNow).getTime() - Date.now(),
-    [serverNow],
-  );
+  const serverOffset = useRef(0);
   const deadline = useMemo(
     () => new Date(openedAt).getTime() + readingSeconds * 1000,
     [openedAt, readingSeconds],
   );
-  const remainingNow = () =>
-    Math.max(0, Math.ceil((deadline - (Date.now() + serverOffset)) / 1000));
-  const [remaining, setRemaining] = useState(remainingNow);
+  const [remaining, setRemaining] = useState(() =>
+    Math.max(0, Math.ceil((deadline - Date.parse(serverNow)) / 1000)),
+  );
   const [consented, setConsented] = useState(() => consents.map(() => false));
   const [state, action, pending] = useActionState<RecruitmentActionState, FormData>(
     acceptRecruitmentTermAction,
@@ -47,9 +44,16 @@ export function RecruitmentTermsStep({
   );
 
   useEffect(() => {
-    const timer = window.setInterval(() => setRemaining(remainingNow()), 250);
+    serverOffset.current = Date.parse(serverNow) - Date.now();
+  }, [serverNow]);
+
+  useEffect(() => {
+    const timer = window.setInterval(() => {
+      const now = Date.now() + serverOffset.current;
+      setRemaining(Math.max(0, Math.ceil((deadline - now) / 1000)));
+    }, 250);
     return () => window.clearInterval(timer);
-  }, [deadline, serverOffset]);
+  }, [deadline, serverNow]);
 
   const timerComplete = remaining === 0;
   const allConsented = consented.every(Boolean);
