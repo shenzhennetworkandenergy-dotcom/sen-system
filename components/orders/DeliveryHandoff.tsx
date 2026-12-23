@@ -23,20 +23,21 @@ export function DeliveryHandoff({ delivery, fromStockOut = false }: {
   const office = delivery.source === "sales";
   const revision = delivery.requestStatus === "revision_pending";
   const released = delivery.requestStatus === "fully_released";
+  const canRelease = delivery.requestStatus === "pending_release" || delivery.requestStatus === "partially_released";
   return <section aria-label={office ? "Sales delivery" : "Paid EPS delivery"} className="my-4 rounded-2xl border border-emerald-200 bg-emerald-50 p-4">
     <h2 className="font-bold text-emerald-950">{office ? `Sales delivery · ${delivery.invoiceNumber ?? "Stock reserved"}` : "EPS payment confirmed"}</h2>
     <p className="mt-1 text-sm text-emerald-900">
       {delivery.cancelled ? "Delivery cancelled."
         : revision ? "Wait for Sales to finalize the revised invoice before releasing stock."
         : !delivery.requestId ? "Waiting for Sales to generate the invoice. You can prepare the items now."
-        : released ? "Stock released. Check the recipient before handoff."
+        : released ? "Stock released."
         : "Call the recipient and complete Stock Out before delivery."}
     </p>
     {office && !fromStockOut && !delivery.cancelled && <SaleContents orderId={delivery.orderId} />}
     {!delivery.cancelled && <div className="mt-3 flex flex-wrap gap-2 text-sm font-semibold">
       {fromStockOut
         ? <a href={taskPath} className="rounded-lg border bg-white px-3 py-2">Open delivery task</a>
-        : delivery.requestId && !revision && <a href={`/employee/inventory/stock-out/${delivery.requestId}`} className="rounded-lg bg-emerald-800 px-3 py-2 text-white">Open Stock Out</a>}
+        : delivery.requestId && canRelease && <a href={`/employee/inventory/stock-out/${delivery.requestId}`} className="rounded-lg bg-emerald-800 px-3 py-2 text-white">Open Stock Out</a>}
       {delivery.challanId && !revision && <>
         <a href={documentPath} className="rounded-lg border bg-white px-3 py-2">View delivery challan</a>
         <a href={`${documentPath}/pdf`} className="rounded-lg border bg-white px-3 py-2">Download challan PDF</a>

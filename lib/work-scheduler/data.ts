@@ -1,6 +1,7 @@
 import "server-only";
 import { getVisibleCustomerIds, type CustomerVisibilityActor } from "@/lib/customers/visibility";
-import { getOverdueDeliveryIds } from "@/lib/orders/delivery-work";
+import { getDeliverySummaries, getOverdueDeliveryIds } from "@/lib/orders/delivery-work";
+import { groupSchedule } from "@/lib/orders/delivery-schedule";
 import { createSupabaseAdminClient } from "@/lib/supabase/admin";
 import { buildOccurrenceDates, rotationEmployeeForOccurrence, WORK_SCHEDULER_TIMEZONE, type WorkSchedulerScheduleType } from "@/lib/work-scheduler/domain";
 
@@ -84,9 +85,18 @@ export async function materializeWorkSchedulerOccurrences(fromDate: string, toDa
   }
 }
 
-async function loadAssignments(filters: { profileId?: string; fromDate: string; toDate: string; overdueDeliveryIds?: string[] }) {
+async function loadAssignments(filters: { profileId?: string; fromDate: string; toDate: string; overdueDeliveryIds?: string[]; includeCompletedToday?: boolean }) {
   const db = createSupabaseAdminClient();
-  let query = db.from("work_scheduler_assignments").select("id,occurrence_date,scheduled_profile_id,effective_profile_id,status,report_note,reported_at,reassignment_note,work_item_id").gte("occurrence_date", filters.fromDate).lte("occurrence_date", filters.toDate).order("occurrence_date").order("created_at");
+  let query = db.from("work_scheduler_assignments").select("id,occurrence_date,scheduled_profile_id,effective_profile_id,status,report_note,reported_at,reassignment_note,work_item_id").lte("occurrence_date", filters.toDate).order("occurrence_date").order("created_at");
+  if (filters.includeCompletedToday && filters.profileId) {
+    // A late delivery handed over today belongs in today's history, even if
+    // its original due date was last week. Use the Dhaka day, not server time.
+    const start = `${filters.fromDate}T00:00:00+06:00`;
+    const end = `${addDays(filters.fromDate, 1)}T00:00:00+06:00`;
+    query = query.or(`occurrence_date.gte.${filters.fromDate},and(status.eq.COMPLETED,reported_at.gte.${start},reported_at.lt.${end})`);
+  } else {
+    query = query.gte("occurrence_date", filters.fromDate);
+  }
   if (filters.profileId) query = query.eq("effective_profile_id", filters.profileId);
   if (filters.overdueDeliveryIds) query = query.in("id", filters.overdueDeliveryIds).eq("status", "PENDING");
   const { data, error } = await query;
@@ -123,13 +133,15 @@ export async function getEmployeeWorkDashboard(profileId: string) {
   const upcomingEnd = addDays(today, 30);
   await materializeWorkSchedulerOccurrences(today, upcomingEnd);
   const [assignments, overdueIds] = await Promise.all([
-    loadAssignments({ profileId, fromDate: today, toDate: upcomingEnd }),
+    loadAssignments({ profileId, fromDate: today, toDate: upcomingEnd, includeCompletedToday: true }),
     getOverdueDeliveryIds(profileId, today),
   ]);
   const overdue = overdueIds.length
     ? await loadAssignments({ profileId, fromDate: "0001-01-01", toDate: addDays(today, -1), overdueDeliveryIds: overdueIds })
     : [];
-  return { today, tomorrow, assignments, overdue };
+  const rows = [...assignments, ...overdue];
+  const deliveries = await getDeliverySummaries(profileId, rows.filter(row => row.work_type === "PRODUCT_DELIVERY").map(row => row.id));
+  return { deliveries, ...groupSchedule(rows, today, tomorrow, deliveries) };
 }
 
 export async function getEmployeePendingWorkCount(profileId: string) {

@@ -1,6 +1,31 @@
 import "server-only";
 
 import { createSupabaseAdminClient } from "@/lib/supabase/admin";
+import { destinationDistrict, type DeliverySummary } from "./delivery-schedule";
+
+export async function getDeliverySummaries(profileId: string, assignmentIds: string[]) {
+  const summaries = new Map<string, DeliverySummary>();
+  if (!assignmentIds.length) return summaries;
+  const db = createSupabaseAdminClient();
+  // Bound the length of the PostgREST filter even for large backlogs.
+  for (let start = 0; start < assignmentIds.length; start += 80) {
+    const { data, error } = await db.from("delivery_schedule")
+      .select("assignment_id,queued_at,order_number,request_status,invoice_revision_pending,challan_id,destination,items")
+      .eq("effective_profile_id", profileId).in("assignment_id", assignmentIds.slice(start, start + 80));
+    if (error) throw new Error("Unable to load assigned delivery summaries.");
+    for (const row of data) {
+      summaries.set(row.assignment_id, {
+        orderNumber: row.order_number,
+        queuedAt: row.queued_at,
+        district: destinationDistrict(row.destination),
+        hasChallan: !!row.challan_id && !row.invoice_revision_pending,
+        stockReleased: row.request_status === "fully_released" && !row.invoice_revision_pending,
+        items: row.items,
+      });
+    }
+  }
+  return summaries;
+}
 
 export async function saleDeliverySummary(orderId: string) {
   const { data, error } = await createSupabaseAdminClient().from("sale_delivery_jobs")

@@ -21,6 +21,8 @@ function safeStockOutError(message: string | undefined, fallback: string) {
 }
 
 function refreshStockOutViews(requestId: string) {
+  revalidatePath("/employee/work");
+  revalidatePath("/employee/work/[assignmentId]", "page");
   revalidatePath("/employee/inventory/stock-out");
   revalidatePath(`/employee/inventory/stock-out/${requestId}`);
   revalidatePath("/api/employee/inventory/work-counts");
