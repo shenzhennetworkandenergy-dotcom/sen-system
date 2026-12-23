@@ -1,4 +1,5 @@
 "use server";
+import { manager, category, audit } from "@/lib/attara/access";
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { requirePermission } from "@/lib/auth/permissions";
@@ -162,6 +163,44 @@ async function uploadFormImages(productId: string, actorId: string, form: FormDa
     return [image.name];
   }
   return [];
+}
+
+// Delegate only a new fragrance to the existing SEN save path. No global role is issued.
+export async function createAttaraProduct(form: FormData) {
+  const actor=await manager();
+  if(!actor) redirect("/manage");
+  const business=await category();
+  const db=createSupabaseAdminClient();
+  const sub=String(form.get("category_id")||"");
+  if(!sub || !(await db.from("product_categories").select("id").eq("id",sub)
+    .eq("business_category_id",business.id).eq("is_active",true).maybeSingle()).data)
+    redirect("/al-attara/upload?error=Invalid+category");
+  form.set("business_category_id",business.id);
+  form.delete("custom_sku");
+  if(form.get("status")!=="active") form.set("status","draft");
+  const file=form.get("main_image");
+  let productId:string;
+  try {
+    if(file instanceof File && file.size){
+      validateProductImageMetadata(file);
+      const sharp=(await import("sharp")).default;
+      const bytes=await sharp(await file.arrayBuffer(),{limitInputPixels:32000000}).rotate().resize(2000,2000,{fit:"inside",withoutEnlargement:true}).webp({quality:92}).toBuffer();
+      form.set("main_image",new File([new Uint8Array(bytes)],"product.webp",{type:"image/webp"}));
+    }
+    const attrs=JSON.parse(String(form.get("product_attributes_json")||"[]"));
+    if(!Array.isArray(attrs)) throw Error("Invalid attributes");
+    form.set("product_attributes_json",JSON.stringify(attrs.map(row=>({...row,universal:false}))));
+    productId=await saveProduct(actor.owner_id,null,form,false);
+  } catch(err) {
+    const message=err instanceof Error ? err.message : "";
+    const safe=/already exists/i.test(message)?"That model already exists. Choose another model."
+      :/required|Invalid|price|image|Currency/i.test(message)?message:"Check the image, name and model, then try again.";
+    redirect("/al-attara/upload?error="+encodeURIComponent(safe));
+  }
+  await audit(actor,"product.create",productId);
+  const failures=await uploadFormImages(productId,actor.owner_id,form).catch(()=>["image"]);
+  revalidatePath("/admin/products"); revalidatePath("/products");
+  redirect("/manage?created="+productId+(failures.length?"&image=retry":""));
 }
 
 export async function createProductAction(form: FormData) {
