@@ -13,6 +13,7 @@ declare
   booking uuid;
   parcel jsonb;
   stock_line uuid;
+  original_challan uuid;
   addr jsonb := '{"recipient_name":"SEN Demo Recipient","phone":"01700000001","address_line_1":"24 Demo Road","city":"Dhaka","country_code":"BD"}';
   lines jsonb;
 begin
@@ -48,6 +49,11 @@ begin
     or not exists(select from public.work_scheduler_items i join public.work_scheduler_assignments t on t.work_item_id=i.id
       where t.id=job.assignment_id and t.status='PENDING' and i.work_type='PRODUCT_DELIVERY' and i.customer_name_snapshot='SEN Demo Recipient')
   then raise exception 'Missing immediate delivery'; end if;
+  if not exists (select from public.delivery_schedule where assignment_id=job.assignment_id
+    and effective_profile_id=worker and destination->>'city'='Dhaka'
+    and items #>> '{0,name}'='Gigabit switch' and (items #>> '{0,quantity}')::numeric=2)
+    or has_table_privilege('authenticated','public.delivery_schedule','select')
+    then raise exception 'Missing or exposed delivery summary'; end if;
   begin
     perform public.confirm_sale_for_delivery(worker,sale,false);
     raise exception 'Duplicate confirmation accepted';
@@ -59,16 +65,39 @@ begin
     raise exception 'Early handoff';
   exception when insufficient_privilege then null; end;
   perform public.finalize_sale_invoice(manager,sale,gen_random_uuid(),0);
-  perform public.generate_sale_document(manager,sale,'delivery_challan');
   select * into strict job from public.delivery_work where order_id=sale;
-  if job.challan_id is null or job.courier_packed_at is null or job.request_id is null then raise exception 'Document link failed'; end if;
+  if job.challan_id is not null or job.courier_packed_at is null or job.request_id is null then raise exception 'Premature challan or missing Stock Out'; end if;
   select id into strict stock_line from public.sales_stock_out_request_items where request_id=job.request_id;
+  begin
+    original_challan := public.generate_sale_document(manager,sale,'delivery_challan');
+    perform public.confirm_sales_stock_out(worker,job.request_id,gen_random_uuid(),jsonb_build_object('request_version',1,
+      'items',jsonb_build_array(jsonb_build_object('request_item_id',stock_line,'quantity',2,'serial_ids','[]'::jsonb))));
+    if (select challan_id from public.delivery_work where order_id=sale) is distinct from original_challan
+      then raise exception 'Existing challan replaced'; end if;
+    raise exception using errcode='Z0001';
+  exception when sqlstate 'Z0001' then null; end;
   perform public.confirm_sales_stock_out(worker,job.request_id,gen_random_uuid(),jsonb_build_object('request_version',1,
-    'items',jsonb_build_array(jsonb_build_object('request_item_id',stock_line,'quantity',2,'serial_ids','[]'::jsonb))));
+    'items',jsonb_build_array(jsonb_build_object('request_item_id',stock_line,'quantity',1,'serial_ids','[]'::jsonb))));
+  if not exists (select from public.delivery_work where order_id=sale and challan_id is null
+    and task_status='PENDING' and request_status='partially_released') then raise exception 'Partial release closed delivery'; end if;
+  perform public.confirm_sales_stock_out(worker,job.request_id,gen_random_uuid(),jsonb_build_object('request_version',2,
+    'items',jsonb_build_array(jsonb_build_object('request_item_id',stock_line,'quantity',1,'serial_ids','[]'::jsonb))));
+  select * into strict job from public.delivery_work where order_id=sale;
+  if job.task_status <> 'PENDING' or not exists (
+    select from public.sale_documents where id=job.challan_id and document_type='delivery_challan'
+      and status='generated' and snapshot #>> '{order,shipping_address_snapshot,city}'='Dhaka'
+      and snapshot #>> '{items,0,product_name_snapshot}'='Gigabit switch'
+      and (snapshot #>> '{items,0,quantity}')::numeric=2 and generated_by=worker
+  ) then raise exception 'Missing automatic challan or incorrect contents'; end if;
+  perform public.ensure_released_sale_challan(job.request_id);
+  if (select count(*) from public.sale_documents where order_id=sale and document_type='delivery_challan')<>1
+    then raise exception 'Duplicate release challan'; end if;
   if public.steadfast_parcel_details(worker,job.assignment_id) is not null then raise exception 'Unpaid sale treated as prepaid'; end if;
   begin
     perform public.record_order_courier_update(worker,sale,job.assignment_id,'MANUAL123','t',null,null,null);
     if not exists(select from public.order_courier_deliveries where order_id=sale) then raise exception 'Manual handoff failed'; end if;
+    if not exists(select from public.work_scheduler_assignments where id=job.assignment_id and status='COMPLETED' and reported_at is not null)
+      then raise exception 'Manual handoff did not complete the assignment'; end if;
     raise exception using errcode='Z0001';
   exception when sqlstate 'Z0001' then null; end;
   update public.sales_orders set payment_status='paid',paid_amount=total_amount where id=sale;
@@ -77,8 +106,12 @@ begin
     then raise exception 'Incorrect assignment access'; end if;
   booking := public.reserve_steadfast_parcel(worker,job.assignment_id,sale,parcel,0.5,true);
   perform public.finish_steadfast_parcel(sale,booking,'987654123','DEMO123456','t');
+  if not exists(select from public.delivery_work where order_id=sale and task_status='PENDING') then raise exception 'Booking closed task before handoff'; end if;
   perform public.record_order_courier_update(worker,sale,job.assignment_id,null,null,null,'handed_off',null);
   if not exists(select from public.order_courier_deliveries where order_id=sale and handed_off_at is not null and is_demo)
+    or not exists(select from public.delivery_work where order_id=sale and task_status='COMPLETED')
+    or has_function_privilege('service_role','public.ensure_released_sale_challan(uuid)','execute')
+    or has_function_privilege('authenticated','public.complete_handed_off_delivery(uuid,timestamptz)','execute')
     or (select on_hand from public.inventory_balances where product_id=product)<>8
     or has_function_privilege('authenticated','public.confirm_sale_for_delivery(uuid,uuid,boolean)','execute')
     or has_table_privilege('anon','public.delivery_work','select') then raise exception 'Delivery gates or release failed'; end if;

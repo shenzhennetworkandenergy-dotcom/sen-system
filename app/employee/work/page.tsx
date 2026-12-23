@@ -1,6 +1,7 @@
 import { DashboardShell } from "@/components/dashboard/Shell";
 import { getEffectivePermissions } from "@/lib/auth/permissions";
 import { requireProfile } from "@/lib/auth/session";
+import type { DeliverySummary } from "@/lib/orders/delivery-schedule";
 import { getEmployeeWorkDashboard, type WorkSchedulerAssignment } from "@/lib/work-scheduler/data";
 
 export const dynamic = "force-dynamic";
@@ -17,13 +18,95 @@ function AssignmentCard({ assignment }: { assignment: WorkSchedulerAssignment })
   </article>;
 }
 
+function DeliveryCard({ assignment, delivery }: { assignment: WorkSchedulerAssignment; delivery: DeliverySummary }) {
+  const path = `/employee/work/${assignment.id}`;
+  const customer = assignment.customer_name_snapshot || assignment.customer_label || "Customer not specified";
+  return (
+    <article className="flex min-w-0 flex-col rounded-2xl border border-slate-200 bg-white p-4 shadow-sm sm:p-5">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <span className="text-xs font-bold uppercase tracking-[.14em] text-blue-700">Product delivery</span>
+        <span className={`rounded-full border px-2.5 py-1 text-xs font-bold ${statusClass[assignment.status]}`}>{assignment.status.replaceAll("_", " ")}</span>
+      </div>
+      <h3 className="mt-2 break-words text-lg font-black leading-snug text-slate-950">{customer}</h3>
+      <p className="mt-1 text-sm font-medium text-slate-600 [overflow-wrap:anywhere]">Order {delivery.orderNumber}</p>
+      <div className="mt-3 flex flex-wrap items-center gap-1.5 text-sm text-slate-600">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true" className="size-4 text-blue-700">
+          <path d="M20 10c0 5-8 12-8 12S4 15 4 10a8 8 0 1 1 16 0Z" /><circle cx="12" cy="10" r="3" />
+        </svg>
+        Destination <strong className="text-slate-900">{delivery.district ?? "District not specified"}</strong>
+      </div>
+      <ul aria-label="Products to deliver" className="my-4 divide-y divide-slate-200 rounded-xl bg-slate-50 px-3">
+        {delivery.items.map(line => (
+          <li key={line.id} className="flex items-start justify-between gap-3 py-3 text-sm font-semibold text-slate-900">
+            <span className="min-w-0 [overflow-wrap:anywhere]">{line.name}</span>
+            <span className="shrink-0 rounded-md bg-blue-100 px-2 py-0.5 font-bold tabular-nums text-blue-900">{line.quantity} {line.quantity === 1 ? "pc" : "pcs"}</span>
+          </li>
+        ))}
+      </ul>
+      <div className="mt-auto flex flex-wrap items-center justify-between gap-3 text-xs">
+        <div className="space-y-1 font-medium text-slate-600">
+          <time dateTime={assignment.occurrence_date}>{assignment.occurrence_date}</time>
+          {delivery.stockReleased && <p className="font-semibold text-emerald-800">Stock released</p>}
+        </div>
+        <div className="flex flex-wrap items-center gap-3 font-bold">
+          {delivery.hasChallan && <a className="py-2 text-blue-700 hover:underline" href={`${path}/delivery-challan`}>View challan</a>}
+          <a className="rounded-lg bg-slate-950 px-3 py-2 text-white hover:bg-blue-700" href={path}>Open work →</a>
+        </div>
+      </div>
+    </article>
+  );
+}
+
 export default async function EmployeeWorkPage({ searchParams }: { searchParams: Promise<{ success?: string; error?: string }> }) {
   const { profile } = await requireProfile(["employee"]);
   const [data, params, permissions] = await Promise.all([getEmployeeWorkDashboard(profile.id), searchParams, getEffectivePermissions(profile.id)]);
-  const today = data.assignments.filter((assignment) => assignment.occurrence_date === data.today);
-  const tomorrow = data.assignments.filter((assignment) => assignment.occurrence_date === data.tomorrow);
-  const upcoming = data.assignments.filter((assignment) => assignment.occurrence_date > data.tomorrow);
-  const pending = today.filter((assignment) => assignment.status === "PENDING").length;
-  const section = (title: string, items: WorkSchedulerAssignment[], tone: string) => <section className="mt-6"><div className="mb-3 flex items-end justify-between gap-3"><div><p className={`text-xs font-black uppercase tracking-[.18em] ${tone}`}>{title}</p><h2 className="mt-1 text-xl font-black text-slate-950">{items.length} scheduled</h2></div>{title === "Today" && <span className="rounded-full border border-red-200 bg-red-50 px-3 py-1 text-sm font-black text-red-800">{pending} pending</span>}</div>{items.length ? <div className="grid gap-3 lg:grid-cols-2">{items.map((assignment) => <AssignmentCard key={assignment.id} assignment={assignment}/>)}</div> : <div className="rounded-2xl border border-dashed border-slate-300 bg-white/70 p-8 text-center text-sm text-slate-500">{title === "Today" ? "No work assigned today." : title === "Tomorrow" ? "No work scheduled for tomorrow." : "No upcoming assignments yet."}</div>}</section>;
-  return <DashboardShell title="My Work" employeePermissions={permissions} subtitle="A clear view of what needs your attention today and next."><section className="overflow-hidden rounded-3xl bg-gradient-to-br from-[#102a72] via-blue-700 to-indigo-700 p-6 text-white shadow-xl shadow-blue-200 sm:p-8"><div className="flex flex-wrap items-end justify-between gap-6"><div><p className="text-sm font-bold text-blue-100">Good morning</p><h1 className="mt-1 text-3xl font-black tracking-tight sm:text-4xl">Your work schedule</h1><p className="mt-2 max-w-xl text-sm text-blue-100">Today’s assignments are prioritized first. Complete each one with a short report so the record stays clear.</p></div><div className="rounded-2xl border border-white/80 bg-white p-5 text-center shadow-lg"><p className="text-xs font-bold uppercase tracking-[.16em] text-slate-700">Today</p><p className="mt-1 text-4xl font-black text-red-700">{pending}</p><p className="text-sm font-semibold text-red-700">pending</p></div></div><div className="mt-6 grid gap-3 sm:grid-cols-3"><div className="rounded-2xl bg-white/10 p-4"><p className="text-xs font-bold uppercase tracking-wider text-blue-100">Completed</p><p className="mt-1 text-2xl font-black">{today.filter((item) => item.status === "COMPLETED").length}</p></div><div className="rounded-2xl bg-white/10 p-4"><p className="text-xs font-bold uppercase tracking-wider text-blue-100">Tomorrow</p><p className="mt-1 text-2xl font-black">{tomorrow.length}</p></div><div className="rounded-2xl bg-white/10 p-4"><p className="text-xs font-bold uppercase tracking-wider text-blue-100">Upcoming</p><p className="mt-1 text-2xl font-black">{upcoming.length}</p></div></div></section>{params.success||params.error?<p className={`mt-4 rounded-xl border p-3 text-sm font-semibold ${params.error ? "border-rose-200 bg-rose-50 text-rose-800" : "border-emerald-200 bg-emerald-50 text-emerald-800"}`}>{params.error ?? params.success}</p>:null}{data.overdue.length > 0 ? section("Overdue deliveries", data.overdue, "text-red-700") : null}{section("Today", today, "text-blue-700")}{pending === 0 && today.length > 0 ? <p className="mt-3 rounded-xl bg-emerald-50 p-3 text-sm font-bold text-emerald-800">All assigned work completed for today.</p> : null}{section("Tomorrow", tomorrow, "text-violet-700")}{section("Upcoming", upcoming, "text-cyan-700")}</DashboardShell>;
+  const { pending, due, tomorrow, upcoming, completed, overdue, totalPending, deliveries } = data;
+  const section = (title: string, items: WorkSchedulerAssignment[], tone: string) => (
+    <section className="mt-6" aria-label={title}>
+      <div className="mb-3 flex items-center justify-between gap-3">
+        <h2 className={`text-lg font-black ${tone}`}>{title} <span className="ml-1 text-sm font-semibold text-slate-600">({items.length})</span></h2>
+        {title === "Today" && pending > 0 && <span className="rounded-full border border-red-200 bg-red-50 px-3 py-1 text-sm font-black text-red-800">{pending} pending</span>}
+      </div>
+      {items.length ? <div className="grid gap-4 lg:grid-cols-2">{items.map(assignment => {
+        const delivery = deliveries.get(assignment.id);
+        return delivery
+          ? <DeliveryCard key={assignment.id} assignment={assignment} delivery={delivery} />
+          : <AssignmentCard key={assignment.id} assignment={assignment} />;
+      })}</div> : <p className="rounded-xl border border-dashed border-slate-300 bg-white/70 p-4 text-sm text-slate-600">
+        {title === "Today" ? "No open assignments today." : title === "Tomorrow" ? "No work scheduled for tomorrow." : "No upcoming assignments yet."}
+      </p>}
+    </section>
+  );
+  return (
+    <DashboardShell title="My Work" employeePermissions={permissions} subtitle="Your assignments and delivery schedule.">
+      <section className="flex flex-wrap items-center justify-between gap-4 rounded-3xl bg-gradient-to-br from-[#102a72] via-blue-700 to-indigo-700 p-5 text-white shadow-lg shadow-blue-100 sm:p-6">
+        <div className="min-w-0 flex-1">
+          <h1 className="text-2xl font-black tracking-tight sm:text-3xl">Your work schedule</h1>
+          <dl className="mt-4 flex flex-wrap gap-x-6 gap-y-2 text-sm text-blue-100">
+            {[
+              ["Pending now", totalPending],
+              ["Overdue deliveries", overdue.length],
+              ["Completed today", completed.length + due.filter(row => row.status === "COMPLETED").length],
+            ].map(([label, count]) => <div key={label}><dt>{label}</dt><dd className="text-xl font-bold text-white">{count}</dd></div>)}
+          </dl>
+        </div>
+        <div className="rounded-2xl border border-white/80 bg-white p-5 text-center shadow-lg">
+          <p className="text-xs font-bold uppercase tracking-[.16em] text-slate-700">Today</p>
+          <p className="mt-1 text-4xl font-black text-red-700">{pending}</p>
+          <p className="text-sm font-semibold text-red-700">pending</p>
+        </div>
+      </section>
+      {params.success || params.error ? <p className={`mt-4 rounded-xl border p-3 text-sm font-semibold ${params.error ? "border-rose-200 bg-rose-50 text-rose-800" : "border-emerald-200 bg-emerald-50 text-emerald-800"}`}>{params.error ?? params.success}</p> : null}
+      {section("Today", due, "text-blue-800")}
+      {overdue.length > 0 && section("Overdue deliveries", overdue, "text-red-700")}
+      {section("Tomorrow", tomorrow, "text-violet-800")}
+      {section("Upcoming", upcoming, "text-cyan-800")}
+      {completed.length > 0 && <details className="mt-6 rounded-2xl border border-slate-200 bg-white p-4">
+        <summary className="cursor-pointer font-bold text-emerald-800">Completed deliveries ({completed.length})</summary>
+        <ul className="mt-2 divide-y divide-slate-100 text-sm">{completed.map(row => (
+          <li key={row.id} className="py-2"><a className="text-blue-800 hover:underline" href={`/employee/work/${row.id}`}>{row.title} · {row.customer_name_snapshot || row.customer_label}</a></li>
+        ))}</ul>
+      </details>}
+    </DashboardShell>
+  );
 }

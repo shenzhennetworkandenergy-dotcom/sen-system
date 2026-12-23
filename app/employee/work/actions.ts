@@ -4,6 +4,7 @@ import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { requireProfile } from "@/lib/auth/session";
 import { getAssignedDeliveryForEmployee } from "@/lib/orders/delivery-work";
+import { getOrderCourierDelivery } from "@/lib/orders/courier-tracking-data";
 import { createSupabaseAdminClient } from "@/lib/supabase/admin";
 
 function text(form: FormData, name: string, max: number) {
@@ -23,6 +24,12 @@ export async function reportWorkAssignmentAction(form: FormData) {
     if (delivery && (delivery.cancelled || delivery.requestStatus !== "fully_released")) {
       const message = delivery.cancelled ? "This delivery was cancelled." : "Complete Stock Out before marking this delivery complete.";
       redirect(`/employee/work?error=${encodeURIComponent(message)}`);
+    }
+    if (delivery) {
+      const courier = await getOrderCourierDelivery(delivery.orderId);
+      if (courier && !courier.handed_off_at) {
+        redirect(`/employee/work?error=${encodeURIComponent("Confirm the Steadfast handoff to finish this delivery.")}`);
+      }
     }
   }
   const { error } = await db.from("work_scheduler_assignments").update({ status, report_note: text(form, "report_note", 2000) || null, reported_at: new Date().toISOString(), updated_at: new Date().toISOString() }).eq("id", id).eq("effective_profile_id", profile.id).eq("status", "PENDING");

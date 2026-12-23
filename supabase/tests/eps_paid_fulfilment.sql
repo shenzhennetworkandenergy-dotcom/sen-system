@@ -129,6 +129,14 @@ begin
     if not exists(select 1 from public.inventory_balances where product_id = product_key and on_hand = 8 and reserved = 3)
       or not exists(select 1 from public.sales_stock_out_requests where id = first_job.stock_out_request_id and status = 'fully_released')
     then raise exception 'Physical release did not consume the reservation exactly once'; end if;
+    if not exists (select from public.delivery_work where order_id=first_order
+      and challan_id=first_job.challan_id and task_status='PENDING')
+    then raise exception 'Stock release changed the EPS challan or closed work early'; end if;
+    perform public.record_order_courier_update(warehouse_employee,first_order,first_job.assignment_id,
+      'EPS'||merchant_base::text,'t',null,null,null);
+    if not exists (select from public.delivery_work where order_id=first_order
+      and challan_id=first_job.challan_id and task_status='COMPLETED')
+    then raise exception 'EPS handoff did not close the original assignment'; end if;
     raise exception using errcode = 'Z0001', message = 'Rollback the physical release preview';
   exception when sqlstate 'Z0001' then null;
   end;

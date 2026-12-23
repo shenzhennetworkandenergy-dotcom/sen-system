@@ -66,6 +66,9 @@ function showCourierResult(orderId: string, path: string, error: string | null) 
   revalidatePath(`/account/orders/${orderId}`);
   revalidatePath("/account/orders");
   revalidatePath(`/admin/orders/${orderId}`);
+  revalidatePath("/employee/work");
+  revalidatePath("/api/employee/inventory/work-counts");
+  revalidatePath("/admin/work-scheduler");
   revalidatePath(path);
   redirect(`${path}?courier_saved=1#courier-handoff`);
 }
