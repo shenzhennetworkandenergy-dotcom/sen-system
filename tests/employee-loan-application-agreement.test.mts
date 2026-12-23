@@ -3,7 +3,9 @@ import { readFile } from "node:fs/promises";
 import test from "node:test";
 import { renderToStaticMarkup } from "react-dom/server";
 
-import { EmployeeLoanAgreement } from "../components/receivables/EmployeeLoanAgreement.tsx";
+import { createRequire } from "node:module";
+import { existsSync, readFileSync } from "node:fs";
+import ts from "typescript";
 import {
   EMPLOYEE_LOAN_FINAL_CONSENT_ITEMS,
   EMPLOYEE_LOAN_TERM_ITEMS,
@@ -16,6 +18,35 @@ import {
 } from "../lib/receivables/employee-loans.ts";
 
 const read = (path: string) => readFile(new URL(`../${path}`, import.meta.url), "utf8");
+
+// Standalone Node strips TypeScript, but does not compile JSX or resolve Next aliases.
+// Load the same agreement and print component as the app, without a global test loader.
+const { registerHooks } = createRequire(import.meta.url)("node:module");
+const hooks = registerHooks({
+  resolve(name: string, context: unknown, next: (name: string, context: unknown) => unknown) {
+    if (name.startsWith("@/")) {
+      const file = new URL(`../${name.slice(2)}.ts`, import.meta.url);
+      return { shortCircuit: true, url: existsSync(file) ? file.href : file.href + "x" };
+    }
+    return next(name, context);
+  },
+  load(url: string, context: unknown, next: (url: string, context: unknown) => unknown) {
+    if (!url.endsWith(".tsx")) return next(url, context);
+    const { outputText } = ts.transpileModule(readFileSync(new URL(url), "utf8"), {
+      fileName: url,
+      compilerOptions: { module: ts.ModuleKind.CommonJS, esModuleInterop: true, target: ts.ScriptTarget.ES2022, jsx: ts.JsxEmit.ReactJSX },
+    });
+    return { shortCircuit: true, format: "commonjs", source: outputText };
+  },
+});
+function loadAgreement(): typeof import("../components/receivables/EmployeeLoanAgreement.tsx") {
+  try {
+    return createRequire(import.meta.url)("../components/receivables/EmployeeLoanAgreement.tsx");
+  } finally {
+    hooks.deregister();
+  }
+}
+const { EmployeeLoanAgreement } = loadAgreement();
 
 test("agreement renders HR parent names and preserves empty-value fallbacks", () => {
   const account = { receivable_number: "SEN-TEST", approved_amount: 1000, currency: "BDT", final_due_date: null };
