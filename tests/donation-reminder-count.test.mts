@@ -99,9 +99,13 @@ test("admin work counts keep the donation badge alongside the unviewed queues", 
   const query = { select() { return query; }, in() { return query; },
     then(resolve: (value: unknown) => unknown) { return Promise.resolve(resolve({ count: 7, error: null })); } };
   const data = await loadServerModule("lib/dashboard/work-counts.ts", {
+    react: { cache: (fn: unknown) => fn },
     "server-only": {}, "@/lib/supabase/admin": { createSupabaseAdminClient: () => ({
       from(table: string) { assert.equal(table, "shipments"); return query; },
       async rpc(name: string) {
+        if (name === "admin_monthly_work_counts") return {
+          data: { attendance: 3, payroll: 2, "donation-expenses": 2, "warehouse-expenses": 1 }, error: null,
+        };
         assert.equal(name, "admin_unviewed_work_counts");
         return { data: { orders: 0, support: 1, quotations: 2, purchasing: 4 }, error: null };
       },
@@ -111,6 +115,9 @@ test("admin work counts keep the donation badge alongside the unviewed queues", 
   });
   const counts = await data.getDashboardWorkCounts() as Record<string, number>;
   assert.equal(counts["donation-expenses"], 2);
+  assert.equal(counts.attendance, 3);
+  assert.equal(counts.payroll, 2);
+  assert.equal(counts["warehouse-expenses"], 1);
   assert.equal(counts.crm, 3);
   assert.equal(counts.orders, 0);
   assert.equal(counts.support, 1);

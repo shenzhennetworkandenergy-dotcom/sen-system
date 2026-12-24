@@ -26,9 +26,12 @@ export default async function LoginPage({
   const requestedMethod = params.method === "email" || params.method === "phone" || params.method === "username" ? params.method : null;
   const powerSemiOrder = next?.startsWith("/checkout/powersemi?");
   await redirectAuthenticatedUser(next);
-  if (!accountDeletion && !powerSemiOrder && !requestedMethod && params.portal !== "staff") {
-    const loginHref = next ? `/login?${new URLSearchParams({ next })}` : "/login";
-    return <SignInShell><CustomerEmailSignIn next={next} loginHref={loginHref}
+  if (!accountDeletion && !powerSemiOrder && !requestedMethod) {
+    const query = new URLSearchParams(next ? { next } : {});
+    if (params.portal === "staff") query.set("portal", "staff");
+    const loginHref = query.size ? `/login?${query}` : "/login";
+    const employeeIdHref = params.portal === "staff" ? `/login?method=email&${query}` : undefined;
+    return <SignInShell><CustomerEmailSignIn next={next} loginHref={loginHref} employeeIdHref={employeeIdHref}
       pinEnabled={customerPinEnabled()} startWithPin={params.method === "pin"} /></SignInShell>;
   }
   const phoneEnabled = customerPhoneAuthEnabled();

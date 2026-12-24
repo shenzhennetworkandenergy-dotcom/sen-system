@@ -33,7 +33,8 @@ export async function DashboardShell({ title, subtitle, children, headingActions
   let workCounts: Record<string, number> = {};
   try {
     if (showAdminNavigation) {
-      workCounts = await getDashboardWorkCounts();
+      const adminCounts = await getDashboardWorkCounts();
+      workCounts = { ...adminCounts, hr: (adminCounts.attendance ?? 0) + (adminCounts.payroll ?? 0) };
     } else if (profile?.role === "employee" && profile.status === "active") {
       workCounts = await getEmployeeInventoryWorkCounts(profile.id, permissionSet);
       try {

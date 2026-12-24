@@ -115,8 +115,36 @@ export function normalizeCashbookAuditStatus(value: unknown, isClosed: boolean):
   return "PENDING_AUDIT";
 }
 
-function summarize(entries: CashbookAmountRow[]) {
-  const totals = new Map<string, { income: number; expense: number }>();
+// PostgREST puts every ID in the URL. Bound ID lists separately from the row
+// limit, since even one 50-day batch can contain thousands of transactions.
+const AUDIT_BATCH_SIZE = 50;
+
+function* idBatches(ids: string[]) {
+  for (let start = 0; start < ids.length; start += AUDIT_BATCH_SIZE) {
+    yield ids.slice(start, start + AUDIT_BATCH_SIZE);
+  }
+}
+
+async function readAuditRows<T>(
+  pageSize: number,
+  fetchPage: (from: number, to: number) => PromiseLike<{ data: unknown[] | null; count: number | null; error: unknown }>,
+): Promise<T[]> {
+  const rows: T[] = [];
+  let total: number | null = null;
+  do {
+    const { data, count, error } = await fetchPage(rows.length, rows.length + pageSize - 1);
+    // Never display a partial statement if a request failed or the row set changed.
+    if (error || !data || count === null || (total !== null && count !== total) ||
+        (!data.length && rows.length < count)) {
+      throw new Error("Unable to load cashbook audit days.");
+    }
+    rows.push(...data as T[]);
+    total = count;
+  } while (rows.length < total);
+  return rows;
+}
+
+function summarize(entries: CashbookAmountRow[], totals: Map<string, { income: number; expense: number }>) {
   for (const entry of entries) {
     const key = entry.cashbook_day_id;
     const total = totals.get(key) ?? { income: 0, expense: 0 };
@@ -124,18 +152,20 @@ function summarize(entries: CashbookAmountRow[]) {
     else total.expense += Number(entry.amount) || 0;
     totals.set(key, total);
   }
-  return totals;
 }
 
 async function peopleFor(ids: Array<string | null | undefined>) {
   const unique = [...new Set(ids.filter((id): id is string => Boolean(id)))];
-  if (!unique.length) return new Map<string, PersonRow>();
-  const { data, error } = await createSupabaseAdminClient()
-    .from("profiles")
-    .select("id,full_name,company_name,email")
-    .in("id", unique);
-  if (error) throw new Error("Unable to load cashbook audit actors.");
-  return new Map(((data ?? []) as PersonRow[]).map((person) => [person.id, person]));
+  const people = new Map<string, PersonRow>();
+  const db = createSupabaseAdminClient();
+  for (const batch of idBatches(unique)) {
+    const { data, error } = await db.from("profiles")
+      .select("id,full_name,company_name,email")
+      .in("id", batch);
+    if (error) throw new Error("Unable to load cashbook audit actors.");
+    for (const person of (data ?? []) as PersonRow[]) people.set(person.id, person);
+  }
+  return people;
 }
 
 function actor(id: string | null | undefined, people: Map<string, PersonRow>): CashbookAuditActor {
@@ -179,26 +209,25 @@ function toAuditDay(
 
 export async function getCashbookAuditDays(): Promise<CashbookAuditDay[]> {
   const db = createSupabaseAdminClient();
-  const { data, error } = await db
+  const days = await readAuditRows<CashbookDayRow>(AUDIT_BATCH_SIZE, (from, to) => db
     .from("cashbook_days")
-    .select(DAY_FIELDS)
+    .select(DAY_FIELDS, { count: "exact" })
     .eq("is_closed", true)
-    .order("business_date", { ascending: false });
-  if (error) throw new Error("Unable to load cashbook audit days.");
+    .order("business_date", { ascending: false })
+    .order("cashbook_day_id")
+    .range(from, to));
 
-  const days = (data ?? []) as unknown as CashbookDayRow[];
-  const dayIds = days.map((day) => day.cashbook_day_id);
-  let entries: CashbookAmountRow[] = [];
-  if (dayIds.length) {
-    const result = await db
+  const totals = new Map<string, { income: number; expense: number }>();
+  for (const ids of idBatches(days.map(day => day.cashbook_day_id))) {
+    const entries = await readAuditRows<CashbookAmountRow>(500, (from, to) => db
       .from("cashbook_entries")
-      .select("cashbook_day_id,transaction_type,amount")
-      .in("cashbook_day_id", dayIds);
-    if (result.error) throw new Error("Unable to load cashbook audit days.");
-    entries = (result.data ?? []) as unknown as CashbookAmountRow[];
+      .select("cashbook_day_id,transaction_type,amount", { count: "exact" })
+      .in("cashbook_day_id", ids)
+      .order("id")
+      .range(from, to));
+    summarize(entries, totals);
   }
 
-  const totals = summarize(entries);
   const people = await peopleFor(days.flatMap((day) => [
     day.cashbook_owner_id,
     day.closed_by,
