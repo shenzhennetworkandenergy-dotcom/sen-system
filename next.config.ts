@@ -1,6 +1,7 @@
 import type { NextConfig } from "next";
 
 const nextConfig: NextConfig = {
+  ...(process.env.AL_ATTARA_ORIGIN === "http://127.0.0.1:4317" ? {devIndicators:false as const} : {}),
   allowedDevOrigins: ["127.0.0.1"],
   async headers() {
     return [

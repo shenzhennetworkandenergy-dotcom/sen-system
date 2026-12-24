@@ -1,5 +1,6 @@
 "use server";
 
+import {brandRequest,classifyCustomer} from "@/lib/attara/access";
 import { randomUUID } from "node:crypto";
 import { revalidatePath } from "next/cache";
 import { headers } from "next/headers";
@@ -123,6 +124,7 @@ export async function registerWithEmail(formData: FormData) {
     query.set("error", error.message);
     redirect(`/register?${query}`);
   }
+  if (data.user?.identities?.length && await brandRequest()) await classifyCustomer(data.user.id);
   if (data.session) return finishRegistration(next, "email");
   query.set("method", "email");
   query.set("message", "Check your email to verify your account, then sign in.");

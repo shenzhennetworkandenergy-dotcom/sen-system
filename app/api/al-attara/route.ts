@@ -1,0 +1,142 @@
+import {randomUUID} from 'node:crypto';
+import sharp from 'sharp';
+import {createSupabaseAdminClient} from '@/lib/supabase/admin';
+import {getCurrentProfile} from '@/lib/auth/session';
+import {getPublicProducts} from '@/lib/catalog/products';
+import {clientIpHash,rateLimit} from '@/lib/chatbot/security';
+import {manager,passHash,signInEditor,exitPanel,issue,brandOrigin,brandRequest,category,audit} from '@/lib/attara/access';
+
+export const dynamic='force-dynamic';
+const response=(data:unknown,status=200)=>Response.json(data,{status,headers:{'Cache-Control':'private, no-store'}});
+const fail=(error:string,status=400)=>response({error},status);
+const denied=()=>fail('Sign in to the Al Attara panel.',401);
+const tidy=(value:string|null)=>value?.replace(/<[^>]*>/g,' ').replace(/\s+/g,' ').trim() || '';
+const settings=['home','products','about','contact','news','identity','navigation'];
+const dbOf=createSupabaseAdminClient;
+
+async function pages(privateView:boolean){
+  const db=dbOf();
+  const q=db.from('attara_pages').select('*').order('updated_at',{ascending:false});
+  const {data,error}=await q;
+  if(error)throw error;
+  return Promise.all(data.map(async p=>{
+    if(!p.visible && !privateView) return {page_key:p.page_key,visible:false};
+    const photo=p.photo?(await db.storage.from('attara-pages').createSignedUrl(p.photo,3600)).data?.signedUrl:null;
+    return {...p,photo};
+  }));
+}
+export async function GET(req:Request) {
+  if(!await brandRequest()) return fail('Not found',404);
+  try {
+    const db=dbOf(), query=new URL(req.url).searchParams;
+    if(query.has('admin')){
+      const actor=await manager();
+      if(!actor)return denied();
+      const cat=await category();
+      const {data:products,error}=await db.from('products')
+        .select('id,name,sku,slug,status,public_catalogue_visible,regular_price,sale_price,product_media(id,is_primary,storage_path,visibility,media_type)')
+        .eq('business_category_id',cat.id).neq('status','archived').order('updated_at',{ascending:false});
+      if(error)throw error;
+      const photos=products.map(p=>p.product_media.find((m:{is_primary:boolean;visibility:string;media_type:string})=>m.is_primary && m.visibility==='public' && m.media_type==='image')?.storage_path);
+      const {data:urls}=photos.some(Boolean)?await db.storage.from('product-media').createSignedUrls(photos.filter(Boolean),3600):{data:[]};
+      const items=products.map(({product_media,...p},i)=>({...p,photo:urls?.find(u=>u.path===photos[i])?.signedUrl,images:product_media.length}));
+      const editors=actor.editor_id?[]:(await db.from('attara_editors').select('id,email').eq('owner_id',actor.owner_id)).data;
+      return response({owner:!actor.editor_id,items,editors,pages:await pages(true)});
+    }
+    const [cat,{profile},content]=await Promise.all([category(),getCurrentProfile(),pages(false)]);
+    const products=await getPublicProducts({category:cat.id,q:query.get('q')?.slice(0,120),sort:query.get('sort')||undefined});
+    let count=0;
+    if(profile?.status==='active' && profile.role==='customer'){
+      const {data}=await db.from('shopping_carts').select('shopping_cart_items(quantity)').eq('profile_id',profile.id).eq('status','active').maybeSingle();
+      count=data?.shopping_cart_items.reduce((n:number,line:{quantity:number})=>n+Number(line.quantity),0)??0;
+    }
+    return response({pages:content,count,signedIn:profile?.status==='active',items:products.map(p=>({
+      name:p.name,slug:p.slug,sku:p.sku,brand:p.brand,description:tidy(p.short_description),price:p.sale_price??p.regular_price,
+      regular:p.regular_price,photo:p.imageUrl,available:p.available,featured:p.featured
+    }))});
+  }catch(err){console.error('Attara catalogue',err instanceof Error?err.message:'unavailable');return fail('Catalogue unavailable. Please retry.',503)}
+}
+async function image(file:FormDataEntryValue|null){
+  if(!(file instanceof File) || !file.size)return null;
+  if(file.size>10*1024*1024 || !['image/png','image/webp','image/jpeg'].includes(file.type))throw Error('Invalid picture');
+  return sharp(await file.arrayBuffer(),{limitInputPixels:32000000}).rotate()
+    .resize(2200,2200,{fit:'inside',withoutEnlargement:true}).webp({quality:91}).toBuffer();
+}
+export async function POST(req:Request) {
+  if(!await brandRequest() || req.headers.get('origin')!==brandOrigin())return fail('Invalid origin.',403);
+  if(Number(req.headers.get('content-length')||0)>11534336)return fail('Choose an image under 10 MB.',413);
+  try{
+    const form=await req.formData(), db=dbOf();
+    const read=(key:string)=>String(form.get(key)??'').trim();
+    const action=read('action'),email=read('email').toLowerCase(),password=String(form.get('password')??'');
+    if(action==='logout'){await exitPanel();return response({ok:true})}
+    if(action==='login'){
+      if(!rateLimit(['attara-login:'+clientIpHash(req),'attara-email:'+email.slice(0,256)],10,300000))return fail('Please try again in five minutes.',429);
+      if(!email || !password || password.length>256 || !await signInEditor(email,password))return fail('Check your email and password.',401);
+      return response({ok:true});
+    }
+    if(action==='ticket'){
+      const actor=await manager(read('ticket'));
+      if(!actor || actor.editor_id)return denied();
+      await exitPanel(); await issue(actor);
+      return response({ok:true});
+    }
+    const actor=await manager();
+    if(!actor)return denied();
+    const id=read('id');
+    if(action==='grant'||action==='revoke'){
+      if(actor.editor_id)return fail('Only the central owner can manage access.',403);
+      if(action==='grant'){
+        if(!/^\S+@\S+\.\S+$/.test(email)||email.length>254||password.length<12||password.length>256)return fail('Enter a valid email and a password of 12–256 characters.');
+        const {error}=await db.from('attara_editors').insert({email,password_hash:await passHash(password),owner_id:actor.owner_id});
+        if(error)return fail('Email already assigned or unavailable.',409);
+      }else{
+        const {data}=await db.from('attara_editors').delete().eq('id',id).eq('owner_id',actor.owner_id).select('id').maybeSingle();
+        if(!data)return fail('No matching editor.',404);
+      }
+      await audit(actor,action,action==='grant'?email:id);
+    }else if(action==='page'||action==='delete'){
+      const key=read('key'),article=/^news-[0-9a-f-]{36}$/.test(key);
+      if(!settings.includes(key)&&!article)return fail('Invalid page.');
+      if(actor.editor_id && (['identity','navigation'].includes(key)||action==='delete'))return fail('Central access required.',403);
+      const {data:old}=await db.from('attara_pages').select('*').eq('page_key',key).maybeSingle();
+      if(action==='delete'){
+        const {error}=await db.from('attara_pages').delete().eq('page_key',key);
+        if(error)throw error;
+      }else{
+        const title=read('title'),body=read('body');
+        if(!title || title.length>120 || body.length>6000)return fail('Check title and text length.');
+        if(key==='identity' && !/^#[0-9a-f]{6}$/i.test(body))return fail('Invalid colour.');
+        const bytes=await image(form.get('photo'));
+        let photo=read('clear')==='yes'?null:old?.photo;
+        if(bytes){
+          photo=randomUUID()+'.webp';
+          const {error}=await db.storage.from('attara-pages').upload(photo,bytes,{contentType:'image/webp'});
+          if(error)return fail('Image could not be saved.');
+        }
+        const visible=actor.editor_id?(old?.visible??true):read('hidden')!=='yes';
+        const {error}=await db.from('attara_pages').upsert({page_key:key,title,body,photo,visible,updated_at:new Date().toISOString()});
+        if(error)throw error;
+      }
+      await audit(actor,action,key);
+    }else if(action==='photo'){
+      const cat=await category();
+      const {data:product}=await db.from('products').select('id,name').eq('id',id).eq('business_category_id',cat.id).neq('status','archived').maybeSingle();
+      if(!product)return fail('Product unavailable.',404);
+      const bytes=await image(form.get('photo'));
+      if(!bytes)return fail('Select a photo first.');
+      const path=id+'/'+randomUUID()+'.webp',bucket=db.storage.from('product-media');
+      const {error}=await bucket.upload(path,bytes,{contentType:'image/webp'});
+      if(error)return fail('Could not upload photo.');
+      const {data:main}=await db.from('product_media').select('id').eq('product_id',id).eq('is_primary',true).is('variation_id',null).maybeSingle();
+      const record={storage_path:path,original_file_name:'fragrance.webp',file_size:bytes.length,mime_type:'image/webp',media_type:'image',visibility:'public',uploaded_by:actor.owner_id,alt_text:product.name};
+      const primary=!main || read('primary')==='yes';
+      const media=db.from('product_media');
+      const result=main&&primary?await media.update(record).eq('id',main.id).eq('product_id',id)
+        :await media.insert({...record,product_id:id,media_purpose:primary?'main_product_image':'gallery_image',is_primary:primary});
+      if(result.error){await bucket.remove([path]);return fail('Photo could not be linked.');}
+      await audit(actor,'product.photo',id);
+    }else return fail('Unknown operation.');
+    return response({ok:true});
+  }catch{ return fail('Unable to save. Check the image and form values.',400) }
+}

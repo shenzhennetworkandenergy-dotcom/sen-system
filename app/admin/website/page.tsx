@@ -3,6 +3,7 @@ import Image from "next/image";
 import Link from "next/link";
 import { DashboardShell } from "@/components/dashboard/Shell";
 import { getBusinessCategories } from "@/lib/catalog/business-categories";
+import { canManage } from "@/lib/attara/access";
 import { requireProfile } from "@/lib/auth/session";
 import { routes } from "@/lib/constants/routes";
 import { getWebsiteSections, isWebsitePage, readWebsiteContent, websiteLabels, websitePages, websitePaths } from "@/lib/public-website/content";
@@ -43,6 +44,7 @@ export default async function WebsiteControlPage({
   return (
     <DashboardShell admin title="Public Website" subtitle="Manage the content visitors see on the SEN website.">
       <nav aria-label="Website pages" className="mb-4 flex flex-wrap gap-2">
+        {await canManage(profile) && <form method="post" action="/admin/website/al-attara"><button className={outline} type="submit">Al Attara</button></form>}
         {canManageWaqia && <a className={outline} href="/admin/website/waqia">Shenzhen Waqia</a>}
         {websitePages.map((item) => (
           <Link key={item} href={`${routes.adminWebsite}?page=${item}`} aria-current={page === item ? "page" : undefined}

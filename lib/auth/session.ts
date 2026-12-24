@@ -1,3 +1,4 @@
+import { brandRequest, classifyCustomer } from "@/lib/attara/access";
 import { redirect } from "next/navigation";
 import { cache } from "react";
 import { accountPortals, isAccountPortal } from "@/lib/auth/portals";
@@ -42,6 +43,7 @@ export const getCurrentProfile = cache(async function getCurrentProfile() {
   const account = data as Profile | null;
   const profile = account && isAccountPortal(portal) && accountPortals(account.role).includes(portal)
     ? { ...account, accountRole: account.role, role: portal } : null;
+  if(profile?.role==="customer" && profile.accountRole==="customer" && profile.status==="active" && !profile.archived_at && await brandRequest()) await classifyCustomer(profile.id);
   return { user, profile, supabase };
 });
 
