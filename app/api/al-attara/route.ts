@@ -1,3 +1,5 @@
+import {hasFields,pageDefaults,readPage,writePage} from '@/lib/attara/pages';
+import {orderFromCard} from '@/lib/attara/order';
 import {randomUUID} from 'node:crypto';
 import sharp from 'sharp';
 import {createSupabaseAdminClient} from '@/lib/supabase/admin';
@@ -11,7 +13,7 @@ const response=(data:unknown,status=200)=>Response.json(data,{status,headers:{'C
 const fail=(error:string,status=400)=>response({error},status);
 const denied=()=>fail('Sign in to the Al Attara panel.',401);
 const tidy=(value:string|null)=>value?.replace(/<[^>]*>/g,' ').replace(/\s+/g,' ').trim() || '';
-const settings=['home','products','about','contact','news','identity','navigation'];
+const settings=['home','products','about','contact','company','news','identity','navigation'];
 const dbOf=createSupabaseAdminClient;
 
 async function pages(privateView:boolean){
@@ -19,16 +21,29 @@ async function pages(privateView:boolean){
   const q=db.from('attara_pages').select('*').order('updated_at',{ascending:false});
   const {data,error}=await q;
   if(error)throw error;
-  return Promise.all(data.map(async p=>{
+  const defaults=Object.keys(pageDefaults).filter(key=>!data.some(row=>row.page_key===key))
+    .map(key=>({page_key:key,visible:true,isDefault:true,...readPage(key as keyof typeof pageDefaults)}));
+  const saved=await Promise.all(data.map(async p=>{
     if(!p.visible && !privateView) return {page_key:p.page_key,visible:false};
     const photo=p.photo?(await db.storage.from('attara-pages').createSignedUrl(p.photo,3600)).data?.signedUrl:null;
-    return {...p,photo};
+    return {...p,photo,...(hasFields(p.page_key)?readPage(p.page_key,p):{})};
   }));
+  return [...saved,...defaults];
 }
 export async function GET(req:Request) {
   if(!await brandRequest()) return fail('Not found',404);
   try {
     const db=dbOf(), query=new URL(req.url).searchParams;
+    if(query.has('inventory')){
+      const slug=query.get('inventory')||''
+      if(!/^[a-z0-9-]{1,120}$/.test(slug))return fail('Invalid product.')
+      const cat=await category()
+      const {data:p,error}=await db.from('products').select('regular_price,sale_price,inventory_balances(available)')
+        .eq('slug',slug).eq('business_category_id',cat.id).eq('status','active').eq('public_catalogue_visible',true).maybeSingle()
+      if(error)return fail('Stock check unavailable.',503)
+      if(!p)return response({available:0,price:null})
+      return response({available:p.inventory_balances.reduce((n:number,b:{available:number})=>n+Number(b.available),0),price:p.sale_price??p.regular_price})
+    }
     if(query.has('admin')){
       const actor=await manager();
       if(!actor)return denied();
@@ -69,6 +84,7 @@ export async function POST(req:Request) {
     const form=await req.formData(), db=dbOf();
     const read=(key:string)=>String(form.get(key)??'').trim();
     const action=read('action'),email=read('email').toLowerCase(),password=String(form.get('password')??'');
+    if(action==='order')return await orderFromCard(form)
     if(action==='logout'){await exitPanel();return response({ok:true})}
     if(action==='login'){
       if(!rateLimit(['attara-login:'+clientIpHash(req),'attara-email:'+email.slice(0,256)],10,300000))return fail('Please try again in five minutes.',429);
@@ -99,7 +115,8 @@ export async function POST(req:Request) {
       const key=read('key'),article=/^news-[0-9a-f-]{36}$/.test(key);
       if(!settings.includes(key)&&!article)return fail('Invalid page.');
       if(actor.editor_id && (['identity','navigation'].includes(key)||action==='delete'))return fail('Central access required.',403);
-      const {data:old}=await db.from('attara_pages').select('*').eq('page_key',key).maybeSingle();
+      const {data:old,error:loadError}=await db.from('attara_pages').select('*').eq('page_key',key).maybeSingle();
+      if(loadError)throw loadError;
       if(action==='delete'){
         const {error}=await db.from('attara_pages').delete().eq('page_key',key);
         if(error)throw error;
@@ -107,15 +124,17 @@ export async function POST(req:Request) {
         const title=read('title'),body=read('body');
         if(!title || title.length>120 || body.length>6000)return fail('Check title and text length.');
         if(key==='identity' && !/^#[0-9a-f]{6}$/i.test(body))return fail('Invalid colour.');
-        const bytes=await image(form.get('photo'));
+        const copy=hasFields(key)?writePage(key,body,form,old):{body};
+        if('error' in copy && copy.error)return fail(copy.error);
+        const bytes=key==='company'?null:await image(form.get('photo'));
         let photo=read('clear')==='yes'?null:old?.photo;
         if(bytes){
           photo=randomUUID()+'.webp';
           const {error}=await db.storage.from('attara-pages').upload(photo,bytes,{contentType:'image/webp'});
           if(error)return fail('Image could not be saved.');
         }
-        const visible=actor.editor_id?(old?.visible??true):read('hidden')!=='yes';
-        const {error}=await db.from('attara_pages').upsert({page_key:key,title,body,photo,visible,updated_at:new Date().toISOString()});
+        const visible=key==='company'||(actor.editor_id?(old?.visible??true):read('hidden')!=='yes');
+        const {error}=await db.from('attara_pages').upsert({page_key:key,title,body:copy.body,photo,visible,updated_at:new Date().toISOString()});
         if(error)throw error;
       }
       await audit(actor,action,key);

@@ -94,3 +94,18 @@ export async function audit(actor:Manager,operation:string,target:string) {
   const {error}=await createSupabaseAdminClient().from('attara_audit').insert({...actor,operation,target});
   if(error)console.error('Attara audit failed',error.code);
 }
+
+// Link only published sibling SKUs returned by the same catalogue.
+export async function fragranceSizes(product:{sku:string;business_category_id:string|null;brand_id:string|null}){
+  const match=/^(SEN-AL-ATTARA-(?!COMBO-PACK-)[A-Z0-9-]+)-(50|30|15|10)-ML$/.exec(product.sku)
+  if(!match||!product.business_category_id||!product.brand_id)return []
+  const sizes=[50,30,15,10]
+  const keys=sizes.map(ml=>match[1]+'-'+ml+'-ML')
+  const {data}=await createSupabaseAdminClient().from('products').select('sku,slug')
+    .eq('business_category_id',product.business_category_id).eq('brand_id',product.brand_id)
+    .eq('status','active').eq('public_catalogue_visible',true).in('sku',keys)
+  return keys.flatMap((sku,index)=>{
+    const sibling=data?.find(row=>row.sku===sku)
+    return sibling?[{slug:sibling.slug,ml:sizes[index]}]:[]
+  })
+}

@@ -28,7 +28,8 @@ export type EpsProductOrderAction = (
 const fieldClass = "mt-1 min-h-11 w-full rounded-lg border border-slate-300 bg-white px-3 text-base text-slate-950";
 export const epsProductFormId = "eps-product-checkout";
 
-export function EpsProductOrderForm({ details, selection, total, action, express }: {
+export function EpsProductOrderForm({ details, selection, total, action, express, attara }: {
+  attara?: boolean;
   details: EpsProductOrderDetails;
   selection: EpsProductSelection;
   total: string;
@@ -127,7 +128,7 @@ export function EpsProductOrderForm({ details, selection, total, action, express
           {pending ? "Opening EPS…" : "Continue to EPS"}{details.testMode ? " · Sandbox" : ""}
         </button>
       ) : (
-        <OrderNowButton disabled={busy} />
+        <OrderNowButton attara={attara} disabled={busy} />
       )}
       {!express && busy ? <EpsCheckoutProgress checkoutUrl={checkoutUrl} /> : null}
     </form>
