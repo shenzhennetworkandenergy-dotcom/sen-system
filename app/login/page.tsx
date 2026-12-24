@@ -1,4 +1,5 @@
-import { brandRequest } from "@/lib/attara/access";
+import { brandRequest, manager } from "@/lib/attara/access";
+import { redirect } from "next/navigation";
 import Link from "next/link";
 import { SignInShell } from "./SignInShell";
 import { customerPhoneAuthEnabled } from "@/lib/auth/customer-phone-access";
@@ -26,12 +27,14 @@ export default async function LoginPage({
   const next = accountDeletion ? accountDeletionPath : params.next === "/cart" ? "/cart" : safeEpsProductResume(params.next);
   const requestedMethod = params.method === "email" || params.method === "phone" || params.method === "username" ? params.method : null;
   const powerSemiOrder = next?.startsWith("/checkout/powersemi?");
+  const brand = await brandRequest();
+  if (brand && !next && !params.method && await manager()) redirect("/manage");
   await redirectAuthenticatedUser(next);
-  if (!accountDeletion && !powerSemiOrder && !requestedMethod) {
+  if (!accountDeletion && !powerSemiOrder && (!requestedMethod || (brand && requestedMethod === "email"))) {
     const query = new URLSearchParams(next ? { next } : {});
-    if (params.portal === "staff") query.set("portal", "staff");
+    if (!brand && params.portal === "staff") query.set("portal", "staff");
     const loginHref = query.size ? `/login?${query}` : "/login";
-    if (params.portal !== "staff" && await brandRequest()) {
+    if (brand) {
       return (
         <main className="aa-sign">
           <h1>Welcome to Al Attara</h1>

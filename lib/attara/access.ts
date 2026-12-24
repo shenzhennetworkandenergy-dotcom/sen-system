@@ -2,6 +2,7 @@ import 'server-only';
 import { cookies, headers } from 'next/headers';
 import { createHash, randomBytes, scrypt, timingSafeEqual } from 'node:crypto';
 import { createSupabaseAdminClient } from '@/lib/supabase/admin';
+import { createLoginClient } from '@/lib/auth/portal-session';
 import type { Profile } from '@/lib/auth/session';
 
 export function brandOrigin() {
@@ -81,13 +82,43 @@ export async function passHash(value:string,salt=randomBytes(16).toString('hex')
     (err,buf)=>err?reject(err):resolve(buf)));
   return salt+'.'+key.toString('hex');
 }
-export async function signInEditor(email:string,password:string) {
+async function ownerForEmail(email:string) {
+  const {data}=await createSupabaseAdminClient().from('profiles').select('id')
+    .eq('email',email).eq('role','admin').eq('status','active').is('archived_at',null).maybeSingle();
+  return data && await ownerAllowed(data.id) ? data.id : null;
+}
+
+// Only selects the form. A matching staff email is never enough to open the panel.
+export async function hasPanelLogin(email:string,staffRole:string|null) {
+  const {data,error}=await createSupabaseAdminClient().from('attara_editors')
+    .select('id').eq('email',email).maybeSingle();
+  if(error)throw error;
+  return !!data || (staffRole==='admin' && !!await ownerForEmail(email));
+}
+
+export async function signInPanel(email:string,password:string) {
   const {data}=await createSupabaseAdminClient().from('attara_editors')
     .select('id,owner_id,password_hash').eq('email',email).maybeSingle();
   const hash=await passHash(password,data?.password_hash.split('.')[0]);
-  if(!data || !timingSafeEqual(Buffer.from(hash),Buffer.from(data.password_hash)) || !await ownerAllowed(data.owner_id))return false;
+  if(data && timingSafeEqual(Buffer.from(hash),Buffer.from(data.password_hash))){
+    if(!await ownerAllowed(data.owner_id))return false;
+    await exitPanel();
+    await issue({owner_id:data.owner_id,editor_id:data.id});
+    return true;
+  }
+  // Owners must authenticate as the exact granted profile. Keep SEN tokens off the brand domain.
+  const owner=await ownerForEmail(email);
+  if(!owner)return false;
+  const {auth}=createLoginClient();
+  const {data:login,error}=await auth.signInWithPassword({email,password});
+  if(error || !login.session)return false;
+  try {
+    if(login.user.id!==owner || !await ownerAllowed(owner))return false;
+  } finally {
+    await auth.signOut({scope:'local'});
+  }
   await exitPanel();
-  await issue({owner_id:data.owner_id,editor_id:data.id});
+  await issue({owner_id:owner,editor_id:null});
   return true;
 }
 export async function audit(actor:Manager,operation:string,target:string) {
