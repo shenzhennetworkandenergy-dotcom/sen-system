@@ -1,24 +1,5 @@
-import {
-  customerOrderStatusCopy,
-  customerOrderStatuses,
-  type CustomerOrderStatus,
-} from "@/lib/orders/customer-status";
-
-export type OrderProgressStatus = CustomerOrderStatus | keyof typeof exceptionCopy;
-
-const exceptionCopy = {
-  courier_on_hold: { label: "Delivery on hold", description: "Check the courier timeline for the latest update." },
-  courier_returned: { label: "Returned to SEN", description: "The courier returned the parcel to SEN." },
-  partial_delivery: { label: "Partially delivered", description: "Steadfast has delivered part of the shipment." },
-  courier_cancelled: { label: "Courier delivery cancelled", description: "Check the courier timeline for the latest update." },
-  delivery_pending: { label: "Delivery awaiting confirmation", description: "Steadfast is confirming the delivery." },
-  cancelled: { label: "Order cancelled", description: "This order is closed." },
-} as const;
-
-export function orderProgressCopy(status: OrderProgressStatus) {
-  return status in exceptionCopy ? exceptionCopy[status as keyof typeof exceptionCopy]
-    : customerOrderStatusCopy[status as CustomerOrderStatus];
-}
+import { customerOrderStatuses } from "@/lib/orders/customer-status";
+import { isClosedOrder, orderProgressCopy, type OrderProgressStatus } from "@/lib/orders/customer-progress";
 
 const steps = [
   { key: "confirmed", label: "Confirmed", icon: "✓" },
@@ -29,8 +10,8 @@ const steps = [
 ] as const;
 
 export function OrderProgress({ status, packed = false }: { status: OrderProgressStatus; packed?: boolean }) {
-  const exception = status in exceptionCopy;
-  const activeIndex = status === "cancelled" || status === "awaiting_confirmation" ? -1
+  const exception = status !== "awaiting_confirmation" && !customerOrderStatuses.some((step) => step === status);
+  const activeIndex = isClosedOrder(status) || status === "awaiting_confirmation" ? -1
     : exception ? 2
     : customerOrderStatuses.findIndex((step) => step === status);
   const copy = packed && status === "preparing_delivery"
@@ -47,7 +28,7 @@ export function OrderProgress({ status, packed = false }: { status: OrderProgres
         </div>
         {activeIndex >= 0 && !exception ? <span className="rounded-full bg-white/15 px-3 py-1 text-xs font-semibold">Step {activeIndex + 1} of {steps.length}</span> : null}
       </div>
-      {status !== "cancelled" ? (
+      {!isClosedOrder(status) ? (
         <ol className="grid gap-2 p-5 sm:grid-cols-5 sm:px-6">
           {steps.map((step, index) => {
             const current = index === activeIndex;

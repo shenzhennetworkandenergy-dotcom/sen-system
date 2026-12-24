@@ -2,6 +2,7 @@
 
 import { redirect } from "next/navigation";
 
+import { summarizeSalesReturns } from "@/lib/orders/customer-progress";
 import { requireProfile } from "@/lib/auth/session";
 import { createGatewayCheckout } from "@/lib/payments/gateways";
 import { createSupabaseAdminClient } from "@/lib/supabase/admin";
@@ -16,7 +17,7 @@ export async function beginPaymentAction(orderId: string, form: FormData) {
     db
       .from("sales_orders")
       .select(
-        "id,order_number,total_amount,paid_amount,currency,status,customer_profile_id",
+        "id,order_number,total_amount,paid_amount,currency,status,customer_profile_id,sales_returns(received_at),sales_order_items(id,quantity,sales_return_items(quantity))",
       )
       .eq("id", orderId)
       .eq("customer_profile_id", profile.id)
@@ -35,6 +36,10 @@ export async function beginPaymentAction(orderId: string, form: FormData) {
     );
   }
 
+  // A previously opened tab may still contain a payment form after a sales return.
+  if (order.status === "cancelled" || summarizeSalesReturns(order)?.kind === "full") {
+    redirect(`/account/orders/${orderId}`);
+  }
   const amount = Math.max(
     0,
     Number(order.total_amount) - Number(order.paid_amount ?? 0),

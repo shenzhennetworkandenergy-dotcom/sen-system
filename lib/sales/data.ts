@@ -184,10 +184,14 @@ export async function getSale(
 export async function getCustomerSalesHistory(profileId: string) {
   const db = createSupabaseAdminClient();
   const [orders, payments, allocations] = await Promise.all([
-    db.from("sales_orders").select("id,order_number,status,payment_status,total_amount,paid_amount,currency,created_at,sales_order_items(product_name_snapshot,quantity)").eq("customer_profile_id", profileId).order("created_at", { ascending: false }),
+    db.from("sales_orders").select(`id,order_number,status,payment_status,total_amount,paid_amount,currency,created_at,sales_order_items(product_name_snapshot,quantity),${returnBalanceFields}`).eq("customer_profile_id", profileId).order("created_at", { ascending: false }),
     db.from("sale_payments").select("id,amount,payment_date,method,status,sales_orders!inner(customer_profile_id)").eq("sales_orders.customer_profile_id", profileId).order("payment_date", { ascending: false }),
     db.from("order_serial_allocations").select("id,status,serial_numbers(sen_serial,manufacturer_serial),sales_orders!inner(customer_profile_id)").eq("sales_orders.customer_profile_id", profileId).in("status", ["packed", "shipped", "delivered"]).order("allocated_at", { ascending: false }),
   ]);
   for (const [name, result] of Object.entries({ orders, payments, allocations })) assertResult(`Unable to load customer sales ${name}.`, result.error);
-  return { orders: orders.data ?? [], payments: payments.data ?? [], allocations: allocations.data ?? [] };
+  const sales = (orders.data ?? []).map((order) => ({
+    ...order,
+    outstanding: order.status === "cancelled" ? 0 : outstandingBalance(order),
+  }));
+  return { orders: sales, payments: payments.data ?? [], allocations: allocations.data ?? [] };
 }

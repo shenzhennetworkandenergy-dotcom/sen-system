@@ -13,8 +13,8 @@ import { requireProfile } from "@/lib/auth/session";
 import { getSteadfastHistory } from "@/lib/orders/steadfast-api";
 import { latestSteadfastStage, mergeSteadfastEvents } from "@/lib/orders/steadfast-events";
 import { getOrderCourierDelivery, getSteadfastDeliveryEvents, isCustomerCourierOrderPacked } from "@/lib/orders/courier-tracking-data";
-import { courierOrderStatus } from "@/lib/orders/courier-tracking";
-import { normalizeCustomerOrderStatus } from "@/lib/orders/customer-status";
+import { customerProgress, isClosedOrder } from "@/lib/orders/customer-progress";
+import { getCustomerSalesReturns } from "@/lib/orders/customer-returns";
 import { getOrder, getShipment } from "@/lib/orders/data";
 import { label, money, type RoutePoint } from "@/lib/orders/types";
 
@@ -28,15 +28,17 @@ export default async function CustomerOrderPage({
   await connection();
   const { profile } = await requireProfile(["customer", "admin"]);
   const { id } = await params;
-  const data = await getOrder(id, profile.id);
+  const [data, returns] = await Promise.all([getOrder(id, profile.id), getCustomerSalesReturns(profile.id, [id])]);
   if (!data) notFound();
 
+  const returned = returns.get(id);
+  const closed = isClosedOrder(customerProgress(data.order, returned));
   const [shipments, courier, courierPacked] = await Promise.all([
-    Promise.all(data.shipments
+    Promise.all((closed ? [] : data.shipments)
       .filter((shipment) => shipment.customer_visible)
       .map((shipment) => getShipment(shipment.id, profile.id))),
-    data.order.status === "cancelled" ? null : getOrderCourierDelivery(id, profile.id),
-    data.order.payment_status === "paid" && data.order.status !== "cancelled" ? isCustomerCourierOrderPacked(id, profile.id) : false,
+    closed ? null : getOrderCourierDelivery(id, profile.id),
+    data.order.payment_status === "paid" && !closed ? isCustomerCourierOrderPacked(id, profile.id) : false,
   ]);
   const details = shipments.filter(Boolean);
   const [courierUpdates, courierHistory] = courier && !courier.is_demo ? await Promise.all([
@@ -53,23 +55,17 @@ export default async function CustomerOrderPage({
   const visibleAllocations = data.allocations.filter((allocation) =>
     ["shipped", "delivered"].includes(allocation.status),
   );
-  const customerStatus = normalizeCustomerOrderStatus(
-    data.order.customer_status,
-    data.order.status,
-  );
 
   const packed = courierPacked || (data.items.length > 0
     && data.items.every((item) => Number(item.packed_quantity) >= Number(item.quantity))
     && data.packages.length > 0
     && data.packages.every((entry) => ["complete", "assigned", "dispatched", "cancelled"].includes(entry.status)));
-  const progress = data.order.status === "cancelled" ? "cancelled"
-    : courierOrderStatus(packed && ["awaiting_confirmation", "confirmed"].includes(customerStatus)
-      ? "preparing_delivery" : customerStatus, carrierStage ?? courier?.events[0]?.stage);
+  const progress = customerProgress(data.order, returned, carrierStage ?? courier?.events[0]?.stage, packed);
 
   return (
     <DashboardShell
       title={data.order.order_number}
-      subtitle="Order items, shipment progress and your authorized delivery information."
+      subtitle={closed ? "Closed order · Purchase history" : "Order items, shipment progress and your authorized delivery information."}
     >
       <div className="mb-5 flex flex-wrap items-center gap-3">
         <Link
@@ -78,10 +74,15 @@ export default async function CustomerOrderPage({
         >
           ← My Orders
         </Link>
-        <a href="#shipment-tracking" className="rounded-lg border border-blue-200 px-3 py-2 text-sm font-semibold text-blue-800">Track delivery ↓</a>
+        {!closed && <a href="#shipment-tracking" className="rounded-lg border border-blue-200 px-3 py-2 text-sm font-semibold text-blue-800">Track delivery ↓</a>}
       </div>
       <OrderProgress status={progress} packed={packed} />
-      <section id="shipment-tracking" className="mt-6 scroll-mt-32 space-y-4">
+      {returned && (
+        <p className="mt-4 rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm font-semibold text-amber-950">
+          {returned.kind === "full" ? "Sales return completed" : "Partially returned"} · {returned.date}
+        </p>
+      )}
+      {!closed && <section id="shipment-tracking" className="mt-6 scroll-mt-32 space-y-4">
         <h2 className="text-xl font-semibold">Shipment tracking</h2>
         {courier ? <CourierTrackingPanel delivery={courier} carrierEvents={carrierEvents} carrierStage={carrierStage} carrierStatus={carrierStatus} /> : null}
         {data.order.payment_status === "paid" && !["cancelled", "delivered", "received", "courier_returned"].includes(progress)
@@ -99,12 +100,12 @@ export default async function CustomerOrderPage({
         )}
         {!details.length && !courier ? (
           <p className="rounded-2xl border bg-[var(--surface)] p-8 text-center text-[var(--muted-text)]">
-            {data.order.status === "cancelled" ? "This order was cancelled." : "Courier tracking will appear here after SEN hands over your parcel."}
+            Courier tracking will appear here after SEN hands over your parcel.
           </p>
         ) : null}
-      </section>
+      </section>}
       <CustomerPurchaseDocuments orderId={id} customerId={profile.id} />
-      <OrderOnlinePayment orderId={id} customerId={profile.id} total={data.order.total_amount} paid={data.order.paid_amount} />
+      {!closed && <OrderOnlinePayment orderId={id} customerId={profile.id} total={data.order.total_amount} paid={data.order.paid_amount} />}
       <section className="mt-5 grid gap-4 lg:grid-cols-[1.2fr_.8fr]">
         <div className="rounded-2xl border bg-[var(--surface)] p-5">
           <h2 className="text-xl font-semibold">Products</h2>
@@ -116,6 +117,9 @@ export default async function CustomerOrderPage({
               >
                 <div>
                   <b>{item.product_name_snapshot}</b>
+                  {returned?.quantities.has(item.id) && (
+                    <p className="text-sm font-semibold text-amber-800">Returned {returned.quantities.get(item.id)} of {item.quantity}</p>
+                  )}
                   <p className="text-sm text-[var(--muted-text)]">
                     SKU {item.sku_snapshot}
                     {item.model_number_snapshot
@@ -161,7 +165,7 @@ export default async function CustomerOrderPage({
               {String(address.phone ?? "")}
             </p>
           </div>
-          <div className="rounded-2xl border bg-[var(--surface)] p-5">
+          {(!closed || visibleAllocations.length > 0) && <div className="rounded-2xl border bg-[var(--surface)] p-5">
             <h2 className="font-semibold">Assigned SEN serials</h2>
             <p className="mt-1 text-xs text-[var(--muted-text)]">
               Visible after dispatch. Internal lifecycle history is not exposed.
@@ -186,12 +190,12 @@ export default async function CustomerOrderPage({
                 </p>
               );
             })}
-            {!visibleAllocations.length ? (
+            {!closed && !visibleAllocations.length ? (
               <p className="mt-3 text-sm text-[var(--muted-text)]">
                 Serial assignments will appear after dispatch.
               </p>
             ) : null}
-          </div>
+          </div>}
         </aside>
       </section>
       <section className="mt-6 rounded-2xl border bg-[var(--surface)] p-5">

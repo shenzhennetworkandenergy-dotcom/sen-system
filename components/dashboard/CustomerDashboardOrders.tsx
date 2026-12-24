@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useEffect, useState } from "react";
+import { useEffect } from "react";
 
 import type { DashboardOrder } from "@/lib/orders/customer-dashboard";
 import styles from "./customer-dashboard.module.css";
@@ -17,16 +17,39 @@ const paymentLabels: Record<DashboardOrder["payment"], { label: string; tone: st
 };
 
 function orderTone(order: DashboardOrder) {
-  if (order.cancelled) return styles.neutral;
+  if (order.salesReturn?.kind === "full") return styles.returned;
+  if (order.closed) return styles.neutral;
   if (order.payment === "pending") return styles.amber;
-  if (order.stage === 4) return styles.green;
+  if (order.stage === 3) return styles.green;
   return styles.blue;
 }
 
+function RecentOrder({ order }: { order: DashboardOrder }) {
+  const content = (
+    <>
+      <span className="min-w-0">
+        <span className="block break-words font-semibold">{order.product}</span>
+        <span className={styles.secondary}>{order.number} · {order.date}</span>
+      </span>
+      <span className="flex flex-wrap items-center gap-1">
+        <span className={styles.badge + " " + orderTone(order)}>{order.status}</span>
+        {order.salesReturn?.kind === "partial" && (
+          <span className={styles.badge + " " + styles.amber}>Partially returned</span>
+        )}
+        {order.salesReturn && <span className={styles.secondary}>{order.salesReturn.date}</span>}
+      </span>
+      <span className="whitespace-nowrap text-right font-semibold">{order.total}</span>
+      {!order.closed && <span className={styles.arrow} aria-hidden="true">›</span>}
+    </>
+  );
+  return order.closed
+    ? <div className={styles.orderButton} data-closed>{content}</div>
+    : <Link href={"/account/orders/" + order.id} prefetch={false} className={styles.orderButton}>{content}</Link>;
+}
+
 export function CustomerDashboardOrders({ orders }: { orders: DashboardOrder[] }) {
-  const [selectedId, setSelectedId] = useState(orders[0]?.id);
-  const selected = orders.find(({ id }) => id === selectedId) ?? orders[0];
-  const refreshPending = selected?.payment === "pending" && !selected.cancelled;
+  const selected = orders.find((order) => !order.closed && order.stage < 3) ?? orders.find((order) => !order.closed);
+  const refreshPending = orders.some((order) => !order.closed && order.payment === "pending");
   const router = useRouter();
 
   useEffect(() => {
@@ -49,7 +72,7 @@ export function CustomerDashboardOrders({ orders }: { orders: DashboardOrder[] }
     <>
       {selected && payment && (
         <div className={styles.workspace} id="customer-order-summary" aria-live="polite">
-          <section className={styles.panel} aria-labelledby="customer-order-tracking">
+          <section className={styles.panel + " " + styles.trackingPanel} aria-labelledby="customer-order-tracking">
             <div className={styles.panelHeading}>
               <h2 id="customer-order-tracking">Order tracking</h2>
               <span className={styles.badge + " " + payment.tone}>{payment.label}</span>
@@ -66,25 +89,26 @@ export function CustomerDashboardOrders({ orders }: { orders: DashboardOrder[] }
                 <p className={styles.secondary}>{selected.date}</p>
               </div>
             </div>
-            {!selected.cancelled && (
-              <ol className={styles.progress} aria-label="Order progress">
-                {steps.map((step, index) => {
-                  const current = index === selected.stage || (selected.stage === 4 && index === 3);
-                  const firstStep = selected.payment === "verified" ? "Payment verified"
-                    : selected.payment === "pending" ? "Verifying payment" : step;
-                  return (
-                    <li key={step} aria-current={current ? "step" : undefined}
-                      data-state={index < selected.stage ? "done" : current ? "current" : "upcoming"}
-                      data-verifying={index === 0 && selected.payment === "pending" ? "true" : undefined}>
-                      {index === 0 ? firstStep : step}
-                    </li>
-                  );
-                })}
-              </ol>
+            {selected.salesReturn && (
+              <span className={styles.badge + " " + styles.amber}>Partially returned · {selected.salesReturn.date}</span>
             )}
+            <ol className={styles.progress} aria-label="Order progress">
+              {steps.map((step, index) => {
+                const current = index === selected.stage;
+                const firstStep = selected.payment === "verified" ? "Payment verified"
+                  : selected.payment === "pending" ? "Verifying payment" : step;
+                return (
+                  <li key={step} aria-current={current ? "step" : undefined}
+                    data-state={index < selected.stage ? "done" : current ? "current" : "upcoming"}
+                    data-verifying={index === 0 && selected.payment === "pending" ? "true" : undefined}>
+                    {index === 0 ? firstStep : step}
+                  </li>
+                );
+              })}
+            </ol>
             <div className={styles.trackingNote}>
               <p>{selected.description}</p>
-              <Link href={orderHref}>View order <span aria-hidden="true">→</span></Link>
+              <Link href={orderHref} prefetch={false}>View order <span aria-hidden="true">→</span></Link>
             </div>
           </section>
           <section className={styles.panel} aria-labelledby="customer-dashboard-documents">
@@ -115,7 +139,7 @@ export function CustomerDashboardOrders({ orders }: { orders: DashboardOrder[] }
               </ul>
             ) : (
               <p className={styles.document + " " + styles.secondary}>
-                {selected.payment === "pending" && !selected.cancelled
+                {selected.payment === "pending"
                   ? "Your invoice and receipt will appear here after EPS confirms the payment."
                   : "No purchase documents are available for this order."}
               </p>
@@ -132,16 +156,7 @@ export function CustomerDashboardOrders({ orders }: { orders: DashboardOrder[] }
           <ul className={styles.orders}>
             {orders.map((order) => (
               <li key={order.id}>
-                <button type="button" className={styles.orderButton} aria-pressed={order.id === selected?.id}
-                  aria-controls="customer-order-summary" onClick={() => setSelectedId(order.id)}>
-                  <span className="min-w-0">
-                    <span className="block break-words font-semibold">{order.product}</span>
-                    <span className={styles.secondary}>{order.number} · {order.date}</span>
-                  </span>
-                  <span className={styles.badge + " " + orderTone(order)}>{order.status}</span>
-                  <span className="whitespace-nowrap text-right font-semibold">{order.total}</span>
-                  <span className={styles.arrow} aria-hidden="true">›</span>
-                </button>
+                <RecentOrder order={order} />
               </li>
             ))}
           </ul>
