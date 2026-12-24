@@ -11,6 +11,7 @@ import {
 import { allowCustomerPinAttempt, clearCustomerPinAttempts, customerPinEnabled, customerPinIdentity, customerPinPassword, findCustomerPinLogin, generateCustomerPin } from "@/lib/auth/customer-pin";
 import { normalizeCustomerPin } from "@/lib/auth/customer-pin-format";
 import { accountForLogin, createLoginClient, establishPortalSession } from "@/lib/auth/portal-session";
+import { accountPortals, isAccountPortal } from "@/lib/auth/portals";
 import { claimReminder, deliveryPinLength, pinMailbox, readDeliveryPin, rememberCustomerPin, saveDeliveryPin } from "@/lib/auth/customer-pin-delivery";
 import { clientIpHash, rateLimit } from "@/lib/chatbot/security";
 import { dashboardPathForRole, type AccountRole } from "@/lib/constants/routes";
@@ -19,7 +20,12 @@ import { orderLoginCustomer } from "@/lib/whatsapp/cart-link-server";
 import { safeEpsProductResume } from "@/lib/orders/eps-product-checkout";
 import { createSupabaseAdminClient } from "@/lib/supabase/admin";
 
-export type EmailSignInState = { email?: string; digits?: number; sentAt?: number; step?: "password" | "pin" | "setup" | "code"; error?: string };
+export type EmailSignInState = {
+  email?: string; digits?: number; sentAt?: number; error?: string;
+} & (
+  | { step: "password"; staffRole: "admin" | "employee" }
+  | { step?: "pin" | "setup" | "code" }
+);
 
 async function staffRoleForEmail(db: ReturnType<typeof createSupabaseAdminClient>, email: string) {
   const { data, error } = await db.rpc("staff_role_for_sign_in_email", { requested_email: email });
@@ -86,9 +92,10 @@ export async function startEmailSignIn(previous: EmailSignInState, form: FormDat
   if (!await allowEmailRequest("lookup")) return failure(tooMany);
   try {
     const db = createSupabaseAdminClient();
-    if (await staffRoleForEmail(db, email)) {
+    const staffRole = await staffRoleForEmail(db, email);
+    if (staffRole) {
       await clearCodeChallenge();
-      return { email, step: "password" };
+      return { email, step: "password", staffRole };
     }
     if (!customerPinEnabled()) {
       if (!await allowEmailRequest("delivery")) return failure(tooMany);
@@ -148,14 +155,17 @@ export async function signInStaffFromEmail(emailInput: string, next: string | nu
   if (error || !data.session || !data.user) return invalid;
 
   const account = await accountForLogin(data.user.id);
-  if (!account || account.role === "customer" ||
-      !await establishPortalSession(auth, data.session, account, account.role)) {
+  // The email step only decides which choices to display. Recheck the signed-in profile.
+  const portal = form.get("portal");
+  if (!account || account.role === "customer" || !isAccountPortal(portal) ||
+      !accountPortals(account.role).includes(portal) ||
+      !await establishPortalSession(auth, data.session, account, portal)) {
     await auth.signOut({ scope: "local" });
     return invalid;
   }
 
   await clearCodeChallenge();
-  return finishPublicSignIn(account, account.role, "password", next);
+  return finishPublicSignIn(account, portal, "password", next);
 }
 
 export async function signInWithCustomerPin(next: string | null, _previous: string, form: FormData) {

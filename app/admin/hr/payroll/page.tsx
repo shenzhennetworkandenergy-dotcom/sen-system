@@ -6,7 +6,7 @@ import { PayrollMarkPaidButton } from "@/components/hr/PayrollMarkPaidButton";
 import { WhatsappDocumentButton } from "@/components/whatsapp/WhatsappDocumentButton";
 import { HrPage, hrCard, hrPrimary, hrSecondary, relation } from "@/components/hr/HrPage";
 import { requireHrAdmin } from "@/lib/hr/admin";
-import { getHrEmployeeOptions, getHrPayroll, getLatestMonthlyPayrollRun } from "@/lib/hr/operational";
+import { getPendingPayrollReviews, getHrEmployeeOptions, getHrPayroll, getLatestMonthlyPayrollRun } from "@/lib/hr/operational";
 import { updatePayrollStatusAction } from "../hr-actions";
 
 export const dynamic = "force-dynamic";
@@ -20,17 +20,25 @@ type Deduction = {
   receivable_accounts: { receivable_number: string } | { receivable_number: string }[] | null;
 };
 
-export default async function PayrollPage({ searchParams }: { searchParams: Promise<{ success?: string; error?: string; edit?: string }> }) {
+export default async function PayrollPage({ searchParams }: { searchParams: Promise<{ success?: string; error?: string; edit?: string; pending?: string }> }) {
   await connection();
   await requireHrAdmin();
-  const [rows, employees, params, monthlyRun] = await Promise.all([
-    getHrPayroll(), getHrEmployeeOptions(), searchParams, getLatestMonthlyPayrollRun(),
+  const params = await searchParams;
+  const pendingOnly = params.pending === "1" || Boolean(params.edit);
+  const [rows, employees, monthlyRun, reviews] = await Promise.all([
+    getHrPayroll(pendingOnly), getHrEmployeeOptions(), getLatestMonthlyPayrollRun(), getPendingPayrollReviews(),
   ]);
   const generated = new Set(monthlyRun?.outcomes.filter((item) => item.status === "generated").map((item) => item.payroll_id));
   return <HrPage title="Payroll" subtitle="Prepare, approve and mark employee payroll records as paid." success={params.success} error={params.error}>
     <div className="mb-4"><Link className={hrSecondary + " inline-block"} href="/admin/hr/payroll/attendance-deduction-rules">Attendance Deduction Rules</Link></div>
-    <MonthlyPayrollSummary run={monthlyRun} employees={employees}/>
-    <PayrollDraftForm employees={employees}/>
+    <MonthlyPayrollSummary run={monthlyRun} reviews={reviews} />
+    <div className="mb-4 flex flex-wrap gap-3 text-sm">
+      <Link href={pendingOnly ? "/admin/hr/payroll" : "/admin/hr/payroll?pending=1"} className={hrSecondary}>
+        {pendingOnly ? "View all payroll" : "Review pending payroll"}
+      </Link>
+      {pendingOnly && <a href="#create-payroll" className={hrSecondary}>Create payroll record</a>}
+    </div>
+    {!pendingOnly && <div id="create-payroll" className="scroll-mt-24"><PayrollDraftForm employees={employees}/></div>}
     <section className="mt-5 space-y-3">{rows.map(row => {
       const employee = relation(row.hr_employee_records); const person = employee ? relation(employee.profiles) : null;
       const employeeName = person?.full_name || employee?.employee_number || "Employee";
@@ -74,6 +82,7 @@ export default async function PayrollPage({ searchParams }: { searchParams: Prom
         {deductions.length ? <div className="mt-3 overflow-x-auto"><table className="w-full text-left text-xs"><caption className="py-2 text-left font-semibold">Loan / advance installment snapshot (balance moves only at Paid)</caption><thead><tr>{["Reference", "Sequence", "Due date", "Original amount", "Scheduled deduction", "Outstanding at planning", "Reservation"].map(label => <th className="border-b p-2" key={label}>{label}</th>)}</tr></thead><tbody>{deductions.map(d => <tr key={d.id}><td className="p-2">{relation(d.receivable_accounts)?.receivable_number}</td><td className="p-2">{d.installment_number ?? "Legacy — review"}</td><td className="p-2">{d.installment_due_date ?? "Not recorded"}</td><td className="p-2">{d.original_installment_amount ?? "Not recorded"}</td><td className="p-2 font-semibold">{row.currency} {d.planned_deduction_amount}</td><td className="p-2">{d.outstanding_at_plan ?? "Not recorded"}</td><td className="p-2">{d.status}</td></tr>)}</tbody></table></div> : null}
         {row.status === "draft" ? <details id={`edit-payroll-${row.id}`} open={params.edit === row.id} className="mt-4 scroll-mt-24"><summary className="cursor-pointer font-semibold">Edit draft / re-confirm payment date</summary><div className="mt-3"><PayrollDraftForm employees={employees} initial={{ id: row.id, employeeId: row.employee_record_id, start: row.period_start, end: row.period_end, effective: row.payment_effective_date || "", base: String(row.base_salary), allowance: amount("Allowance"), bonus: amount("Bonus"), manual: otherManual, lateDeduction: row.late_deduction == null ? "" : String(row.late_deduction), absenceDeduction: row.absence_deduction == null ? "" : String(row.absence_deduction), currency: row.currency, notes: row.notes || "", updatedAt: row.updated_at }}/></div></details> : null}
       </article>;
-    })}{!rows.length ? <p className={hrCard}>No payroll records yet.</p> : null}</section>
+    })}{!rows.length ? <p className={hrCard}>{pendingOnly ? "No drafts awaiting approval." : "No payroll records yet."}</p> : null}</section>
+    {pendingOnly && <div id="create-payroll" className="mt-5 scroll-mt-24"><PayrollDraftForm employees={employees}/></div>}
   </HrPage>;
 }

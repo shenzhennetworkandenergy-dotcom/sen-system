@@ -19,4 +19,8 @@ const result = await response.json();
 if (!["not_due", "completed", "already_completed"].includes(result.status)) {
   throw new Error("Monthly payroll job returned an unexpected status.");
 }
+if (result.expenses) {
+  const { warehouse_month, vouchers, support_month, supports } = result.expenses;
+  console.log("Warehouse", warehouse_month, vouchers, "Charity", support_month, supports);
+}
 console.log(result.status, result.period_start ?? "", result.reviewed_employees ?? "");

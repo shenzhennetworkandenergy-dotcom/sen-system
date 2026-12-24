@@ -45,7 +45,7 @@ test("PIN sign-in enforces the attempt budget and active customer check before b
   assert.doesNotMatch(pin, /generateLink|verifyOtp|sendCustomerEmailCode/);
 });
 
-test("email-first login uses the account's portal and keeps alternate PIN prompts off the welcome screen", () => {
+test("email-first login shows the portal selector only in the staff password step", () => {
   const form = source("../app/login/CustomerEmailSignIn.tsx");
   const shell = source("../app/login/SignInShell.tsx");
   const actions = source("../app/login/customer-email-actions.ts");
@@ -53,9 +53,12 @@ test("email-first login uses the account's portal and keeps alternate PIN prompt
   assert.match(shell, /Welcome to/);
   assert.match(form, /autoComplete="username"/);
   assert.match(form, /id="staff-password"[\s\S]*?autoComplete="current-password"/);
-  assert.doesNotMatch(form, /Use customer PIN|Already have a PIN|name="portal"/);
+  assert.doesNotMatch(form, /Use customer PIN|Already have a PIN/);
+  const staff = form.slice(form.indexOf("function StaffForm"), form.indexOf("export function CustomerEmailSignIn"));
+  assert.match(staff, /accountPortals\(role\)\.map[\s\S]*?type="radio" name="portal"/);
+  assert.doesNotMatch(form.replace(staff, ""), /name="portal"/);
   assert.match(actions, /staffRoleForEmail\(db, email\)[\s\S]*?step: "password"/);
-  assert.match(actions, /establishPortalSession\(auth, data\.session, account, account\.role\)/);
+  assert.match(actions, /accountPortals\(account\.role\)\.includes\(portal\)[\s\S]*?establishPortalSession\(auth, data\.session, account, portal\)/);
 });
 
 test("setup is mailbox-verified and reminders and order OTPs cannot rotate an active PIN", () => {

@@ -40,25 +40,25 @@ function relation<T>(value: T | T[] | null): T | null {
   return Array.isArray(value) ? value[0] ?? null : value;
 }
 
-export async function getWarehouseExpenseWorkspace(editId?: string) {
+export async function getWarehouseExpenseWorkspace(editId?: string, pendingOnly = false) {
   const db = createSupabaseAdminClient();
+  const voucherQuery = db.from("warehouse_expense_vouchers")
+    .select("id,voucher_month,warehouse_id,template_id,payee_organization,contact_person,payee_address,payee_phone,rent_amount,electricity_amount,staff_food_amount,other_amount,total_amount,status,payment_date,payment_method,payment_reference,note,created_at,warehouses(id,code,name,address)")
+    .order("voucher_month", { ascending: pendingOnly });
   const [templateResult, vouchersResult] = await Promise.all([
     db.from("warehouse_expense_templates")
       .select("id,warehouse_id,payee_organization,contact_person,payee_address,payee_phone,default_rent_amount,warehouses(id,code,name,address)")
       .eq("is_active", true)
-      .order("created_at")
-      .limit(1)
-      .maybeSingle(),
-    db.from("warehouse_expense_vouchers")
-      .select("id,voucher_month,warehouse_id,template_id,payee_organization,contact_person,payee_address,payee_phone,rent_amount,electricity_amount,staff_food_amount,other_amount,total_amount,status,payment_date,payment_method,payment_reference,note,created_at,warehouses(id,code,name,address)")
-      .order("voucher_month", { ascending: false }),
+      .order("created_at"),
+    pendingOnly ? voucherQuery.eq("status", "draft") : voucherQuery,
   ]);
   if (templateResult.error || vouchersResult.error) throw new Error("Unable to load warehouse expense vouchers.");
   const vouchers = (vouchersResult.data ?? []).map((row) => ({ ...row, warehouses: relation(row.warehouses) })) as WarehouseExpenseVoucher[];
-  const template = templateResult.data
-    ? ({ ...templateResult.data, warehouses: relation(templateResult.data.warehouses) } as WarehouseExpenseTemplate)
-    : null;
-  return { template, vouchers, editing: vouchers.find((row) => row.id === editId) ?? null };
+  const editing = editId ? vouchers.find(row => row.id === editId) ?? null : pendingOnly ? vouchers[0] ?? null : null;
+  const templates = templateResult.data ?? [];
+  const selected = editing ? templates.find(item => item.warehouse_id === editing.warehouse_id) : templates[0];
+  const template = selected ? { ...selected, warehouses: relation(selected.warehouses) } as WarehouseExpenseTemplate : null;
+  return { template, vouchers, editing };
 }
 
 export async function getWarehouseExpenseVoucher(id: string) {

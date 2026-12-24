@@ -1,5 +1,5 @@
 [Unit]
-Description=Check for the fifth-of-month SEN payroll run
+Description=Prepare SEN monthly expenses on the first and payroll drafts on the fifth
 
 [Timer]
 OnCalendar=*-*-* *:05:00 Asia/Dhaka

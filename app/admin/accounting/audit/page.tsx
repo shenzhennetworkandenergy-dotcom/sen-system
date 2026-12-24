@@ -28,7 +28,8 @@ export default async function CashbookAuditPage() {
   const pendingCount = days.filter((day) => day.auditStatus === "PENDING_AUDIT").length;
 
   return <DashboardShell admin={profile.role === "admin"} employeePermissions={profile.role === "employee" ? permissions : undefined} title="Cashbook Audit" subtitle="Review finalized daily cash statements and record an auditable decision.">
-    <section className="rounded-2xl border bg-[var(--surface)] p-5">
+    {/* Keep the last Review link clear of the floating WhatsApp button. */}
+    <section className="mb-20 rounded-2xl border bg-[var(--surface)] p-5">
       <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
         <h2 className="text-lg font-bold">Closed Cashbook Days</h2>
         <span className="rounded-full border border-blue-200 bg-blue-50 px-3 py-1 text-sm font-semibold text-blue-900">{pendingCount} Pending Audit</span>

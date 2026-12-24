@@ -42,7 +42,7 @@ export async function saveWarehouseExpenseVoucherAction(form: FormData) {
       updated_by: profile.id, updated_at: new Date().toISOString(),
     };
     const result = id
-      ? await db.from("warehouse_expense_vouchers").update(payload).eq("id", id).select("id").single()
+      ? await db.from("warehouse_expense_vouchers").update(payload).eq("id", id).eq("warehouse_id", warehouseId).select("id").single()
       : await db.from("warehouse_expense_vouchers").insert({ ...payload, created_by: profile.id }).select("id").single();
     if (result.error) {
       if (result.error.code === "23505") throw new Error("A voucher already exists for this warehouse and month.");

@@ -29,7 +29,7 @@ export function DonationExpenseForm({ beneficiaries, categories, paymentMethods,
       <input name="amount" type="number" min="0.01" step="0.01" required defaultValue={reminder?.amount ?? ""} className="rounded-lg border bg-background px-3 py-2" />
     </label>
     <label className="grid gap-1 text-sm font-medium">Donation Date
-      <input name="donation_date" type="date" required defaultValue={new Date().toISOString().slice(0, 10)} className="rounded-lg border bg-background px-3 py-2" />
+      <input name="donation_date" type="date" required defaultValue={new Intl.DateTimeFormat("sv-SE", { timeZone: "Asia/Dhaka" }).format(new Date())} className="rounded-lg border bg-background px-3 py-2" />
     </label>
     <label className="grid gap-1 text-sm font-medium md:col-span-2">Purpose
       <input name="purpose" required defaultValue={reminder?.purpose ?? ""} className="rounded-lg border bg-background px-3 py-2" />

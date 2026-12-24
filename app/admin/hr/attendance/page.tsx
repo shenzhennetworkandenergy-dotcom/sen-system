@@ -9,24 +9,46 @@ import { formatAttendanceVariance } from "@/lib/hr/attendance";
 import { resolveAttendanceMonth } from "@/lib/hr/attendance-monthly";
 import { getAdminMonthlyAttendance } from "@/lib/hr/attendance-monthly.server";
 import { attendanceStatuses } from "@/lib/hr/types";
-import { getHrAttendance, getHrEmployeeOptions, getPendingWeekendDuty } from "@/lib/hr/operational";
-import { approveWeekendOvertimeAction, deleteAttendanceAction, importAttendanceCsvAction, recordAttendanceAction, recordManualDutyAction } from "../hr-actions";
+import { requireHrAdmin } from "@/lib/hr/admin";
+import { getPendingLateReviews, getHrAttendance, getHrEmployeeOptions, getPendingWeekendDuty } from "@/lib/hr/operational";
+import { reviewCorrectionAction, approveWeekendOvertimeAction, deleteAttendanceAction, importAttendanceCsvAction, recordAttendanceAction, recordManualDutyAction } from "../hr-actions";
 
 export const dynamic = "force-dynamic";
 
 export default async function AttendancePage({ searchParams }: { searchParams: Promise<{ date?: string; employee?: string; month?: string; success?: string; error?: string; duty_review?: string; duty_date?: string; duty_type?: string }> }) {
   await connection();
+  await requireHrAdmin();
   const params = await searchParams;
   const date = params.date || new Date().toISOString().slice(0, 10);
-  const [data, employees, deletionMode, weekendDuty] = await Promise.all([
-    getHrAttendance(date), getHrEmployeeOptions(), getDeletionMode(), getPendingWeekendDuty(),
+  const [data, employees, deletionMode, weekendDuty, lateReviews] = await Promise.all([
+    getHrAttendance(date), getHrEmployeeOptions(), getDeletionMode(), getPendingWeekendDuty(), getPendingLateReviews(),
   ]);
   const employeeId = employees.find((employee) => employee.id === params.employee)?.id ?? "";
   const month = resolveAttendanceMonth(params.month, date);
   const monthly = employeeId ? await getAdminMonthlyAttendance(employeeId, month) : null;
   return <HrPage title="Attendance" subtitle="Record and review timezone-aware attendance from manual, CSV and device sources." success={params.success} error={params.error}>
+    <div id="pending-attendance" className="scroll-mt-24">
+      {lateReviews.length > 0 && <section className={hrCard + " mb-4"} aria-label="Late reviews awaiting approval">
+        <h2 className="font-bold">Late reviews awaiting approval <span className="ml-1 rounded-full bg-red-600 px-2 py-0.5 text-xs text-white">{lateReviews.length}</span></h2>
+        <ul className="mt-2 divide-y">{lateReviews.map(item => {
+          const employee = relation(item.hr_employee_records);
+          return <li key={item.id} className="flex flex-wrap items-center justify-between gap-3 py-3">
+            <div className="min-w-0 flex-1 basis-60">
+              <strong>{relation(employee?.profiles)?.full_name || employee?.employee_number}</strong> · {item.work_date}
+              <p className="mt-1 whitespace-pre-wrap text-sm text-slate-600 [overflow-wrap:anywhere]">{item.reason}</p>
+            </div>
+            <form action={reviewCorrectionAction} className="flex flex-wrap items-center gap-2">
+              <input type="hidden" name="correction_id" value={item.id} />
+              <input type="hidden" name="return_to" value="/admin/hr/attendance" />
+              <input name="review_note" className={hrField + " mt-0"} placeholder="Review note" aria-label="Late review note" />
+              <button name="decision" value="approved" className={hrPrimary}>Approve</button>
+              <button name="decision" value="rejected" className="rounded-lg border border-red-200 px-4 py-2 font-semibold text-red-800">Reject</button>
+            </form>
+          </li>;
+        })}</ul>
+      </section>}
     {weekendDuty.length>0 && <section className={hrCard + " mb-4"} aria-label="Weekend duty awaiting approval">
-      <h2 className="font-bold">Weekend duty awaiting approval</h2>
+      <h2 className="font-bold">Weekend duty awaiting approval <span className="ml-1 rounded-full bg-red-600 px-2 py-0.5 text-xs text-white">{weekendDuty.length}</span></h2>
       <ul className="mt-2 divide-y">
         {weekendDuty.map(day => <li key={day.employee_record_id + day.work_date} className="flex flex-wrap items-center justify-between gap-2 py-2">
           <span><strong>{day.full_name || day.employee_number}</strong> · {day.work_date} · In {new Intl.DateTimeFormat("en", { timeStyle: "short", timeZone: day.timezone }).format(new Date(day.check_in))}</span>
@@ -38,6 +60,7 @@ export default async function AttendancePage({ searchParams }: { searchParams: P
         </li>)}
       </ul>
     </section>}
+    </div>
     <details id="record-employee-duty" open={params.duty_review === "1"} className={hrCard + " mb-4 scroll-mt-24"}>
       <summary className="cursor-pointer font-bold">Record verified employee duty</summary>
       <form action={recordManualDutyAction} className="mt-3 grid items-end gap-3 sm:grid-cols-2 lg:grid-cols-4">
