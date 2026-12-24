@@ -2,7 +2,7 @@ import Link from "next/link";
 import { CustomerPurchaseDocuments } from "@/components/sales/CustomerPurchaseDocuments";
 import { connection } from "next/server";
 import { headers } from "next/headers";
-import { notFound } from "next/navigation";
+import { notFound, redirect } from "next/navigation";
 import { CustomerPaymentShell } from "@/components/payments/CustomerPaymentShell";
 import { CheckEpsPaymentButton } from "@/components/payments/CheckEpsPaymentButton";
 import { EpsStockHold } from "@/components/payments/EpsStockHold";
@@ -15,6 +15,7 @@ import {
   getOrderEpsAttempts,
   resumableEpsUrl,
 } from "@/lib/payments/eps-server";
+import { summarizeSalesReturns } from "@/lib/orders/customer-progress";
 import { money, dateTime } from "@/lib/orders/types";
 import { getPaymentOrigin } from "@/lib/payments/eps-config";
 import { beginPaymentAction, checkEpsPaymentAction, manageEpsCheckoutAction } from "./actions";
@@ -42,7 +43,7 @@ export default async function PayPage({
     db
       .from("sales_orders")
       .select(
-        "id,order_number,total_amount,paid_amount,currency,status,payment_status,sales_order_items(id,product_name_snapshot,quantity)",
+        "id,order_number,total_amount,paid_amount,currency,status,payment_status,sales_returns(received_at),sales_order_items(id,product_name_snapshot,quantity,sales_return_items(quantity))",
       )
       .eq("id", id)
       .eq("customer_profile_id", profile.id)
@@ -63,6 +64,7 @@ export default async function PayPage({
       .order("display_order"),
   ]);
   if (!order) notFound();
+  if (summarizeSalesReturns(order)?.kind === "full") redirect(`/account/orders/${id}`);
   let legacyOrigin = "";
   if (!onlineOrder) {
     try {

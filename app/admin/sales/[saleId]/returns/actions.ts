@@ -19,6 +19,10 @@ function finish(saleId: string, key: "success" | "error", message: string): neve
     revalidatePath(path);
     revalidatePath(`/admin/sales/${saleId}`);
     revalidatePath("/admin/accounting");
+    revalidatePath("/account");
+    revalidatePath("/account/orders");
+    revalidatePath(`/account/orders/${saleId}`);
+    revalidatePath("/account/sales");
   }
   redirect(`${path}?${new URLSearchParams({ [key]: message })}`);
 }

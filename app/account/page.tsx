@@ -51,8 +51,8 @@ export default async function AccountPage() {
     : null;
   const name = profile.full_name?.trim();
   const summary = [
-    { label: "Active orders", value: metrics.active, tone: styles.blue, mark: "▣" },
-    { label: "Delivered", value: metrics.delivered, tone: styles.green, mark: "✓" },
+    { label: "Active orders", href: "/account/orders?status=active", value: metrics.active, tone: styles.blue, mark: "▣" },
+    { label: "Delivered", href: "/account/orders?status=delivered", value: metrics.delivered, tone: styles.green, mark: "✓" },
     { label: "Documents ready", value: metrics.documents, tone: styles.violet, mark: "▤" },
   ];
 
@@ -69,10 +69,13 @@ export default async function AccountPage() {
     >
       <div className={styles.dashboard}>
         <dl className={styles.metrics} aria-label="Order summary">
-          {summary.map(({ label, value, tone, mark }) => (
+          {summary.map(({ label, value, tone, mark, href }) => (
             <div className={styles.metric} key={label}>
               <span className={styles.icon + " " + tone} aria-hidden="true">{mark}</span>
-              <div><dt>{label}</dt><dd>{value}</dd></div>
+              <div>
+                <dt>{href && value > 0 ? <Link href={href} prefetch={false}>{label}</Link> : label}</dt>
+                <dd>{value}</dd>
+              </div>
             </div>
           ))}
         </dl>

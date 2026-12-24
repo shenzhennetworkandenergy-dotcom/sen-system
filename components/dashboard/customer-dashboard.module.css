@@ -40,7 +40,9 @@
 
 .metrics { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: .65rem; }
 .metric, .panel { min-width: 0; border: 1px solid var(--dash-border); border-radius: .85rem; background: var(--dash-card); }
-.metric { display: flex; align-items: center; gap: .75rem; padding: .75rem; }
+.metric { position: relative; display: flex; align-items: center; gap: .75rem; padding: .75rem; }
+.metric a::after { content: ""; position: absolute; inset: 0; border-radius: .85rem; }
+.metric a:hover, .metric a:focus-visible { color: var(--dash-blue); text-decoration: underline; }
 .metric dt, .secondary { color: var(--muted-text); font-size: .8rem; }
 .metric dd { margin: 0; font-weight: 750; font-size: 1.4rem; line-height: 1.1; }
 .icon { width: 2.2rem; height: 2.2rem; display: grid; place-items: center; border-radius: .6rem; flex: none; font-weight: 700; }
@@ -71,8 +73,15 @@
 .orders { list-style: none; padding: 0; }
 .orders li + li { border-top: 1px solid var(--dash-border); }
 .orderButton { display: grid; grid-template-columns: minmax(0, 1fr) auto minmax(6rem, 8rem) 1rem; align-items: center; gap: .65rem; width: 100%; border: 0; border-radius: .5rem; padding: .55rem; text-align: left; color: inherit; }
-.orderButton:hover, .orderButton[aria-pressed="true"] { background: var(--dash-subtle); }
-.orderButton .badge { justify-self: start; }
+.returned { color: light-dark(#9f1239, #fecdd3); background: light-dark(#ffe4e6, #601b34); }
+.orderButton[data-closed] { color: var(--muted-text); background: var(--dash-subtle); }
+.orderButton[href]:hover, .orderButton[href]:focus-visible { background: var(--dash-subtle); color: var(--dash-blue); }
+.trackingPanel { position: relative; }
+.trackingNote a::after { content: ""; position: absolute; inset: 0; border-radius: 1rem; }
+.trackingNote a:focus-visible::after, .orderButton[href]:focus-visible { outline: 2px solid var(--dash-blue); outline-offset: 2px; }
+.trackingPanel:hover .trackingNote a, .orderButton[href]:hover > :first-child > :first-child { text-decoration: underline; }
+.orderButton .badge { white-space: normal; }
+.orderButton[data-closed] .neutral { background: var(--dash-border); }
 .arrow { text-align: end; color: var(--dash-blue); }
 .empty { color: var(--muted-text); }
 .services { display: flex; flex-wrap: wrap; gap: .35rem .8rem; padding-inline: .25rem; }
@@ -86,9 +95,11 @@
   .metric { flex-direction: column; align-items: flex-start; gap: .3rem; padding: .55rem; }
   .metric dt { font-size: .72rem; }
   .icon { width: 1.8rem; height: 1.8rem; }
-  .orderButton { grid-template-columns: minmax(0, 1fr) auto; gap: .3rem .6rem; }
-  .orderButton .badge { grid-row: 2; }
-  .orderButton > :nth-child(3) { grid-column: 2; grid-row: 1; }
-  .arrow { display: none; }
   .trackingNote { align-items: start; flex-wrap: wrap; }
+}
+@media (max-width: 680px) {
+  .orderButton { grid-template-columns: minmax(0, 1fr) auto; gap: .3rem .6rem; }
+  .orderButton > :first-child { grid-column: 1 / -1; }
+  .orderButton > :nth-child(3) { font-size: .9rem; }
+  .arrow { display: none; }
 }
