@@ -19,11 +19,12 @@ import { orderIdFromPath } from "@/lib/whatsapp/cart-link";
 import { orderLoginCustomer } from "@/lib/whatsapp/cart-link-server";
 import { safeEpsProductResume } from "@/lib/orders/eps-product-checkout";
 import { createSupabaseAdminClient } from "@/lib/supabase/admin";
+import { brandRequest, hasPanelLogin } from "@/lib/attara/access";
 
 export type EmailSignInState = {
   email?: string; digits?: number; sentAt?: number; error?: string;
 } & (
-  | { step: "password"; staffRole: "admin" | "employee" }
+  | { step: "password"; staffRole: AccountRole | "attara" }
   | { step?: "pin" | "setup" | "code" }
 );
 
@@ -93,9 +94,14 @@ export async function startEmailSignIn(previous: EmailSignInState, form: FormDat
   try {
     const db = createSupabaseAdminClient();
     const staffRole = await staffRoleForEmail(db, email);
+    const brand = await brandRequest();
+    if (brand && form.get("customer") !== "yes" && !retry && await hasPanelLogin(email, staffRole)) {
+      await clearCodeChallenge();
+      return { email, step: "password", staffRole: "attara" };
+    }
     if (staffRole) {
       await clearCodeChallenge();
-      return { email, step: "password", staffRole };
+      return { email, step: "password", staffRole: brand ? "customer" : staffRole };
     }
     if (!customerPinEnabled()) {
       if (!await allowEmailRequest("delivery")) return failure(tooMany);
@@ -147,6 +153,8 @@ export async function signInStaffFromEmail(emailInput: string, next: string | nu
   const password = form.get("password");
   const invalid = "Unable to sign in. Check your email and password.";
   if (!email || typeof password !== "string" || !password || password.length > 4096) return invalid;
+  // The store's staff password form is only for shopping. Panel logins have a separate session.
+  if (await brandRequest() && form.get("portal") !== "customer") return invalid;
 
   const ip = clientIpHash({ headers: await headers() });
   if (!rateLimit([`staff-email-login:${ip}`], 18, 300_000)) return "Too many attempts. Please try again shortly.";

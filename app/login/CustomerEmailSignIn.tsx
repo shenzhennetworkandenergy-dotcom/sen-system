@@ -109,9 +109,25 @@ export function OrderEmailSignIn({ next }: { next: string }) {
   </main>;
 }
 
-function StaffForm({ email, next, role }: { email: string; next: string | null; role: "admin" | "employee" }) {
-  const [selected, setSelected] = useState<AccountRole>(role);
-  const [error, signIn, signingIn] = useActionState(signInStaffFromEmail.bind(null, email, next), "");
+async function openPanel(_previous: string, form: FormData) {
+  form.set("action", "login");
+  try {
+    const response = await fetch("/api/al-attara", { method: "POST", body: form });
+    const result = await response.json();
+    if (response.ok && result.ok) {
+      // The panel is served by the storefront, outside the Next.js router.
+      window.location.replace("/manage");
+      return "";
+    }
+    return result.error || "Check your email and password.";
+  } catch {
+    return "Unable to sign in. Please try again.";
+  }
+}
+
+function StaffForm({ email, next, role }: { email: string; next: string | null; role: AccountRole | "attara" }) {
+  const [selected, setSelected] = useState<AccountRole>(role === "attara" ? "customer" : role);
+  const [error, signIn, signingIn] = useActionState(role === "attara" ? openPanel : signInStaffFromEmail.bind(null, email, next), "");
   const [show, setShow] = useState(false);
   return <form action={signIn} onReset={event => {
     // React resets the form after a failed action. Clear only the password, keeping the selected portal.
@@ -128,7 +144,7 @@ function StaffForm({ email, next, role }: { email: string; next: string | null; 
       <button type="button" className={linkClass + " absolute right-3 top-2 h-[50px] px-1 text-sm"}
         aria-label={show ? "Hide password" : "Show password"} onClick={() => setShow(!show)}>{show ? "Hide" : "Show"}</button>
     </div>
-    <fieldset className="mt-5 min-w-0" disabled={signingIn}>
+    {role === "customer" ? <input type="hidden" name="portal" value="customer" /> : role !== "attara" && <fieldset className="mt-5 min-w-0" disabled={signingIn}>
       <legend className="text-sm font-semibold">Sign in as</legend>
       <div className="mt-2 flex gap-1 rounded-xl bg-slate-100 p-1 ring-1 ring-inset ring-slate-200">
         {accountPortals(role).map(portal => (
@@ -141,7 +157,7 @@ function StaffForm({ email, next, role }: { email: string; next: string | null; 
           </label>
         ))}
       </div>
-    </fieldset>
+    </fieldset>}
     <Alert message={error} />
     <SignInButton busy={signingIn} />
   </form>;
@@ -158,7 +174,7 @@ export function CustomerEmailSignIn({ next, loginHref, pinEnabled, startWithPin,
   const retry = step === "pin" || step === "setup" || step === "code";
   return <div>
     <h2 className="mb-7 text-3xl font-bold tracking-tight text-[#102b4e]">Sign in</h2>
-    {state.step === "password" ? <StaffForm key={address} email={address} next={next} role={state.staffRole} />
+    {state.step === "password" ? <StaffForm key={address + state.staffRole} email={address} next={next} role={state.staffRole} />
       : step === "pin" ? <>
         {state.sentAt && <p role="status" className="mb-4 rounded-xl bg-emerald-50 p-3 text-sm text-emerald-900">We sent your existing PIN to your email.</p>}
         <PinForm key={state.sentAt} email={address} next={next} busy={sending} digits={state.digits} setEmail={direct ? setEmail : undefined} />
@@ -178,7 +194,11 @@ export function CustomerEmailSignIn({ next, loginHref, pinEnabled, startWithPin,
           {sending ? "Sending…" : step === "pin" ? "Forgot PIN? Resend to email" : step === "setup" ? "Resend PIN" : "Resend code"}
         </button>
       </form>}
-      {step === "password" && <a href="/forgot-password" className={linkClass}>Forgot password?</a>}
+      {state.step === "password" && (state.staffRole === "attara" ? <form action={send}>
+        <input type="hidden" name="email" value={address} />
+        <input type="hidden" name="customer" value="yes" />
+        <button type="submit" className={linkClass} disabled={sending}>Continue as customer</button>
+      </form> : <a href="/forgot-password" className={linkClass}>Forgot password?</a>)}
       <a href={loginHref} className={linkClass}>Change email</a>
     </div>}
   </div>;

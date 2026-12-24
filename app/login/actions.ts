@@ -16,6 +16,7 @@ import { dashboardPathForRole } from "@/lib/constants/routes";
 import { writeAuditLog } from "@/lib/audit/log";
 import { safeEpsProductResume } from "@/lib/orders/eps-product-checkout";
 import { accountDeletionPath } from "@/lib/auth/account-deletion";
+import { brandRequest } from "@/lib/attara/access";
 
 async function loginEmail(identifier: string) {
   if (identifier.length > 254) return null;
@@ -31,6 +32,7 @@ async function loginEmail(identifier: string) {
 }
 
 export async function previewStaffPortals(form: FormData) {
+  if (await brandRequest()) return [];
   const identifier = String(form.get("email") ?? "").trim();
   const password = String(form.get("password") ?? "");
   if (!identifier || identifier.length > 254 || !password || password.length > 4096) return [];
@@ -118,7 +120,7 @@ export async function loginAction(formData: FormData) {
     fail(method === "email" ? "Unable to sign in with these credentials." : usernameError);
   }
   const selected = formData.get("portal");
-  const portal = selected === null ? account.role : selected;
+  const portal = await brandRequest() ? "customer" : selected === null ? account.role : selected;
   if (!isAccountPortal(portal) || !accountPortals(account.role).includes(portal)) {
     await auth.signOut({ scope: "local" });
     fail("This account does not have access to the selected portal.");

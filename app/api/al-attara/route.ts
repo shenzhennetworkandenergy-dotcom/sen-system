@@ -6,7 +6,7 @@ import {createSupabaseAdminClient} from '@/lib/supabase/admin';
 import {getCurrentProfile} from '@/lib/auth/session';
 import {getPublicProducts} from '@/lib/catalog/products';
 import {clientIpHash,rateLimit} from '@/lib/chatbot/security';
-import {manager,passHash,signInEditor,exitPanel,issue,brandOrigin,brandRequest,category,audit} from '@/lib/attara/access';
+import {manager,passHash,signInPanel,exitPanel,issue,brandOrigin,brandRequest,category,audit} from '@/lib/attara/access';
 
 export const dynamic='force-dynamic';
 const response=(data:unknown,status=200)=>Response.json(data,{status,headers:{'Cache-Control':'private, no-store'}});
@@ -88,7 +88,7 @@ export async function POST(req:Request) {
     if(action==='logout'){await exitPanel();return response({ok:true})}
     if(action==='login'){
       if(!rateLimit(['attara-login:'+clientIpHash(req),'attara-email:'+email.slice(0,256)],10,300000))return fail('Please try again in five minutes.',429);
-      if(!email || !password || password.length>256 || !await signInEditor(email,password))return fail('Check your email and password.',401);
+      if(!email || email.length>254 || !password || password.length>256 || !await signInPanel(email,password))return fail('Check your email and password.',401);
       return response({ok:true});
     }
     if(action==='ticket'){
