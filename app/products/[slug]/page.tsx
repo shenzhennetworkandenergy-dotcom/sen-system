@@ -1,4 +1,5 @@
 /* eslint-disable @next/next/no-html-link-for-pages */
+import {brandRequest,category} from "@/lib/attara/access";
 import type { Metadata } from "next";
 import { randomUUID } from "node:crypto";
 import { notFound } from "next/navigation";
@@ -36,7 +37,7 @@ function plainText(value: string | null) {
 
 export async function generateMetadata({ params }: { params: Promise<{ slug: string }> }): Promise<Metadata> {
   const product = await getPublicProduct((await params).slug);
-  if (!product) return { title: "Product not found" };
+  if (!product || (await brandRequest() && product.business_category_id!==(await category()).id)) return { title: "Product not found" };
   return {
     title: product.name,
     description: plainText(product.short_description) ?? plainText(product.description)?.slice(0, 155) ?? `Explore ${product.name} from SEN.`,
@@ -61,7 +62,8 @@ export default async function PublicProductDetailPage({ params, searchParams }: 
   await connection();
   const notice=await searchParams;
   const product = await getPublicProduct((await params).slug);
-  if (!product) notFound();
+  const attara=await brandRequest();
+  if (!product || (attara && product.business_category_id!==(await category()).id)) notFound();
   const price = product.sale_price ?? product.regular_price;
   const initialSelection = notice.buy === "1" ? readEpsProductSelection(notice.qty, notice.variation ?? null) : null;
   const hasSellableStock = product.product_type === "variable"
@@ -143,7 +145,7 @@ export default async function PublicProductDetailPage({ params, searchParams }: 
           <h1 className="mt-3 break-words text-2xl font-semibold leading-tight tracking-tight text-[#10152f] sm:text-4xl">{product.name}</h1>
           {product.short_description ? <div className="product-rich-content mt-5 text-base leading-7 text-slate-600 sm:text-lg" dangerouslySetInnerHTML={{ __html: product.short_description }} /> : <p className="mt-5 text-slate-600">Enterprise-grade equipment sourced, verified and supported through SEN.</p>}
           <div className="mt-6 flex flex-wrap gap-3"><span className={`rounded-full px-4 py-2 text-sm font-semibold ${product.available > 0 ? "bg-emerald-50 text-emerald-800" : "bg-slate-100 text-slate-700"}`}>{publicStockLabel(product.available)}</span>{product.incoming > 0 ? <span className="rounded-full bg-amber-50 px-4 py-2 text-sm font-semibold text-amber-900">Incoming: {product.incoming}</span> : null}<span className="rounded-full bg-slate-100 px-4 py-2 text-sm font-semibold text-slate-700">SKU: {product.sku}</span>{product.model_number ? <span className="rounded-full bg-blue-50 px-4 py-2 text-sm font-semibold text-blue-800">Model: {product.model_number}</span> : null}</div>
-          <div className="mt-7 border-y py-6">{hasPublicPrice(price) ? <div className="flex items-end gap-3"><strong className="text-3xl text-[#10152f]">{money(price, product.currency)}</strong>{product.sale_price !== null && product.regular_price !== null ? <span className="pb-1 text-lg text-slate-400 line-through">{money(product.regular_price, product.currency)}</span> : null}</div> : <strong className="text-2xl text-[#10152f]">Price on request</strong>}<p className="mt-2 text-sm text-slate-500">Final pricing may vary by configuration, quantity, delivery and project requirements.</p></div>
+          <div className="mt-7 border-y py-6">{hasPublicPrice(price) ? <div className="flex items-end gap-3"><strong className="text-3xl text-[#10152f]">{money(price, product.currency)}</strong>{product.sale_price !== null && product.regular_price !== null ? <span className="pb-1 text-lg text-slate-400 line-through">{money(product.regular_price, product.currency)}</span> : null}</div> : <strong className="text-2xl text-[#10152f]">Price on request</strong>}<p className="mt-2 text-sm text-slate-500">{attara?"Review your total and delivery details at checkout.":"Final pricing may vary by configuration, quantity, delivery and project requirements."}</p></div>
           <p className="catalogue-theme-tagline mt-5 text-sm font-semibold">{theme.tagline}</p>
           {notice.success?<p className="mt-5 rounded-xl bg-emerald-50 p-3 text-sm font-semibold text-emerald-800">{notice.success}</p>:null}
           {notice.error?<p className="mt-5 rounded-xl bg-red-50 p-3 text-sm font-semibold text-red-800">{notice.error}</p>:null}
@@ -168,7 +170,7 @@ export default async function PublicProductDetailPage({ params, searchParams }: 
       </div></Container></section>
       <section className="border-y bg-white py-14"><Container><div className="grid gap-10 lg:grid-cols-[1.35fr_.65fr]">
         <div><h2 className="text-3xl font-semibold text-[#10152f]">Product overview</h2>{product.description ? <div className="product-rich-content mt-5 text-base leading-8 text-slate-600" dangerouslySetInnerHTML={{ __html: product.description }} /> : <p className="mt-5 text-slate-600">Contact SEN for a complete product consultation and configuration review.</p>}
-          {specifications.length ? <div className="mt-10"><h2 className="text-3xl font-semibold text-[#10152f]">Technical specifications</h2><dl className="mt-5 overflow-hidden rounded-2xl border">{specifications.map(([key, value], index) => <div key={key} className={`grid gap-2 px-5 py-4 sm:grid-cols-[14rem_1fr] ${index ? "border-t" : ""}`}><dt className="font-semibold capitalize text-slate-800">{key.replaceAll("_", " ")}</dt><dd className="text-slate-600">{Array.isArray(value) ? value.join(", ") : typeof value === "object" ? JSON.stringify(value) : String(value)}</dd></div>)}</dl></div> : null}
+          {specifications.length ? <div className="mt-10"><h2 className="text-3xl font-semibold text-[#10152f]">{attara?"Fragrance details":"Technical specifications"}</h2><dl className="mt-5 overflow-hidden rounded-2xl border">{specifications.map(([key, value], index) => <div key={key} className={`grid gap-2 px-5 py-4 sm:grid-cols-[14rem_1fr] ${index ? "border-t" : ""}`}><dt className="font-semibold capitalize text-slate-800">{key.replaceAll("_", " ")}</dt><dd className="text-slate-600">{Array.isArray(value) ? value.join(", ") : typeof value === "object" ? JSON.stringify(value) : String(value)}</dd></div>)}</dl></div> : null}
         </div>
         <aside><div className="rounded-2xl border bg-[#f7f9ff] p-6"><h2 className="text-xl font-semibold text-[#10152f]">Product information</h2><dl className="mt-5 space-y-4">{facts.map(([label, value]) => <div key={label} className="border-b pb-3 last:border-0"><dt className="text-xs font-semibold uppercase tracking-wide text-slate-500">{label}</dt><dd className="mt-1 font-medium text-slate-800">{value || "—"}</dd></div>)}</dl></div>{product.warranty_information ? <div className="mt-5 rounded-2xl border bg-white p-6"><h2 className="text-xl font-semibold text-[#10152f]">Warranty</h2><p className="mt-3 leading-7 text-slate-600">{product.warranty_information}</p></div> : null}</aside>
       </div></Container></section>

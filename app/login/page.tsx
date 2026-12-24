@@ -1,3 +1,4 @@
+import { brandRequest } from "@/lib/attara/access";
 import Link from "next/link";
 import { SignInShell } from "./SignInShell";
 import { customerPhoneAuthEnabled } from "@/lib/auth/customer-phone-access";
@@ -30,6 +31,21 @@ export default async function LoginPage({
     const query = new URLSearchParams(next ? { next } : {});
     if (params.portal === "staff") query.set("portal", "staff");
     const loginHref = query.size ? `/login?${query}` : "/login";
+    if (params.portal !== "staff" && await brandRequest()) {
+      return (
+        <main className="aa-sign">
+          <h1>Welcome to Al Attara</h1>
+          <section data-inline-sign-in>
+            <CustomerEmailSignIn next={next} loginHref={loginHref}
+              pinEnabled={customerPinEnabled()} startWithPin={params.method === "pin"} />
+          </section>
+          <div className="aa-links">
+            <Link href="/register">Create account</Link>
+            <Link href="/forgot-password">Forgot password?</Link>
+          </div>
+        </main>
+      );
+    }
     const employeeIdHref = params.portal === "staff" ? `/login?method=email&${query}` : undefined;
     return <SignInShell><CustomerEmailSignIn next={next} loginHref={loginHref} employeeIdHref={employeeIdHref}
       pinEnabled={customerPinEnabled()} startWithPin={params.method === "pin"} /></SignInShell>;

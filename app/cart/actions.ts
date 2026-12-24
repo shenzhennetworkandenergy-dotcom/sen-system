@@ -1,4 +1,5 @@
 "use server";
+import {brandRequest,category} from "@/lib/attara/access";
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { getCurrentProfile, requireProfile } from "@/lib/auth/session";
@@ -18,8 +19,8 @@ const uuid=(value:unknown)=>{const id=String(value??"");if(!/^[0-9a-f-]{36}$/i.t
 async function addProductToCart(productId:string,form:FormData){
   const {profile}=await requireProfile(["customer","admin"]),db=createSupabaseAdminClient();let quantity:number;try{quantity=wholeNumberFromForm(form,"quantity","Quantity",{required:true,minimum:1,maximum:99})!;}catch(error){redirect(`/products?error=${encodeURIComponent(error instanceof Error?error.message:"Quantity is invalid.")}`);}
   const requestedVariation=String(form.get("variation_id")??"").trim();
-  const {data:product}=await db.from("products").select("id,product_type,allow_backorders,status,public_catalogue_visible").eq("id",uuid(productId)).maybeSingle();
-  if(!product||product.status!=="active"||!product.public_catalogue_visible)redirect("/products?error=Product%20is%20not%20available.");
+  const {data:product}=await db.from("products").select("id,business_category_id,product_type,allow_backorders,status,public_catalogue_visible").eq("id",uuid(productId)).maybeSingle();
+  if(!product||(await brandRequest() && product.business_category_id!==(await category()).id)||product.status!=="active"||!product.public_catalogue_visible)redirect("/products?error=Product%20is%20not%20available.");
   let variationId:string|null=null;
   let allowBackorders=product.allow_backorders;
   if(product.product_type==="variable"){

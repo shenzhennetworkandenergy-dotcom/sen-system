@@ -1,3 +1,4 @@
+import {brandRequest,category} from "@/lib/attara/access";
 import { NextResponse } from "next/server";
 
 import { publicProductSearchFilter } from "@/lib/catalog/product-search";
@@ -23,6 +24,7 @@ export async function GET(request: Request) {
     .order("featured", { ascending: false })
     .order("name")
     .order("id");
+  if(await brandRequest()) products=products.eq("business_category_id",(await category()).id);
   if (filter) products = products.or(filter);
   const { data, error } = await (browse ? products.range(offset, offset + pageSize) : products.limit(8));
 
