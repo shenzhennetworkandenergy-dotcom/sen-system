@@ -2,10 +2,14 @@ import Image from "next/image";
 import type { ComponentPropsWithoutRef } from "react";
 
 export function OrderNowButton({
+  attara = false,
   type = "submit",
   className = "",
   ...props
-}: ComponentPropsWithoutRef<"button">) {
+}: ComponentPropsWithoutRef<"button"> & {attara?: boolean}) {
+  if(attara)return <button {...props} type={type} className={"aa-order "+className} aria-label="Order Now">
+    <Image src="/assets/order-now.png" width={1500} height={1500} alt="Order Now" unoptimized />
+  </button>;
   return (
     <button
       {...props}

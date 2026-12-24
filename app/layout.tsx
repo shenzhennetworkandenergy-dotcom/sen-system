@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import {readPage} from "@/lib/attara/pages";
 import {brandOrigin,brandRequest} from "@/lib/attara/access";
 import {createSupabaseAdminClient} from "@/lib/supabase/admin";
 import Image from "next/image";
@@ -10,7 +11,13 @@ import { NavigationProgress } from "@/components/ui/NavigationProgress";
 import { JsonLd } from "@/components/seo/JsonLd";
 import "./globals.css";
 
-export const metadata: Metadata = {
+export async function generateMetadata():Promise<Metadata> {
+  if(await brandRequest())return {
+    metadataBase:new URL(brandOrigin()!),title:{default:'Al Attara',template:'%s | Al Attara'},
+    applicationName:'Al Attara',description:'Explore Al Attara perfumes and attars.',
+    icons:{icon:'/assets/al-attara.svg'}
+  }
+  return {
   metadataBase: new URL("https://sen.com.bd"),
   title: { default: "SEN — Shenzhen Energy & Networks", template: "%s | SEN" },
   description: siteConfig.description,
@@ -29,13 +36,18 @@ export const metadata: Metadata = {
   openGraph: { title: "SEN — Shenzhen Energy & Networks", description: siteConfig.description, type: "website", url: "/", siteName: "SEN", locale: "en_BD", images: [{ url: "/brand/sen-official-logo.png", alt: siteConfig.company.logoAlt }] },
   twitter: { card: "summary", title: "SEN — Shenzhen Energy & Networks", description: siteConfig.description },
   robots: { index: true, follow: true },
-};
+  };
+}
 
 export default async function RootLayout({ children }: Readonly<{ children: React.ReactNode }>) {
   if (await brandRequest()) {
     const origin=brandOrigin()!;
     const db=createSupabaseAdminClient();
-    const { data:identity }=await db.from("attara_pages").select("title,photo,body").eq("page_key","identity").maybeSingle();
+    const { data:pages }=await db.from("attara_pages").select("page_key,title,photo,body,visible").in("page_key",["identity","company","contact"]);
+    const identity=pages?.find(page=>page.page_key==="identity");
+    const company=readPage("company",pages?.find(page=>page.page_key==="company"));
+    const contact=pages?.find(page=>page.page_key==="contact");
+    const digits=readPage("contact",contact).fields.whatsapp.replace(/\D/g,"");
     const mark=identity?.photo?(await db.storage.from("attara-pages").createSignedUrl(identity.photo,3600)).data?.signedUrl:null;
     const name=identity?.title || "Al Attara";
     return <html lang="en" className="aa-sen" data-scroll-behavior="smooth">
@@ -54,7 +66,13 @@ export default async function RootLayout({ children }: Readonly<{ children: Reac
           </nav>
         </div>
         {children}
-        <div className="aa-foot"><a href={origin+"/"}>{name}</a> · <a href={origin+"/contact"}>Contact us</a></div>
+        <footer className="aa-foot">
+          <span>© {new Date().getFullYear()} {company.body} <a href={origin+"/"}>{company.title}</a></span>
+          {contact?.visible!==false && <nav>
+            <a href={origin+"/contact"}>Contact us</a>
+            <a href={"https://wa.me/"+digits} target="_blank" rel="noopener noreferrer">WhatsApp ↗</a>
+          </nav>}
+        </footer>
       </body>
     </html>;
   }

@@ -2,6 +2,7 @@
 
 import { OrderNowButton } from "@/components/orders/OrderNowButton";
 
+import { useRouter } from "next/navigation";
 import { useEffect, useMemo, useState } from "react";
 import { publicStockLabel } from "@/lib/catalog/product-display";
 import { epsProductTotal, type EpsProductSelection } from "@/lib/orders/eps-product-checkout";
@@ -32,6 +33,7 @@ function money(amount: number | null, currency: string) {
 }
 
 export function ProductPurchasePanel({
+  attara = false,
   productName,
   productSlug,
   productType,
@@ -48,6 +50,7 @@ export function ProductPurchasePanel({
   orderAction,
   conversationAction,
 }: {
+  attara?: boolean;
   productName: string;
   productSlug: string;
   productType: string;
@@ -78,11 +81,28 @@ export function ProductPurchasePanel({
     if (productType !== "variable" || !variationId) return;
     window.dispatchEvent(new CustomEvent("product-variation-change", { detail: { variationId } }));
   }, [productType, variationId]);
+  const router=useRouter();
+  useEffect(()=>{
+    if(!attara)return;
+    let disposed=false;
+    const check=async()=>{
+      if(document.hidden)return;
+      try {
+        const result=await fetch('/api/al-attara?inventory='+encodeURIComponent(productSlug),{cache:'no-store'});
+        if(!result.ok)return;
+        const current=await result.json();
+        if(!disposed && (current.available!==available || current.price!==price))router.refresh();
+      } catch { /* Keep the last confirmed balance until the next check. */ }
+    };
+    const interval=setInterval(check,15000);
+    window.addEventListener('focus',check);
+    return ()=>{disposed=true;clearInterval(interval);window.removeEventListener('focus',check)};
+  },[attara,available,price,productSlug,router]);
   const canOrder = Boolean(
     (productType === "variable" ? selected : true) &&
-      (selectedAvailable > 0 || allowBackorders),
+      (attara ? selectedAvailable>=1 && Number(selected ? selected.sale_price ?? selected.regular_price : price)>0 : selectedAvailable > 0 || allowBackorders),
   );
-  const maxQuantity = allowBackorders ? 99 : Math.max(1, Math.floor(selectedAvailable));
+  const maxQuantity = allowBackorders && !attara ? 99 : Math.max(1, Math.floor(selectedAvailable));
   const reviewedTotal = eps && canOrder && quantity <= selectedAvailable
     ? epsProductTotal(selected ? selected.sale_price ?? selected.regular_price : price, quantity)
     : null;
@@ -159,12 +179,20 @@ export function ProductPurchasePanel({
               Add to cart
             </button>
           </form>
-          {!reviewedTotal ? <form action={orderAction} className="self-end">
+          {!reviewedTotal && attara ? <form action="/api/al-attara" method="post" className="self-end">
+            <input type="hidden" name="action" value="order" />
+            <input type="hidden" name="slug" value={productSlug} />
+            <input type="hidden" name="expected_total" value={epsProductTotal(price,quantity)??""} />
+            <input type="hidden" name="quantity" value={quantity} />
+            <OrderNowButton attara />
+          </form> : !reviewedTotal ? <form action={orderAction} className="self-end">
             <input name="quantity" type="hidden" value={quantity} />
             {selected ? <input name="variation_id" type="hidden" value={selected.id} /> : null}
             <OrderNowButton />
           </form> : null}
         </div>
+      ) : attara ? (
+        <div className="mt-5"><OrderNowButton attara disabled /></div>
       ) : (
         <div className="mt-5 grid gap-3 sm:grid-cols-2">
           <a
@@ -187,7 +215,7 @@ export function ProductPurchasePanel({
       )}
 
       {eps && reviewedTotal ? (
-        <EpsProductOrderForm details={eps} selection={{ quantity, variationId: selected?.id ?? null }} total={reviewedTotal} action={epsAction} />
+        <EpsProductOrderForm attara={attara} details={eps} selection={{ quantity, variationId: selected?.id ?? null }} total={reviewedTotal} action={epsAction} />
       ) : null}
 
       {productType === "variable" && !variations.length ? (
