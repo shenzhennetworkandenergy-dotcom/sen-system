@@ -153,6 +153,13 @@ export async function getHrAttendance(date = new Date().toISOString().slice(0,10
   return { date, rows: rows.data ?? [], corrections: corrections.data ?? [], settings:settings.data };
 }
 
+export async function getPendingLateReviews() {
+  const result = await createSupabaseAdminClient().from("hr_attendance_correction_requests")
+    .select("id,work_date,reason,hr_employee_records(employee_number,profiles:profiles!hr_employee_records_profile_id_fkey(full_name))")
+    .eq("request_kind", "late_review").eq("status", "pending").order("created_at");
+  return checked("Unable to load pending late reviews.", result) ?? [];
+}
+
 export async function getPendingWeekendDuty() {
   const result = await createSupabaseAdminClient().rpc("hr_pending_weekend_duty");
   return (checked("Unable to load weekend duty awaiting review.",result) ?? []) as Array<{
@@ -179,10 +186,19 @@ export async function getLatestMonthlyPayrollRun() {
   return checked("Unable to load monthly payroll generation.", result) as MonthlyPayrollRun | null;
 }
 
-export async function getHrPayroll() {
-  const result = await createSupabaseAdminClient().from("hr_payroll_records")
+export async function getPendingPayrollReviews() {
+  const result = await createSupabaseAdminClient().from("pending_monthly_payroll_reviews")
+    .select("employee_record_id,employee_number,full_name,period_start,reason").order("period_start").order("employee_number");
+  return (checked("Unable to load open payroll reviews.", result) ?? []) as Array<{
+    employee_record_id: string; employee_number: string; full_name: string | null; period_start: string; reason: string;
+  }>;
+}
+
+export async function getHrPayroll(pendingOnly = false) {
+  const query = createSupabaseAdminClient().from("hr_payroll_records")
     .select("*,hr_employee_records(employee_number,profiles:profiles!hr_employee_records_profile_id_fkey(full_name,email)),hr_payroll_components(*),payroll_receivable_deductions(*,receivable_accounts(receivable_number)),hr_payroll_payment_proofs(id,file_name)")
-    .order("period_start",{ ascending:false }).limit(500);
+    .order("period_start",{ ascending:pendingOnly });
+  const result = await (pendingOnly ? query.eq("status", "draft") : query.limit(500));
   return checked("Unable to load payroll.",result) ?? [];
 }
 

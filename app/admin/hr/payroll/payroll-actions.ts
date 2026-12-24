@@ -26,6 +26,19 @@ const date = (value: string) => {
   return value;
 };
 
+export async function completePayrollException(form: FormData) {
+  const { profile } = await requireHrAdmin();
+  const note = field(form, "review_note");
+  if (!note || note.length > 500) redirect("/admin/hr/payroll?pending=1&error=Enter+a+review+note.");
+  const { error } = await createSupabaseAdminClient().rpc("complete_payroll_exception_v1", {
+    actor_profile_id: profile.id, salary_month: date(field(form, "month")),
+    employee_id: uuid(field(form, "employee_id")), review_note: note,
+  });
+  revalidatePath("/admin/hr/payroll");
+  revalidatePath("/admin");
+  redirect("/admin/hr/payroll?pending=1&" + (error ? "error=Unable+to+complete+this+review." : "success=Review+completed.+No+payment+was+made."));
+}
+
 export async function getPayrollAutofillAction(employeeId: string): Promise<PayrollAutofill> {
   const { profile } = await requireHrAdmin();
   const { data, error } = await createSupabaseAdminClient().rpc("hr_payroll_autofill_v1", {

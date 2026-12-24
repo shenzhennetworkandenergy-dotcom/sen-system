@@ -1,4 +1,5 @@
 import "server-only";
+import { cache } from "react";
 
 import { getUnreadChatbotInquiryCount } from "@/lib/crm/chatbot-inquiries";
 import { getDonationDueReminderCount } from "@/lib/donation-expenses/data";
@@ -60,8 +61,23 @@ async function getAdminQueueCounts() {
   return { orders, support, quotations, purchasing };
 }
 
-export async function getDashboardWorkCounts(): Promise<DashboardWorkCounts> {
-  const [crm, { orders, support, quotations, purchasing }, shipments, donations] = await Promise.all([
+async function getMonthlyCounts(): Promise<DashboardWorkCounts> {
+  const { data, error } = await createSupabaseAdminClient().rpc("admin_monthly_work_counts");
+  if (error || !data) {
+    console.error("Monthly attention counts unavailable", { code: error?.code });
+    return { "donation-expenses": await getDonationDueReminderCount() };
+  }
+  return {
+    attendance: data.attendance,
+    payroll: data.payroll,
+    "donation-expenses": data["donation-expenses"],
+    "warehouse-expenses": data["warehouse-expenses"],
+  };
+}
+
+// Overview, the sidebar and the HR tabs share a single request-scoped result.
+export const getDashboardWorkCounts = cache(async (): Promise<DashboardWorkCounts> => {
+  const [crm, { orders, support, quotations, purchasing }, shipments, monthly] = await Promise.all([
     getUnreadChatbotInquiryCount(),
     getAdminQueueCounts(),
     unresolvedCount("shipments", [
@@ -74,7 +90,7 @@ export async function getDashboardWorkCounts(): Promise<DashboardWorkCounts> {
       "arrived",
       "out_for_delivery",
     ]),
-    getDonationDueReminderCount(),
+    getMonthlyCounts(),
   ]);
-  return { crm, orders, support, quotations, shipments, purchasing, "donation-expenses": donations };
-}
+  return { crm, orders, support, quotations, shipments, purchasing, ...monthly };
+});

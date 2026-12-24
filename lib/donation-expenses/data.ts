@@ -35,6 +35,7 @@ export type MonthlySupportReminder = {
   id: string; beneficiary_id: string; support_month: string; reminder_day_of_month: number; amount: number;
   category_id: string | null; payment_method_id: string | null; purpose: string | null; status: string;
   expense_id: string | null; completed_at: string | null; skipped_at: string | null; skip_note: string | null;
+  linked_expenses?: { id: string }[] | { id: string } | null;
   skipped_by: string | null; beneficiary?: DonationBeneficiary; category?: DonationOption | null;
   payment_method?: DonationOption | null;
 };
@@ -70,9 +71,12 @@ export async function getDonationOptions() {
   };
 }
 
-export async function ensureCurrentDonationReminders() {
+function dhakaDate() {
+  return new Intl.DateTimeFormat("sv-SE", { timeZone: "Asia/Dhaka" }).format(new Date());
+}
+
+export async function ensureCurrentDonationReminders(today = dhakaDate()) {
   const db = createSupabaseAdminClient();
-  const today = new Date().toISOString().slice(0, 10);
   const { error } = await db.rpc("ensure_donation_monthly_support_reminders", { requested_date: today });
   assertNoError(error, "Unable to prepare monthly support reminders");
 }
@@ -99,19 +103,19 @@ export async function getDonationDueReminderCount(): Promise<number> {
 }
 
 export async function getDonationDashboard(search?: string) {
-  await ensureCurrentDonationReminders();
+  const todayText = dhakaDate();
+  await ensureCurrentDonationReminders(todayText);
   const db = createSupabaseAdminClient();
-  const today = new Date();
-  const month = `${today.toISOString().slice(0, 7)}-01`;
+  const month = `${todayText.slice(0, 7)}-01`;
   const [options, expensesResult, remindersResult, completedPaymentsResult] = await Promise.all([
     getDonationOptions(),
     db.from("donation_expenses")
       .select("*, beneficiary:donation_beneficiaries(*), category:donation_expense_categories(id,name), payment_method:donation_payment_methods(id,name)")
       .order("donation_date", { ascending: false }).order("created_at", { ascending: false }).limit(50),
     db.from("donation_monthly_support")
-      .select("*, beneficiary:donation_beneficiaries(*, relationship_type:donation_relationship_types(id,name)), category:donation_expense_categories(id,name), payment_method:donation_payment_methods(id,name)")
-      .eq("support_month", month)
-      .order("reminder_day_of_month"),
+      .select("*, beneficiary:donation_beneficiaries(*, relationship_type:donation_relationship_types(id,name)), category:donation_expense_categories(id,name), payment_method:donation_payment_methods(id,name), linked_expenses:donation_expenses!donation_expenses_monthly_support_id_fkey(id)")
+      .or(`support_month.eq.${month},and(support_month.lt.${month},status.eq.PENDING)`)
+      .order("support_month").order("reminder_day_of_month"),
     db.from("donation_expenses")
       .select("beneficiary_id,donation_date")
       .in("status", ["COMPLETED", "CLOSED"])
@@ -126,13 +130,14 @@ export async function getDonationDashboard(search?: string) {
       lastPaymentByBeneficiary.set(payment.beneficiary_id, payment.donation_date);
     }
   }
-  const todayText = today.toISOString().slice(0, 10);
   const reminders = ((remindersResult.data ?? []) as unknown as MonthlySupportReminder[]).map((item): DonationReminderRow => {
     const dueDate = `${item.support_month.slice(0, 8)}${String(item.reminder_day_of_month).padStart(2, "0")}`;
     const displayStatus: DonationReminderDisplayStatus = item.status === "COMPLETED" || item.status === "SKIPPED"
       ? item.status
       : dueDate < todayText ? "OVERDUE" : dueDate === todayText ? "DUE" : "UPCOMING";
-    return { ...item, dueDate, displayStatus, lastPaymentDate: lastPaymentByBeneficiary.get(item.beneficiary_id) ?? null };
+    // A reminder only receives expense_id when payment is completed. Reopen an existing draft instead of creating a duplicate.
+    const linked = Array.isArray(item.linked_expenses) ? item.linked_expenses[0] : item.linked_expenses;
+    return { ...item, expense_id: item.expense_id ?? linked?.id ?? null, dueDate, displayStatus, lastPaymentDate: lastPaymentByBeneficiary.get(item.beneficiary_id) ?? null };
   });
   const term = (search ?? "").trim().toLowerCase();
   const matchedBeneficiaries = term
@@ -143,7 +148,7 @@ export async function getDonationDashboard(search?: string) {
     ...options,
     expenses: (expensesResult.data ?? []) as unknown as DonationExpense[],
     reminders,
-    dueReminderCount: countDueDonationSupports(reminders, options.beneficiaries, today),
+    pendingReminderCount: reminders.filter(item => item.status === "PENDING").length,
     matchedBeneficiaries,
   };
 }

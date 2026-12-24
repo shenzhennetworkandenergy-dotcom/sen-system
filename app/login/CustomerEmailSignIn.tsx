@@ -1,6 +1,8 @@
 "use client";
 
 import { useActionState, useState } from "react";
+import { accountPortals, portalLabels } from "@/lib/auth/portals";
+import type { AccountRole } from "@/lib/constants/routes";
 import { customerPinPattern } from "@/lib/auth/customer-pin-format";
 import {
   activateCustomerPin, signInStaffFromEmail, signInWithCustomerPin, startEmailSignIn, startOrderSignIn,
@@ -107,10 +109,17 @@ export function OrderEmailSignIn({ next }: { next: string }) {
   </main>;
 }
 
-function StaffForm({ email, next }: { email: string; next: string | null }) {
+function StaffForm({ email, next, role }: { email: string; next: string | null; role: "admin" | "employee" }) {
+  const [selected, setSelected] = useState<AccountRole>(role);
   const [error, signIn, signingIn] = useActionState(signInStaffFromEmail.bind(null, email, next), "");
   const [show, setShow] = useState(false);
-  return <form action={signIn}>
+  return <form action={signIn} onReset={event => {
+    // React resets the form after a failed action. Clear only the password, keeping the selected portal.
+    event.preventDefault();
+    const password = event.currentTarget.elements.namedItem("password");
+    if (password instanceof HTMLInputElement) password.value = "";
+    setShow(false);
+  }}>
     <EmailField email={email} />
     <label htmlFor="staff-password" className="mt-5 block text-sm font-semibold">Password</label>
     <div className="relative">
@@ -119,13 +128,27 @@ function StaffForm({ email, next }: { email: string; next: string | null }) {
       <button type="button" className={linkClass + " absolute right-3 top-2 h-[50px] px-1 text-sm"}
         aria-label={show ? "Hide password" : "Show password"} onClick={() => setShow(!show)}>{show ? "Hide" : "Show"}</button>
     </div>
+    <fieldset className="mt-5 min-w-0" disabled={signingIn}>
+      <legend className="text-sm font-semibold">Sign in as</legend>
+      <div className="mt-2 flex gap-1 rounded-xl bg-slate-100 p-1 ring-1 ring-inset ring-slate-200">
+        {accountPortals(role).map(portal => (
+          <label key={portal} className="relative min-w-0 flex-1 cursor-pointer">
+            <input type="radio" name="portal" value={portal} required className="peer sr-only"
+              checked={selected === portal} onChange={() => setSelected(portal)} />
+            <span className="flex min-h-11 items-center justify-center rounded-lg text-xs font-semibold text-slate-600 transition hover:bg-white/60 peer-checked:bg-[#143966] peer-checked:text-white peer-checked:shadow-sm peer-focus-visible:outline-2 peer-focus-visible:outline-offset-2 peer-focus-visible:outline-blue-600 sm:text-sm">
+              {portal === "admin" ? "Admin" : portalLabels[portal]}
+            </span>
+          </label>
+        ))}
+      </div>
+    </fieldset>
     <Alert message={error} />
     <SignInButton busy={signingIn} />
   </form>;
 }
 
-export function CustomerEmailSignIn({ next, loginHref, pinEnabled, startWithPin }: {
-  next: string | null; loginHref: string; pinEnabled: boolean; startWithPin: boolean;
+export function CustomerEmailSignIn({ next, loginHref, pinEnabled, startWithPin, employeeIdHref }: {
+  next: string | null; loginHref: string; pinEnabled: boolean; startWithPin: boolean; employeeIdHref?: string;
 }) {
   const [email, setEmail] = useState("");
   const [state, send, sending] = useActionState<EmailSignInState, FormData>(startEmailSignIn, {});
@@ -135,7 +158,7 @@ export function CustomerEmailSignIn({ next, loginHref, pinEnabled, startWithPin 
   const retry = step === "pin" || step === "setup" || step === "code";
   return <div>
     <h2 className="mb-7 text-3xl font-bold tracking-tight text-[#102b4e]">Sign in</h2>
-    {step === "password" ? <StaffForm email={address} next={next} />
+    {state.step === "password" ? <StaffForm key={address} email={address} next={next} role={state.staffRole} />
       : step === "pin" ? <>
         {state.sentAt && <p role="status" className="mb-4 rounded-xl bg-emerald-50 p-3 text-sm text-emerald-900">We sent your existing PIN to your email.</p>}
         <PinForm key={state.sentAt} email={address} next={next} busy={sending} digits={state.digits} setEmail={direct ? setEmail : undefined} />
@@ -144,6 +167,7 @@ export function CustomerEmailSignIn({ next, loginHref, pinEnabled, startWithPin 
       : <form action={send}>
         <EmailField email={email} setEmail={setEmail} />
         <SignInButton busy={sending} />
+        {employeeIdHref && <a className={linkClass + " mt-4 block text-center text-sm"} href={employeeIdHref}>Use employee ID</a>}
       </form>}
     <Alert message={state.error} />
     {step && <div className="mt-5 flex flex-wrap items-center justify-between gap-3 text-sm">
