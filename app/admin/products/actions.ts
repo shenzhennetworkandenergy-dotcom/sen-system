@@ -25,6 +25,7 @@ import {
 } from "@/lib/inventory/product-media";
 import {
   buildProductCategoryIdentity,
+  isAttaraFragrance,
   productSaveError,
 } from "@/lib/inventory/product-editing";
 
@@ -118,6 +119,14 @@ async function saveProduct(actorId: string, productId: string | null, form: Form
   if (!productId) data.public_catalogue_visible = true;
   const { data: brand } = data.brand_id ? await db.from("brands").select("name").eq("id", data.brand_id).eq("is_active", true).maybeSingle() : { data: null };
   if (!brand || !data.model_number) throw new Error("An active brand and model number are required.");
+  if (isAttaraFragrance(brand.name, businessCategory.name)) {
+    data.serial_tracking_required = false;
+    form.delete("submit_intent");
+    if (!productId && data.product_type === "simple") {
+      data.manage_stock = true;
+      data.batch_tracking_enabled = false;
+    }
+  }
   const generatedSku = automaticSku(brand.name, data.model_number), customSku = checked(form, "custom_sku");
   if (customSku && !canManageIdentifiers) throw new Error("Permission denied for custom product identifiers.");
   if (!customSku) data.sku = generatedSku;
@@ -177,6 +186,11 @@ export async function createAttaraProduct(form: FormData) {
     redirect("/al-attara/upload?error=Invalid+category");
   form.set("business_category_id",business.id);
   form.delete("custom_sku");
+  form.delete("serial_tracking_required");
+  if (form.get("product_type") === "simple") {
+    form.set("manage_stock", "on");
+    form.delete("batch_tracking_enabled");
+  }
   if(form.get("status")!=="active") form.set("status","draft");
   const file=form.get("main_image");
   let productId:string;

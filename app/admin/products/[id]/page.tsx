@@ -6,6 +6,7 @@ import { ProductGalleryUploader } from "@/components/inventory/ProductGalleryUpl
 import { ConfirmSubmitButton } from "@/components/ui/ConfirmSubmitButton";
 import { requirePermission } from "@/lib/auth/permissions";
 import { getProductOptions } from "@/lib/inventory/products";
+import { isAttaraFragrance } from "@/lib/inventory/product-editing";
 import { createSupabaseAdminClient } from "@/lib/supabase/admin";
 import { deletionActionCopy } from "@/lib/deletion/policy";
 import { getDeletionMode } from "@/lib/deletion/settings";
@@ -74,6 +75,10 @@ export default async function ProductDetailPage({
   const availableSerialCount = (serialUnits ?? []).filter((unit) => unit.status === "available").length;
   const physicalCount = (serialUnits ?? []).filter((unit) => !["expected", "voided", "removed"].includes(unit.status)).length;
   const availableBalance = (balances ?? []).reduce((sum, item) => sum + Number(item.available), 0);
+  const quantityOnly = isAttaraFragrance(
+    options.brands.find((brand) => brand.id === product.brand_id)?.name ?? "",
+    product.sen_business_category ?? "",
+  );
   const isPublic = product.status === "active" && product.public_catalogue_visible;
 
   return <DashboardShell
@@ -100,25 +105,31 @@ export default async function ProductDetailPage({
           : <a href="#product-settings" className="rounded-full bg-amber-100 px-4 py-2 text-sm font-semibold text-amber-900">Not public — review publishing settings</a>}
       </div>
 
-      <div className="mt-4 grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+      {quantityOnly ? <div className="mt-4 rounded-xl border border-emerald-200 bg-emerald-50 p-3 text-emerald-950">
+        <span className="text-xs">Available stock</span>
+        <strong className="block text-2xl">{availableBalance}</strong>
+        <span className="text-xs">Counted in units. No serial numbers required.</span>
+      </div> : <div className="mt-4 grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
         <div className="rounded-xl border bg-white p-3"><span className="text-xs text-[var(--muted-text)]">Generated labels</span><strong className="block text-2xl">{serialUnits?.length ?? 0}</strong></div>
         <div className="rounded-xl border border-amber-200 bg-amber-50 p-3"><span className="text-xs text-amber-800">Awaiting receipt</span><strong className="block text-2xl text-amber-950">{expectedCount}</strong></div>
         <div className="rounded-xl border bg-white p-3"><span className="text-xs text-[var(--muted-text)]">Received physical units</span><strong className="block text-2xl">{physicalCount}</strong></div>
         <div className="rounded-xl border border-emerald-200 bg-emerald-50 p-3"><span className="text-xs text-emerald-800">Available stock</span><strong className="block text-2xl text-emerald-950">{availableBalance}</strong><span className="text-xs text-emerald-800">{availableSerialCount} available serial(s)</span></div>
-      </div>
+      </div>}
 
-      {expectedCount ? <div className="mt-4 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-amber-300 bg-amber-50 p-4 text-amber-950">
+      {!quantityOnly && expectedCount ? <div className="mt-4 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-amber-300 bg-amber-50 p-4 text-amber-950">
         <div><strong>{expectedCount} serial label(s) are generated but not yet stock.</strong><p className="text-sm">Receive the generation batches to make these units available and update the stock quantity.</p></div>
         <a href={`/admin/serials/batches?product=${id}`} className="rounded bg-amber-900 px-4 py-2 font-semibold text-white">Receive expected units</a>
       </div> : null}
 
       <div className="mt-4 flex flex-wrap gap-2">
         {product.serial_tracking_required && can("inventory.receive") ? <a href={`/admin/products/${id}/stock/add`} className="rounded bg-[var(--primary)] px-4 py-3 font-semibold text-white">Add serialized stock</a> : null}
-        {can("serials.generate") ? <a href={`/admin/products/${id}/serials/new`} className="rounded border bg-white px-4 py-3 font-semibold">Generate serial labels</a> : null}
-        <a href={`/admin/serials?product=${id}`} className="rounded border bg-white px-4 py-3 font-semibold">View all serials</a>
+        {!quantityOnly && can("serials.generate") ? <a href={`/admin/products/${id}/serials/new`} className="rounded border bg-white px-4 py-3 font-semibold">Generate serial labels</a> : null}
+        {(!quantityOnly || !!serialUnits?.length) && <a href={`/admin/serials?product=${id}`} className="rounded border bg-white px-4 py-3 font-semibold">{quantityOnly ? "Serial history" : "View all serials"}</a>}
         {can("inventory.adjust_stock") ? <a href={`/admin/inventory/adjustments/new?product=${id}`} className="rounded border bg-white px-4 py-3 font-semibold">Adjust / remove stock</a> : null}
-        <a href={`/admin/serials/print?product=${id}`} className="rounded border bg-white px-4 py-3 font-semibold">Print labels</a>
-        <a href="/admin/serials/scan" className="rounded border bg-white px-4 py-3 font-semibold">Scan serial</a>
+        {!quantityOnly && <>
+          <a href={`/admin/serials/print?product=${id}`} className="rounded border bg-white px-4 py-3 font-semibold">Print labels</a>
+          <a href="/admin/serials/scan" className="rounded border bg-white px-4 py-3 font-semibold">Scan serial</a>
+        </>}
         <a href="#product-images" className="rounded border bg-white px-4 py-3 font-semibold">Manage images</a>
         <a href={`/admin/inventory/movements?product=${id}`} className="rounded border bg-white px-4 py-3 font-semibold">Inventory movements</a>
       </div>

@@ -14,19 +14,20 @@ import {
   parseStoredSpecifications,
 } from "@/lib/inventory/category-specifications";
 import { roundMoney } from "@/lib/validation/numbers";
+import { isAttaraFragrance } from "@/lib/inventory/product-editing";
 
 type Options = Awaited<ReturnType<typeof getProductOptions>>;
 type Product = Record<string, unknown>;
 const input = "mt-1 w-full rounded-lg border border-slate-300 bg-white p-3 outline-none transition focus:border-blue-600 focus:ring-4 focus:ring-blue-100 invalid:border-red-400 invalid:bg-red-50/40";
 const required = <span className="ml-1 text-red-600" aria-hidden="true">*</span>;
 
-function SubmitButtons({brandPanel=false}:{brandPanel?:boolean}) {
+function SubmitButtons({allowSerials}:{allowSerials:boolean}) {
   const { pending } = useFormStatus();
   return <div className="flex flex-wrap items-center gap-3">
     <button name="submit_intent" value="save" disabled={pending} className="min-h-12 rounded-lg bg-[var(--primary)] px-6 py-3 font-semibold text-[var(--primary-foreground)] transition hover:-translate-y-0.5 hover:shadow-lg disabled:cursor-wait disabled:opacity-60">
       {pending ? "Saving product…" : "Save product"}
     </button>
-    {!brandPanel && <button name="submit_intent" value="save_generate" disabled={pending} className="min-h-12 rounded-lg border px-6 py-3 font-semibold transition hover:-translate-y-0.5 hover:bg-slate-50 hover:shadow-md disabled:cursor-wait disabled:opacity-60">
+    {allowSerials && <button name="submit_intent" value="save_generate" disabled={pending} className="min-h-12 rounded-lg border px-6 py-3 font-semibold transition hover:-translate-y-0.5 hover:bg-slate-50 hover:shadow-md disabled:cursor-wait disabled:opacity-60">
       {pending ? "Please wait…" : "Save and generate serials"}
     </button>}
     {pending ? <span className="flex items-center gap-2 text-sm font-semibold text-blue-800" role="status"><span className="h-4 w-4 animate-spin rounded-full border-2 border-blue-200 border-t-blue-700"/>Validating and saving…</span> : null}
@@ -43,6 +44,7 @@ export function ProductForm({ action, options, product, brandPanel=false }: { br
   };
   const [validationMessage, setValidationMessage] = useState("");
   const [productType, setProductType] = useState(value("product_type", "simple"));
+  const [brandId, setBrandId] = useState(value("brand_id"));
   const [businessCategoryId, setBusinessCategoryId] = useState(
     value("business_category_id", options.businessCategories[0]?.id ?? ""),
   );
@@ -58,6 +60,11 @@ export function ProductForm({ action, options, product, brandPanel=false }: { br
     options.businessCategories.find(
       (category) => category.id === businessCategoryId,
     ) ?? null;
+  const noSerials = brandPanel || isAttaraFragrance(
+    options.brands.find((brand) => brand.id === brandId)?.name ?? "",
+    selectedBusinessCategory?.name ?? "",
+  );
+  const newUnitStock = noSerials && !product?.id && productType === "simple";
   const variationSuggestions = selectedBusinessCategory
     ? categoryVariationSuggestions(
         selectedBusinessCategory.fields,
@@ -123,7 +130,7 @@ export function ProductForm({ action, options, product, brandPanel=false }: { br
     {validationMessage ? <div className="sticky top-3 z-20 rounded-xl border border-red-300 bg-red-50 p-4 font-semibold text-red-900 shadow-lg" role="alert">{validationMessage}</div> : null}
     <section className="rounded-xl border bg-[var(--surface)] p-6"><h2 className="text-xl font-semibold">General</h2><div className="mt-4 grid gap-4 md:grid-cols-2">
       <label>Name{required}<input name="name" required autoFocus={!product} defaultValue={value("name")} className={input}/><span className="mt-1 block text-xs text-[var(--muted-text)]">The public product URL is generated automatically from this title every time you save.</span></label>
-      <ProductIdentityFields brandPanel={brandPanel} brands={options.brands} productId={value("id") || undefined} initialBrandId={value("brand_id")} initialModel={value("model_number")} initialSku={value("sku")}/>
+      <ProductIdentityFields brandPanel={brandPanel} brands={options.brands} productId={value("id") || undefined} brandId={brandId} setBrandId={setBrandId} initialModel={value("model_number")} initialSku={value("sku")}/>
       <label>Product type{required}<select name="product_type" required value={productType} onChange={(event) => setProductType(event.target.value)} className={input}><option value="simple">Simple product</option><option value="variable">Variable product</option></select></label>
       <label>Status{required}<select name="status" required defaultValue={value("status", "active")} className={input}><option value="draft">Draft — admin only</option><option value="active">Active / published</option>{!brandPanel && <option value="archived">Archived</option>}</select></label>
       <label>SEN business category{required}<select name="business_category_id" required value={businessCategoryId} onChange={(event) => setBusinessCategoryId(event.target.value)} className={input}><option value="">Choose a business category</option>{options.businessCategories.map((item) => <option key={item.id} value={item.id}>{item.name}</option>)}</select><span className="mt-1 block text-xs text-[var(--muted-text)]">This selection applies its public theme and loads only its configured product fields.</span></label>
@@ -140,13 +147,20 @@ export function ProductForm({ action, options, product, brandPanel=false }: { br
       <div className="rounded-xl border bg-[var(--surface)] p-6"><h2 className="text-xl font-semibold">Inventory</h2><div className="mt-4 grid gap-4">
         <label>Stock status{required}<select name="stock_status" required defaultValue={value("stock_status", "in_stock")} className={input}><option value="in_stock">In stock</option><option value="out_of_stock">Out of stock</option><option value="on_backorder">On backorder</option></select></label>
         <label>Low-stock threshold<input type="number" inputMode="numeric" step="1" min="0" name="low_stock_threshold" defaultValue={value("low_stock_threshold", "0")} className={input}/></label>
-        {[["manage_stock", "Manage stock"], ["allow_backorders", "Allow backorders"], ["sold_individually", "Sold individually"], ["serial_tracking_required", "Serial tracking required"], ["batch_tracking_enabled", "Batch/lot tracking"]].map(([key, label]) => <label key={key} className="flex gap-2"><input type="checkbox" name={key} defaultChecked={Boolean(product?.[key] ?? (key === "manage_stock"))}/>{label}</label>)}
+        {newUnitStock && <input type="hidden" name="manage_stock" value="on"/>}
+        {[["manage_stock", "Manage stock"], ["allow_backorders", "Allow backorders"], ["sold_individually", "Sold individually"], ["serial_tracking_required", "Serial tracking required"], ["batch_tracking_enabled", "Batch/lot tracking"]]
+          .filter(([key]) => !(noSerials && key === "serial_tracking_required")
+            && !(newUnitStock && (key === "manage_stock" || key === "batch_tracking_enabled")))
+          .map(([key, label]) => <label key={key} className="flex gap-2"><input type="checkbox" name={key} defaultChecked={Boolean(product?.[key] ?? (key === "manage_stock"))}/>{label}</label>)}
+        {noSerials && <p className="col-span-full text-sm text-emerald-900">
+          No serial numbers required.{newUnitStock && " After saving, use Products → Edit in Al Attara to set the available quantity."}
+        </p>}
       </div></div>
     </section>
     <CategorySpecificationFields key={businessCategoryId} category={selectedBusinessCategory} values={storedSpecifications}/>
     <ProductAttributeFields key={`${businessCategoryId}-${productType}`} productType={productType} suggestions={variationSuggestions}/>
     <section className="rounded-xl border bg-[var(--surface)] p-6"><h2 className="text-xl font-semibold">Shipping, warranty and advanced</h2><div className="mt-4 grid gap-4 md:grid-cols-4">{["weight", "length", "width", "height"].map((key) => <label key={key}>{key[0].toUpperCase() + key.slice(1)}<input type="number" min="0" step="0.0001" name={key} defaultValue={value(key)} className={input}/></label>)}</div><div className="mt-4 grid gap-4 md:grid-cols-2"><label>Country of origin<input name="country_of_origin" defaultValue={value("country_of_origin")} className={input}/></label><label>Warranty information<input name="warranty_information" defaultValue={value("warranty_information")} className={input}/></label></div><details className="mt-4 rounded-lg border bg-slate-50 p-3"><summary className="cursor-pointer font-semibold">Legacy and extra specifications JSON</summary><label className="mt-3 block">Specifications JSON<textarea name="specifications" defaultValue={value("specifications", "{}")} onInput={(event) => event.currentTarget.setCustomValidity("")} className="mt-1 min-h-24 w-full rounded border bg-white p-3 font-mono text-sm"/><span className="mt-1 block text-xs text-[var(--muted-text)]">Category fields above are authoritative. Unrelated legacy keys in this JSON object are preserved.</span></label></details><label className="mt-4 block">Internal notes<textarea name="internal_notes" defaultValue={value("internal_notes")} className="mt-1 min-h-24 w-full rounded border p-3"/></label><div className="mt-4 flex flex-wrap gap-4"><label><input type="checkbox" name="featured" defaultChecked={Boolean(product?.featured)}/> Featured</label><label className="rounded-lg border border-blue-200 bg-blue-50 px-3 py-2 font-semibold text-blue-950"><input type="checkbox" name="public_catalogue_visible" defaultChecked={product ? Boolean(product.public_catalogue_visible) : true}/> Show on public Products page</label></div></section>
     {brandPanel?<label className="block rounded-xl border p-6">Main product image<input className={input} type="file" accept="image/jpeg,image/png,image/webp" name="main_image"/></label>:<section className="rounded-xl border border-blue-200 bg-blue-50/50 p-6"><h2 className="text-xl font-semibold">Product images</h2><p className="mt-1 text-sm text-[var(--muted-text)]">Save the product first, then upload its main and gallery images from the product page. Images upload directly to secure storage so their original quality is preserved online.</p></section>}
-    <SubmitButtons brandPanel={brandPanel}/>
+    <SubmitButtons allowSerials={!noSerials}/>
   </form>;
 }

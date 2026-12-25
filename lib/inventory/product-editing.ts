@@ -1,3 +1,8 @@
+export function isAttaraFragrance(brandName: string, categoryName: string) {
+  return brandName.trim().toLowerCase() === "al attara"
+    && categoryName.trim().toLowerCase() === "fragrances & perfumery";
+}
+
 type ProductCategoryIdentityInput = {
   title: string;
   businessCategoryId: string;
