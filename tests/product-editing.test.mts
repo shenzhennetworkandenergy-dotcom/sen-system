@@ -3,8 +3,15 @@ import test from "node:test";
 
 import {
   buildProductCategoryIdentity,
+  isAttaraFragrance,
   productSaveError,
 } from "../lib/inventory/product-editing.ts";
+
+test("quantity-only stock is scoped to Al Attara fragrances", () => {
+  assert.equal(isAttaraFragrance(" Al ATTARA ", "Fragrances & Perfumery"), true);
+  assert.equal(isAttaraFragrance("Al Attara", "Networking"), false);
+  assert.equal(isAttaraFragrance("Other", "Fragrances & Perfumery"), false);
+});
 
 test("builds the persisted category identity and slug from the submitted title", () => {
   assert.deepEqual(
