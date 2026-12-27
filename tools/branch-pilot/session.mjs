@@ -4,12 +4,14 @@ import { editSite } from "./website.mjs"
 
 import { sandboxDatabase } from "./database.mjs"
 import { manageLinks } from "./directory.mjs"
+import { loopback } from "./loopback.mjs"
 const sessions=globalThis.__senSiteSessionsV2 ??= new Map()
 const store=globalThis.__senLocalMultiSiteV2 ??= sandboxDatabase()
-export const cookie="sz-local-workspace"
+const endpoint=loopback(process.env.SEN_DESKTOP_PREVIEW==="1")
+export const {cookie, origin}=endpoint
 export function local(headers){
   return process.env.SEN_LOCAL_PREVIEW==="shenzhen" && process.env.NODE_ENV==="development" &&
-    headers.get("host")==="127.0.0.1:46180"
+    headers.get("host")===endpoint.host
 }
 export function current(key) {
   const now=Date.now()

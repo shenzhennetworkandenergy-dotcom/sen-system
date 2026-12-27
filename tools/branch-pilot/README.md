@@ -9,6 +9,13 @@ From the worktree root with Node 24 and the locked dependencies installed, run
 node tools/branch-pilot/start.mjs --local
 ```
 
+If port 46180 is already used by a private preview, use
+`node tools/branch-pilot/start.mjs --local --desktop` and open
+[the desktop test inbox](http://127.0.0.1:46181/?view=login&lang=en&account=hq).
+Both modes bind only to 127.0.0.1. The desktop process has its own session
+cookie and temporary sample data. Request a new demo code in that window.
+Use separate worktrees for concurrent local Next development servers.
+
 Open [the preview](http://127.0.0.1:46180/) or [the test inbox](http://127.0.0.1:46180/?view=login&lang=en).
 Use separate profiles to simulate concurrent customers and headquarters. Select an example address, request a code and confirm the code printed in the local inbox. This is a role simulator. No real authentication, mail delivery, payment or production access is provided.
 

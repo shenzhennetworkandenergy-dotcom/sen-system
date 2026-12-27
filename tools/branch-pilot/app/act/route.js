@@ -1,11 +1,11 @@
 import { NextResponse } from "next/server"
-import { submit, close, cookie, current, local, open } from "../../session.mjs"
+import { submit, close, cookie, current, local, open, origin } from "../../session.mjs"
 export const dynamic="force-dynamic"
 export async function POST(request){
-  if(!local(request.headers) || request.headers.get("origin")!=="http://127.0.0.1:46180"
+  if(!local(request.headers) || request.headers.get("origin")!==origin
     || !(Number(request.headers.get("content-length"))<=6000000))return new Response(null,{status:403})
   const form=Object.fromEntries(await request.formData())
-  const url=new URL("http://127.0.0.1:46180/")
+  const url=new URL("/",origin)
   const set=(key,value)=>url.searchParams.set(key,String(value).slice(0,45))
   for(const key of ["lang","branch","locale","view","kind"])if(form[key])set(key,form[key])
   let key=request.cookies.get(cookie)?.value
