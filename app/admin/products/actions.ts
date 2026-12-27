@@ -90,7 +90,7 @@ async function saveSubmittedAttributes(productId: string, form: FormData) {
     if (assignmentError) throw new Error(`Unable to assign ${row.name} to this product.`);
   }
 }
-async function saveProduct(actorId: string, productId: string | null, form: FormData, canManageIdentifiers: boolean) {
+async function saveProduct(actorId: string, productId: string | null, form: FormData, canManageIdentifiers: boolean, attaraEditor?: string | null) {
   const baseData = payload(form);
   const businessCategoryId = uuidOrNull(form.get("business_category_id"));
   if (!businessCategoryId) throw new Error("An active business category is required.");
@@ -134,7 +134,14 @@ async function saveProduct(actorId: string, productId: string | null, form: Form
   if (productId) duplicateQuery = duplicateQuery.neq("id", productId);
   const { data: duplicate } = await duplicateQuery.maybeSingle();
   if (duplicate) throw new Error(`This product model already exists as ${duplicate.name} (${duplicate.sku}).`);
-  const { data: savedId, error } = await db.rpc("admin_save_product", { actor_profile_id: actorId, requested_product_id: productId, requested_product: data, requested_category_id: uuidOrNull(form.get("category_id")) });
+  const request = { requested_product: data, requested_category_id: uuidOrNull(form.get("category_id")) };
+  const { data: savedId, error } = attaraEditor && !productId
+    ? await db.rpc("attara_create_product", {
+        owner_profile: actorId, editor: attaraEditor, ...request,
+        opening_units: optionalWholeNumber(form, "opening_units", "Available quantity") ?? 0,
+      })
+    : await db.rpc("admin_save_product", { actor_profile_id: actorId, requested_product_id: productId, ...request });
+  if (error?.code === "AA423") throw Error("Stock setup unavailable. Please contact the super admin.");
   if (error || !savedId) throw new Error(error?.message ?? "Product save failed");
   await saveSubmittedAttributes(String(savedId), form);
   return String(savedId);
@@ -204,11 +211,11 @@ export async function createAttaraProduct(form: FormData) {
     const attrs=JSON.parse(String(form.get("product_attributes_json")||"[]"));
     if(!Array.isArray(attrs)) throw Error("Invalid attributes");
     form.set("product_attributes_json",JSON.stringify(attrs.map(row=>({...row,universal:false}))));
-    productId=await saveProduct(actor.owner_id,null,form,false);
+    productId=await saveProduct(actor.owner_id,null,form,false,actor.editor_id);
   } catch(err) {
     const message=err instanceof Error ? err.message : "";
     const safe=/already exists/i.test(message)?"That model already exists. Choose another model."
-      :/required|Invalid|price|image|Currency/i.test(message)?message:"Check the image, name and model, then try again.";
+      :/required|Invalid|price|image|Currency|^Available quantity|^Stock setup unavailable/i.test(message)?message:"Check the image, name and model, then try again.";
     redirect("/al-attara/upload?error="+encodeURIComponent(safe));
   }
   await audit(actor,"product.create",productId);

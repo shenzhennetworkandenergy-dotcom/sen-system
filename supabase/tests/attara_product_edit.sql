@@ -8,7 +8,7 @@ declare
   delegate uuid;
   item public.products%rowtype;
   other_id uuid;
-  wh uuid:=gen_random_uuid();
+  wh uuid:=public.attara_dhaka_warehouse();
   changed public.products%rowtype;
   version timestamptz;
   linked integer;
@@ -17,10 +17,13 @@ begin
   select * into strict item from public.products where sku='SEN-AL-ATTARA-COMBO-PACK-01-5-15-ML';
   select id into strict other_id from public.products where business_category_id<>item.business_category_id
     and status<>'archived' limit 1;
-  insert into public.warehouses(id,code,name,country_code,country_name)
-    values(wh,'TEST-'||wh,'Edit test','BD','Bangladesh');
-  insert into public.inventory_balances(product_id,warehouse_id,on_hand,reserved,damaged,unavailable)
-    values(item.id,wh,12,2,1,1);
+  if wh is null then
+    insert into public.warehouses(code,name,country_code,country_name)
+      values('SEN-DHAKA-BD','Dhaka Warehouse','BD','Bangladesh') returning id into wh;
+  end if;
+  insert into public.inventory_balances(product_id,warehouse_id) values(item.id,wh) on conflict do nothing;
+  update public.inventory_balances set on_hand=12,reserved=2,damaged=1,unavailable=1
+    where product_id=item.id and warehouse_id=wh and location_id is null and variation_id is null;
   begin
     perform public.attara_edit_product(actor,delegate,other_id,item.updated_at,'Invalid',1,null,'{}',null,null,null);
     raise exception 'Accepted another business category';
@@ -59,11 +62,12 @@ begin
     raise exception 'Accepted a stale price';
   exception when sqlstate 'AA409' then null;
   end;
+  select count(*) into linked from public.inventory_movement_items where product_id=item.id and warehouse_id=wh;
   perform public.attara_edit_product(actor,null,item.id,changed.updated_at,changed.name,600,null,'{}',null,null,null);
   select updated_at into version from public.products where id=item.id and sale_price is null and regular_price=600;
   assert version is not null;
-  select count(*) into linked from public.inventory_movement_items where product_id=item.id and warehouse_id=wh;
-  assert linked=1, 'Price-only change created a stock movement';
+  assert (select count(*) from public.inventory_movement_items where product_id=item.id and warehouse_id=wh)=linked,
+    'Price-only change created a stock movement';
   update public.products set status='archived' where id=item.id;
   begin
     perform public.attara_edit_product(actor,delegate,item.id,version,'Invalid',1,null,'{}',null,null,null);

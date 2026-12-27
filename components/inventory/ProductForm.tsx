@@ -34,7 +34,7 @@ function SubmitButtons({allowSerials}:{allowSerials:boolean}) {
   </div>;
 }
 
-export function ProductForm({ action, options, product, brandPanel=false }: { brandPanel?:boolean; action: (formData: FormData) => void | Promise<void>; options: Options; product?: Product }) {
+export function ProductForm({ action, options, product, brandPanel=false, delegatedStock=false }: { brandPanel?:boolean; delegatedStock?:boolean; action: (formData: FormData) => void | Promise<void>; options: Options; product?: Product }) {
   const value = (key: string, fallback = "") => String(product?.[key] ?? fallback);
   const moneyValue = (key: string) => {
     const raw = product?.[key];
@@ -145,7 +145,9 @@ export function ProductForm({ action, options, product, brandPanel=false }: { br
       <label>Currency<input type="hidden" name="currency" value="BDT"/><span className={`${input} block bg-[var(--muted-surface)] font-semibold`}>BDT — Bangladeshi Taka</span></label>
     </div></div>
       <div className="rounded-xl border bg-[var(--surface)] p-6"><h2 className="text-xl font-semibold">Inventory</h2><div className="mt-4 grid gap-4">
-        <label>Stock status{required}<select name="stock_status" required defaultValue={value("stock_status", "in_stock")} className={input}><option value="in_stock">In stock</option><option value="out_of_stock">Out of stock</option><option value="on_backorder">On backorder</option></select></label>
+        {delegatedStock && newUnitStock
+          ? <label>Available quantity{required}<input name="opening_units" type="number" inputMode="numeric" required min="0" max="999999999" step="1" defaultValue="0" className={input}/></label>
+          : <label>Stock status{required}<select name="stock_status" required defaultValue={value("stock_status", "in_stock")} className={input}><option value="in_stock">In stock</option><option value="out_of_stock">Out of stock</option><option value="on_backorder">On backorder</option></select></label>}
         <label>Low-stock threshold<input type="number" inputMode="numeric" step="1" min="0" name="low_stock_threshold" defaultValue={value("low_stock_threshold", "0")} className={input}/></label>
         {newUnitStock && <input type="hidden" name="manage_stock" value="on"/>}
         {[["manage_stock", "Manage stock"], ["allow_backorders", "Allow backorders"], ["sold_individually", "Sold individually"], ["serial_tracking_required", "Serial tracking required"], ["batch_tracking_enabled", "Batch/lot tracking"]]
@@ -153,7 +155,9 @@ export function ProductForm({ action, options, product, brandPanel=false }: { br
             && !(newUnitStock && (key === "manage_stock" || key === "batch_tracking_enabled")))
           .map(([key, label]) => <label key={key} className="flex gap-2"><input type="checkbox" name={key} defaultChecked={Boolean(product?.[key] ?? (key === "manage_stock"))}/>{label}</label>)}
         {noSerials && <p className="col-span-full text-sm text-emerald-900">
-          No serial numbers required.{newUnitStock && " After saving, use Products → Edit in Al Attara to set the available quantity."}
+          No serial numbers required.{newUnitStock && (delegatedStock
+            ? " Leave the quantity at 0 if this product is out of stock."
+            : " After saving, use Products → Edit in Al Attara to set the available quantity.")}
         </p>}
       </div></div>
     </section>
