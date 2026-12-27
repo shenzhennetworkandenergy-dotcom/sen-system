@@ -1,3 +1,4 @@
+import {isBackground} from '@/lib/attara/appearance';
 import {hasFields,pageDefaults,readPage,writePage} from '@/lib/attara/pages';
 import {orderFromCard} from '@/lib/attara/order';
 import {brandStock,productEdit,productId} from '@/lib/attara/product-edit';
@@ -15,7 +16,7 @@ const response=(data:unknown,status=200)=>Response.json(data,{status,headers:{'C
 const fail=(error:string,status=400)=>response({error},status);
 const denied=()=>fail('Sign in to the Al Attara panel.',401);
 const tidy=(value:string|null)=>value?.replace(/<[^>]*>/g,' ').replace(/\s+/g,' ').trim() || '';
-const settings=['home','products','about','contact','company','news','identity','navigation'];
+const settings=['home','products','about','contact','company','news','identity','navigation','appearance'];
 const dbOf=createSupabaseAdminClient;
 
 async function pages(privateView:boolean){
@@ -163,9 +164,9 @@ export async function POST(req:Request) {
         const {error}=await db.from('attara_pages').delete().eq('page_key',key);
         if(error)throw error;
       }else{
-        const title=read('title'),body=read('body');
+        const title=key==='appearance'?'Store background':read('title'),body=read('body');
         if(!title || title.length>120 || body.length>6000)return fail('Check title and text length.');
-        if(key==='identity' && !/^#[0-9a-f]{6}$/i.test(body))return fail('Invalid colour.');
+        if((key==='identity'||key==='appearance') && !isBackground(body))return fail('Invalid colour.');
         const copy=hasFields(key)?writePage(key,body,form,old):{body};
         if('error' in copy && copy.error)return fail(copy.error);
         const bytes=key==='company'?null:await image(form.get('photo'));
@@ -175,7 +176,7 @@ export async function POST(req:Request) {
           const {error}=await db.storage.from('attara-pages').upload(photo,bytes,{contentType:'image/webp'});
           if(error)return fail('Image could not be saved.');
         }
-        const visible=key==='company'||(actor.editor_id?(old?.visible??true):read('hidden')!=='yes');
+        const visible=key==='company'||key==='appearance'||(actor.editor_id?(old?.visible??true):read('hidden')!=='yes');
         const {error}=await db.from('attara_pages').upsert({page_key:key,title,body:copy.body,photo,visible,updated_at:new Date().toISOString()});
         if(error)throw error;
       }

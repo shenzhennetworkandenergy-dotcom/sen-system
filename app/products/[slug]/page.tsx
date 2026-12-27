@@ -90,6 +90,7 @@ export default async function PublicProductDetailPage({ params, searchParams }: 
     ? Object.entries(product.specifications as Record<string, unknown>)
     : [];
   const sizes=attara?await fragranceSizes(product):[];
+  const bottles=attara ? product.sku?.match(/^SEN-AL-ATTARA-COMBO-PACK-\d{2}-([2-5])-/)?.[1] : undefined;
   const facts = [
     ...(!attara?[["SKU",product.sku]]:[]),
     ["Model number", product.model_number],
@@ -136,7 +137,7 @@ export default async function PublicProductDetailPage({ params, searchParams }: 
     {!attara && <WebsiteHeader />}
     <main className="catalogue-theme-surface">
       <Container className="py-6"><nav className="text-sm text-slate-500" aria-label="Breadcrumb"><a href="/">Home</a><span className="mx-2">/</span><a href="/products">Products</a><span className="mx-2">/</span><span className="text-slate-800">{product.name}</span></nav></Container>
-      <section className="pb-14"><Container><div className="grid gap-8 lg:grid-cols-[1.05fr_.95fr]">
+      <section className="pb-14" data-bottles={bottles}><Container><div className="grid gap-8 lg:grid-cols-[1.05fr_.95fr]">
         <ProductImageGallery
           images={product.images}
           variationImages={variationImages}
@@ -176,7 +177,7 @@ export default async function PublicProductDetailPage({ params, searchParams }: 
         </div>
       </div></Container></section>
       <section className="border-y bg-white py-14"><Container><div className="grid gap-10 lg:grid-cols-[1.35fr_.65fr]">
-        <div><h2 className="text-3xl font-semibold text-[#10152f]">Product overview</h2>{product.description ? <div className="product-rich-content mt-5 text-base leading-8 text-slate-600" dangerouslySetInnerHTML={{ __html: product.description }} /> : <p className="mt-5 text-slate-600">Contact SEN for a complete product consultation and configuration review.</p>}
+        <div><h2 className="text-3xl font-semibold text-[#10152f]">Product overview</h2>{product.description ? <div className="product-rich-content mt-5 text-base leading-8 text-slate-600" dangerouslySetInnerHTML={{ __html: product.description }} /> : <p className="mt-5 text-slate-600">{attara ? <a href="/contact">Contact us about this fragrance →</a> : "Contact SEN for a complete product consultation and configuration review."}</p>}
           {specifications.length ? <div className="mt-10"><h2 className="text-3xl font-semibold text-[#10152f]">{attara?"Fragrance details":"Technical specifications"}</h2><dl className="mt-5 overflow-hidden rounded-2xl border">{specifications.map(([key, value], index) => <div key={key} className={`grid gap-2 px-5 py-4 sm:grid-cols-[14rem_1fr] ${index ? "border-t" : ""}`}><dt className="font-semibold capitalize text-slate-800">{key.replaceAll("_", " ")}</dt><dd className="text-slate-600">{Array.isArray(value) ? value.join(", ") : typeof value === "object" ? JSON.stringify(value) : String(value)}</dd></div>)}</dl></div> : null}
         </div>
         <aside><div className="rounded-2xl border bg-[#f7f9ff] p-6"><h2 className="text-xl font-semibold text-[#10152f]">Product information</h2><dl className="mt-5 space-y-4">{facts.map(([label, value]) => <div key={label} className="border-b pb-3 last:border-0"><dt className="text-xs font-semibold uppercase tracking-wide text-slate-500">{label}</dt><dd className="mt-1 font-medium text-slate-800">{value || "—"}</dd></div>)}</dl></div>{product.warranty_information ? <div className="mt-5 rounded-2xl border bg-white p-6"><h2 className="text-xl font-semibold text-[#10152f]">Warranty</h2><p className="mt-3 leading-7 text-slate-600">{product.warranty_information}</p></div> : null}</aside>

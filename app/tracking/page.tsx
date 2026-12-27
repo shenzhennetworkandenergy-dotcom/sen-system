@@ -2,12 +2,19 @@ import Link from "next/link";
 import type { Metadata } from "next";
 
 import { MarketingPage } from "@/components/layout/MarketingPage";
+import { brandRequest } from "@/lib/attara/access";
 
-export const metadata: Metadata = {
+const trackingMetadata: Metadata = {
   title: "Order and Serial Tracking",
   description: "Open your SEN customer account to view order, shipment and assigned serial-number records.",
   robots: { index: false, follow: true },
 };
+
+export async function generateMetadata(): Promise<Metadata> {
+  return await brandRequest()
+    ? { title: "Track your order", description: "Follow your Al Attara delivery in My Orders.", robots: trackingMetadata.robots }
+    : trackingMetadata;
+}
 
 const steps = [
   ["Order confirmed", "See when SEN confirms your order."],
@@ -16,7 +23,28 @@ const steps = [
   ["Delivered", "See when the delivery is complete."],
 ];
 
-export default function TrackingPage() {
+export default async function TrackingPage() {
+  if (await brandRequest()) {
+    return (
+      <main className="aa-tracking">
+        <p>Customer care</p>
+        <h1>Track your order</h1>
+        <p>Open My Orders, select your order and choose Shipment tracking to see delivery updates.</p>
+        <ol>
+          {steps.map(([title, detail], index) => (
+            <li key={title}>
+              <h2>{title}</h2>
+              <p>{index === 0 ? "Check when your order was accepted." : index === 1 ? "See when your fragrances are ready to ship." : detail}</p>
+            </li>
+          ))}
+        </ol>
+        <nav>
+          <Link href="/account/orders">Open my orders →</Link>
+          <Link href="/account/sales">View invoices →</Link>
+        </nav>
+      </main>
+    );
+  }
   return (
     <MarketingPage eyebrow="Customer service" title="Order and serial tracking" description="Sign in to SEN and open My Orders to track a purchase through delivery.">
       <section aria-label="Delivery stages" className="mb-6 rounded-2xl bg-linear-to-br from-slate-950 via-blue-950 to-sky-800 p-5 text-white sm:p-7">
