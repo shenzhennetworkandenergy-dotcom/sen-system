@@ -6,7 +6,7 @@ do $$
 declare
   actor uuid;
   delegate uuid;
-  wh uuid:=gen_random_uuid();
+  wh uuid:=public.attara_dhaka_warehouse();
   supplier uuid:=gen_random_uuid();
   perfume public.products%rowtype;
   other public.products%rowtype;
@@ -24,8 +24,10 @@ begin
   assert not public.is_attara_fragrance(other.brand_id,perfume.business_category_id);
   assert not public.is_attara_fragrance(perfume.brand_id,other.business_category_id);
 
-  insert into public.warehouses(id,code,name,country_code,country_name)
-    values(wh,'TEST-'||wh,'Quantity test','BD','Bangladesh');
+  if wh is null then
+    insert into public.warehouses(code,name,country_code,country_name)
+      values('SEN-DHAKA-BD','Dhaka Warehouse','BD','Bangladesh') returning id into wh;
+  end if;
   -- Simulate a central import that still requests per-unit tracking for a new fragrance.
   insert into public.products(name,slug,sku,brand_id,business_category_id,model_number,status,serial_tracking_required)
   select 'Quantity fixture '||n,'quantity-fixture-'||n,'QA-ATTARA-'||n,perfume.brand_id,
@@ -34,8 +36,9 @@ begin
   for item in select * from public.products where brand_id=perfume.brand_id
     and business_category_id=perfume.business_category_id and status='active' loop
     assert not item.serial_tracking_required and item.manage_stock and not item.batch_tracking_enabled;
-    insert into public.inventory_balances(product_id,warehouse_id,on_hand,reserved,damaged,unavailable)
-      values(item.id,wh,4,2,1,1);
+    insert into public.inventory_balances(product_id,warehouse_id) values(item.id,wh) on conflict do nothing;
+    update public.inventory_balances set on_hand=4,reserved=2,damaged=1,unavailable=1
+      where product_id=item.id and warehouse_id=wh and location_id is null and variation_id is null;
     perform public.attara_edit_product(actor,delegate,item.id,item.updated_at,item.name,
       item.regular_price,item.sale_price,'{}',wh,0,5);
     assert exists(select 1 from public.inventory_balances where product_id=item.id and warehouse_id=wh

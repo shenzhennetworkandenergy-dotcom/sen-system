@@ -10,9 +10,14 @@ type StockModel = {
   inventory_balances: Balance[];
 };
 
-export function brandStock(product: StockModel) {
-  const balances = product.inventory_balances;
-  const editable = product.product_type === 'simple' && product.manage_stock && !product.serial_tracking_required
+// Undefined means owner access. A missing assignment must never expose all locations.
+export function scopedBalances<T extends {warehouse_id: string}>(balances: T[], warehouse?: string | null) {
+  return warehouse === undefined ? balances : balances.filter(row => row.warehouse_id === warehouse);
+}
+
+export function brandStock(product: StockModel, warehouse?: string | null) {
+  const balances = scopedBalances(product.inventory_balances, warehouse);
+  const editable = warehouse !== null && product.product_type === 'simple' && product.manage_stock && !product.serial_tracking_required
     && !product.batch_tracking_enabled && balances.every(b => !b.location_id && !b.variation_id && Number.isInteger(Number(b.available)));
   return {
     available: balances.reduce((sum,b) => sum + Number(b.available), 0),
@@ -22,7 +27,7 @@ export function brandStock(product: StockModel) {
 
 // Only the panel's editable fields are passed to the database. Omitted copy
 // retains its original rich text. Cleared prices represent price on request.
-export function productEdit(form: FormData) {
+export function productEdit(form: FormData, delegated = false) {
   const id = requiredText(form, 'id', 36);
   const version = requiredText(form, 'updated_at', 50);
   if (!productId(id) || !Number.isFinite(Date.parse(version))) throw Error('Reopen the product and try again.');
@@ -39,7 +44,8 @@ export function productEdit(form: FormData) {
     copy[key] = sanitizeProductHtml(text?.replace(/\r?\n/g, '<br>') ?? null);
   }
   const stock = form.has('available');
-  const warehouse = stock ? requiredText(form, 'warehouse_id', 36) : null;
+  // The database resolves Dhaka inside the same transaction as the adjustment.
+  const warehouse = stock && !delegated ? requiredText(form, 'warehouse_id', 36) : null;
   if (warehouse !== null && !productId(warehouse)) throw Error('Select a warehouse.');
   const units = { required: true, maximum: 999999999 };
   return {
