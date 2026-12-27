@@ -4,6 +4,18 @@ import { buyerRecords, createWorkspace, minor, transact, register, accounts } fr
 import { listing, today, categories } from "./catalog.mjs"
 import { editSite } from "./website.mjs"
 import { apply, current, open, close, local } from "./session.mjs"
+import { loopback } from "./loopback.mjs"
+
+test("desktop and default previews keep separate loopback origins and cookies",()=>{
+  const standard=loopback(false), desktop=loopback(true)
+  assert.equal(standard.origin,"http://127.0.0.1:46180")
+  assert.equal(desktop.origin,"http://127.0.0.1:46181")
+  assert.notEqual(standard.cookie,desktop.cookie)
+  for(const endpoint of [standard,desktop]){
+    assert.equal(new URL(endpoint.origin).host,endpoint.host)
+    assert.equal(new URL(endpoint.origin).port,endpoint.port)
+  }
+})
 
 function fixture(){
   const w=createWorkspace()
