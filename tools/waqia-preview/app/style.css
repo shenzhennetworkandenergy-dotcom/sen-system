@@ -1,0 +1,61 @@
+@import "../../../app/globals.css";
+@import "../../../components/home/public-home.css";
+@source "../../../app/login";
+@source "../../../components/ui";
+@source "../../../components/home";
+@source "../../../components/layout";
+@source "./";
+
+.waqia-lang { display:inline-flex; flex-shrink:0; background:#ffffffac; border:1px solid #07598540; border-radius:100px; overflow:hidden; font-size:.77rem; font-weight:700; }
+.waqia-lang :is(a,button) { cursor:pointer; color:#112e55; padding:0 .7rem; min-height:36px; white-space:nowrap; display:inline-flex; align-items:center; }
+.waqia-lang :is([aria-current=true],[aria-pressed=true]) { color:white; background:#1e40af; }
+.waqia-lang :focus-visible { outline:2px solid #01b1d4; outline-offset:-3px; }
+.website-header .waqia-wordmark { width:clamp(10rem,13.2vw,15rem); height:auto; object-fit:contain; }
+.website-header .sen-brand-mark { width:3.8rem; }
+.website-header .sen-header-actions { white-space:nowrap; }
+.website-header .sen-menu-box { font-weight:600; }
+.website-hero-copy:lang(zh) h1 { letter-spacing:.01em; line-height:1.16; }
+.waqia-menu summary { cursor:pointer; list-style:none; font-size:1.35rem; padding:.3rem; }
+.waqia-menu nav { position:absolute; inset:auto 1rem auto auto; z-index:5; padding:1rem; min-width:13rem; border-radius:1rem; background:#eefaff; box-shadow:0 10px 35px #10365640; max-height:70dvh; overflow:auto; }
+.waqia-menu nav .sen-menu-box { display:flex; justify-content:start; }
+.mobile-login { font-size:.9rem; white-space:nowrap; font-weight:650; }
+.wq-section { background:#f1f7fb; color:#102947; min-height:75vh; padding:3rem 1.5rem; line-height:1.8; overflow-wrap:anywhere; }
+.wq-section article { border-radius:1rem; padding:1.6rem; background:white; border:1px solid #d6e7f5; }
+.wq-section h2 { margin:1.1rem 0 .75rem; font-weight:700; font-size:1.2rem; line-height:1.4; }
+.wq-section a { color:#085ca1; }
+.wq-section a:hover, .wq-section [aria-current=page] { text-decoration:underline; }
+.wq-section .wq-button { background:#0757aa; color:white; font-weight:650; padding:.5rem 1rem; border-radius:.6rem; display:inline-block; cursor:pointer; }
+.wq-button:disabled { opacity:.5; }
+.wq-chat { display:grid; place-items:center; position:fixed; right:1.1rem; bottom:1.1rem; height:3.05rem; width:3.05rem; border-radius:50%; background:linear-gradient(145deg,#0186a2,#245cf4); color:white!important; box-shadow:0 5px 15px #16386035; z-index:5; }
+@media (min-width:1024px) and (max-width:1300px) {
+  .website-header .sen-menu-box { padding:.3rem .35rem; font-size:.77rem; }
+  .website-header .sen-header-nav { gap:.15rem; }
+  .website-header .sen-header-actions { max-width:16rem; flex-wrap:wrap; justify-content:center; }
+  .website-header .sen-brand-mark { width:3rem; }
+}
+@media (max-width:1023px) {
+  .website-header .waqia-wordmark { width:clamp(7rem,32vw,16rem); }
+  .website-header .sen-brand-link { flex-shrink:1; min-width:0; gap:.15rem; }
+  .website-header .sen-brand-mark { width:clamp(2.3rem,7vw,4rem); flex-shrink:0; }
+  .website-header .sen-header-main { min-height:4.1rem; padding-block:0; }
+}
+@media (max-width:600px) {
+  .website-header .sen-header-main { padding-inline:.55rem; gap:.25rem; }
+  .website-header .website-header-tools { gap:.3rem; }
+  .website-header .sen-brand-mark { height:3.3rem; }
+  .website-header .waqia-wordmark { width:clamp(5rem,calc(100vw - 14rem),12rem); }
+  .waqia-lang :is(a,button) { font-size:.7rem; padding:0 .42rem; min-height:32px; }
+  .mobile-login { font-size:.8rem; }
+  .waqia-menu summary { padding:.1rem; }
+}
+@media (max-width:365px) {
+  .website-header .sen-brand-mark { display:none; }
+  .website-header .waqia-wordmark { width:calc(100vw - 11.5rem); }
+}
+/* Balance long company names and keep single-word category names together. */
+main section h1 { text-wrap: balance; }
+main section h1:lang(zh) { line-height:1.2; }
+@media (min-width: 768px) {
+  main:not(:has(.website-hero)) section h1:lang(zh) { font-size:clamp(1.6rem,3.05vw,1.95rem); }
+}
+.website-hero:lang(en) .business-planet-label { width:86%; font-size:clamp(.58rem,.9vw,.93rem); }

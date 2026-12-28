@@ -39,16 +39,16 @@ function Waterfront() {
   </svg>;
 }
 
-export function SignInShell({ children }: { children: ReactNode }) {
+export function SignInShell({ children, company }: { children: ReactNode; company?: { logo: string; name: string; zh: boolean } }) {
   return <main className="grid min-h-dvh place-items-center bg-[radial-gradient(ellipse_at_15%_25%,#dfeefa,transparent_60%),linear-gradient(125deg,#f9fbff,#edf6fb)] px-4 py-6 text-slate-900 [color-scheme:light] sm:p-8">
     <div className="grid w-full max-w-[460px] overflow-hidden rounded-[26px] bg-white shadow-[0_25px_75px_-24px_rgba(8,39,79,.26)] ring-1 ring-slate-900/5 md:max-w-[940px] md:grid-cols-[.98fr_1.02fr]">
       <section className="relative isolate flex items-center gap-4 overflow-hidden bg-[radial-gradient(ellipse_at_83%_81%,#047ba4,transparent_62%),linear-gradient(142deg,#071832,#11396b)] px-6 py-7 text-white md:min-h-[560px] md:flex-col md:items-start md:gap-6 md:p-10 lg:p-12">
         <div className="z-10 size-16 shrink-0 overflow-hidden rounded-2xl bg-white p-1 shadow-md md:size-[88px] md:rounded-[22px]">
-          <Image src="/brand/sen-official-logo.png" alt="SEN" width={144} height={144} className="h-full w-full object-contain" loading="eager" />
+          <Image src={company?.logo ?? "/brand/sen-official-logo.png"} alt={company?.name ?? "SEN"} width={144} height={144} className="h-full w-full object-contain" loading="eager" />
         </div>
         <h1 className="relative z-10 text-[clamp(1.1rem,5vw,1.5rem)] font-bold leading-[1.2] tracking-tight md:text-[clamp(1.75rem,3.55vw,2.25rem)]">
-          <span className="mb-1 block text-sm font-medium tracking-normal text-cyan-100 md:mb-3 md:text-xl">Welcome to</span>
-          Shenzhen Energy<br /> and Networks
+          <span className="mb-1 block text-sm font-medium tracking-normal text-cyan-100 md:mb-3 md:text-xl">{company?.zh ? "欢迎登录" : "Welcome to"}</span>
+          {company ? company.name : <>Shenzhen Energy<br /> and Networks</>}
         </h1>
         <div className="hidden md:block"><Waterfront /></div>
       </section>

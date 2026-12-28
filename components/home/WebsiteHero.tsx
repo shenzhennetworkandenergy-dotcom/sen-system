@@ -23,7 +23,7 @@ export function WebsiteHero({ content, categories, draft, language }: {
   content: WebsiteContent<"home">;
   categories: OrbitCategory[];
   draft?: boolean;
-  language: WebsiteLanguage;
+  language: WebsiteLanguage | "zh-CN";
 }) {
   const background = content.background ? websiteImagePath(content.background, draft) : "/website/skyline.webp";
   const texture = content.globe ? websiteImagePath(content.globe, draft) : "/website/earth.webp";
@@ -43,7 +43,7 @@ export function WebsiteHero({ content, categories, draft, language }: {
             {content.productsLabel}<span aria-hidden="true">↗</span>
           </a>
         </div>
-        <BusinessOrbit categories={categories} texture={texture} bengali={language === "bn"} />
+        <BusinessOrbit categories={categories} texture={texture} bengali={language === "bn"} chinese={language === "zh-CN"} />
       </div>
       <ul className="website-benefits">
         {benefits.map(([text, icon]) => <li key={icon}><LineIcon icon={icon} /><span>{text}</span></li>)}
