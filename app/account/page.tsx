@@ -22,7 +22,7 @@ const modules = [
 export default async function AccountPage() {
   const { profile } = await requireProfile(["customer", "admin"]);
   const db = createSupabaseAdminClient();
-  const [{ data: addresses }, { data: fullProfile }, { count: unreadCount }, { orders, metrics }] =
+  const [{ data: addresses }, { data: fullProfile }, { count: unreadCount }, { orders, metrics, trackingActive }] =
     await Promise.all([
     db
       .from("customer_addresses")
@@ -79,7 +79,7 @@ export default async function AccountPage() {
             </div>
           ))}
         </dl>
-        <CustomerDashboardOrders orders={orders} />
+        <CustomerDashboardOrders orders={orders} trackingActive={trackingActive} />
         <nav className={styles.services} aria-label="Customer services">
           {modules.map(({ href, label }) => (
             <Link href={href} key={href} className={styles.action}>

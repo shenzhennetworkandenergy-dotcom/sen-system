@@ -1,7 +1,7 @@
 import "server-only";
 
 import { createSupabaseAdminClient } from "@/lib/supabase/admin";
-import { getCourierStagesForCustomerOrders } from "@/lib/orders/courier-tracking-data";
+import { getCustomerCouriers } from "@/lib/orders/courier-tracking-data";
 import { customerProgress, orderMatchesFilter, summarizeSalesReturns, type OrderState, type SalesReturnSummary } from "@/lib/orders/customer-progress";
 
 export async function getCustomerSalesReturns(customerId: string, orderIds?: string[]) {
@@ -32,18 +32,23 @@ export async function getCustomerOrderStates(customerId: string) {
   const states = new Map<string, OrderState>();
   const returns = await getCustomerSalesReturns(customerId);
   const size = 100;
+  const budget = { remaining: 4 };
   for (let start = 0; ; start += size) {
     const { data, error } = await db.from("sales_orders")
       .select("id,status,customer_status,order_courier_deliveries(order_id)")
       .eq("customer_profile_id", customerId).order("created_at", { ascending: false }).order("id")
       .range(start, start + size - 1);
     if (error) throw new Error("Unable to load customer order statuses.");
-    const parcelIds = data.filter((row) => row.order_courier_deliveries).map((row) => row.id);
-    const stages = await getCourierStagesForCustomerOrders(parcelIds, customerId);
+    const parcelIds = data.filter(row => row.order_courier_deliveries && row.status !== "cancelled"
+      && returns.get(row.id)?.kind !== "full").map(row => row.id);
+    const parcels = await getCustomerCouriers(parcelIds, customerId, budget);
     for (const order of data) {
       const returned = returns.get(order.id);
-      const progress = customerProgress(order, returned, stages.get(order.id));
-      states.set(order.id, { status: order.status, progress, returned });
+      const parcel = parcels.get(order.id);
+      const progress = customerProgress(order, returned, parcel?.stage);
+      const courier = parcel && { trackingCode: parcel.delivery.tracking_code, stage: parcel.stage,
+        latestAt: parcel.latestAt, latestMessage: parcel.latestMessage, delayed: parcel.delayed };
+      states.set(order.id, { status: order.status, progress, returned, courier });
     }
     if (data.length < size) return states;
   }

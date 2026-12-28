@@ -10,9 +10,7 @@ import { OrderProgress } from "@/components/orders/OrderProgress";
 import { ShipmentTrackingCard } from "@/components/orders/ShipmentTrackingCard";
 import { OrderOnlinePayment } from "@/components/payments/OrderOnlinePayment";
 import { requireProfile } from "@/lib/auth/session";
-import { getSteadfastHistory } from "@/lib/orders/steadfast-api";
-import { latestSteadfastStage, mergeSteadfastEvents } from "@/lib/orders/steadfast-events";
-import { getOrderCourierDelivery, getSteadfastDeliveryEvents, isCustomerCourierOrderPacked } from "@/lib/orders/courier-tracking-data";
+import { getCustomerCouriers, isCustomerCourierOrderPacked } from "@/lib/orders/courier-tracking-data";
 import { customerProgress, isClosedOrder } from "@/lib/orders/customer-progress";
 import { getCustomerSalesReturns } from "@/lib/orders/customer-returns";
 import { getOrder, getShipment } from "@/lib/orders/data";
@@ -33,21 +31,16 @@ export default async function CustomerOrderPage({
 
   const returned = returns.get(id);
   const closed = isClosedOrder(customerProgress(data.order, returned));
-  const [shipments, courier, courierPacked] = await Promise.all([
+  const [shipments, parcels, courierPacked] = await Promise.all([
     Promise.all((closed ? [] : data.shipments)
       .filter((shipment) => shipment.customer_visible)
       .map((shipment) => getShipment(shipment.id, profile.id))),
-    closed ? null : getOrderCourierDelivery(id, profile.id),
+    closed ? null : getCustomerCouriers([id], profile.id),
     data.order.payment_status === "paid" && !closed ? isCustomerCourierOrderPacked(id, profile.id) : false,
   ]);
   const details = shipments.filter(Boolean);
-  const [courierUpdates, courierHistory] = courier && !courier.is_demo ? await Promise.all([
-    getSteadfastDeliveryEvents(id, profile.id, courier.consignment_id),
-    getSteadfastHistory(data.order.order_number, courier.consignment_id),
-  ]) : [[], []];
-  const carrierStatus = courierUpdates.find((event) => event.provider_status)?.provider_status ?? "";
-  const carrierEvents = mergeSteadfastEvents(courierUpdates, courierHistory);
-  const carrierStage = latestSteadfastStage(carrierEvents);
+  const parcel = parcels?.get(id);
+  const courier = parcel?.delivery;
   const address = data.order.shipping_address_snapshot as Record<
     string,
     unknown
@@ -60,7 +53,7 @@ export default async function CustomerOrderPage({
     && data.items.every((item) => Number(item.packed_quantity) >= Number(item.quantity))
     && data.packages.length > 0
     && data.packages.every((entry) => ["complete", "assigned", "dispatched", "cancelled"].includes(entry.status)));
-  const progress = customerProgress(data.order, returned, carrierStage ?? courier?.events[0]?.stage, packed);
+  const progress = customerProgress(data.order, returned, parcel?.stage, packed);
 
   return (
     <DashboardShell
@@ -84,8 +77,8 @@ export default async function CustomerOrderPage({
       )}
       {!closed && <section id="shipment-tracking" className="mt-6 scroll-mt-32 space-y-4">
         <h2 className="text-xl font-semibold">Shipment tracking</h2>
-        {courier ? <CourierTrackingPanel delivery={courier} carrierEvents={carrierEvents} carrierStage={carrierStage} carrierStatus={carrierStatus} /> : null}
-        {data.order.payment_status === "paid" && !["cancelled", "delivered", "received", "courier_returned"].includes(progress)
+        {parcel ? <CourierTrackingPanel {...parcel} /> : null}
+        {(courier || data.order.payment_status === "paid") && !["cancelled", "delivered", "received", "courier_returned"].includes(progress)
           ? <CourierTrackingRefresh /> : null}
         {details.map((detail) =>
           detail ? (

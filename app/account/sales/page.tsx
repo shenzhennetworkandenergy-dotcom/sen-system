@@ -1,4 +1,6 @@
 /* eslint-disable @next/next/no-html-link-for-pages */
+import { CourierTrackingRefresh } from "@/components/orders/CourierTrackingRefresh";
+import { hasActiveCourier } from "@/lib/orders/customer-progress";
 import { connection } from "next/server";
 import { DashboardShell } from "@/components/dashboard/Shell";
 import { requireProfile } from "@/lib/auth/session";
@@ -19,6 +21,7 @@ export default async function CustomerSalesPage() {
   const { active, delivered } = customerOrderCounts(states.values());
   return (
     <DashboardShell title="My Sales History" subtitle="Your purchases, payments, outstanding balances, products and assigned serial numbers.">
+      <CourierTrackingRefresh active={hasActiveCourier(states.values())} />
       <div className="mb-3 flex gap-3">
         <a href="/account" className="font-semibold text-[var(--primary)]">← My Account</a>
         <a href="/account/orders" className="font-semibold text-[var(--primary)]">Order tracking</a>

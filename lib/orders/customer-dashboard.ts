@@ -1,6 +1,6 @@
 import "server-only";
 
-import { customerOrderCounts, customerProgress, dashboardStage, isClosedOrder, orderProgressCopy } from "@/lib/orders/customer-progress";
+import { type CourierSummary, hasActiveCourier, customerOrderCounts, customerProgress, dashboardStage, isClosedOrder, orderProgressCopy } from "@/lib/orders/customer-progress";
 import { getCustomerOrderStates } from "@/lib/orders/customer-returns";
 import { money } from "@/lib/orders/types";
 import { purchaseDocumentLinks, visiblePurchaseDocuments, type PurchaseDocumentLink } from "@/lib/sales/customer-documents";
@@ -18,6 +18,7 @@ export type DashboardOrder = {
   stage: number;
   payment: "verified" | "paid" | "pending" | "unpaid" | "sandbox";
   closed: boolean;
+  courier?: CourierSummary;
   salesReturn?: { kind: "full" | "partial"; date: string };
   documents: PurchaseDocumentLink[];
 };
@@ -67,12 +68,14 @@ export async function getCustomerDashboardOrders(customerId: string) {
       stage: dashboardStage(progress),
       payment,
       closed: isClosedOrder(progress),
+      courier: state?.courier,
       salesReturn: returned && { kind: returned.kind, date: returned.date },
       documents: purchaseDocumentLinks(order.id, visiblePurchaseDocuments(order)),
     };
   });
   return {
     orders,
+    trackingActive: hasActiveCourier(states.values()),
     metrics: { ...customerOrderCounts(states.values()), documents: (invoices.count ?? 0) + (receipts.count ?? 0) },
   };
 }

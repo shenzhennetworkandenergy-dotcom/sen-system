@@ -1,3 +1,5 @@
+import { after } from "next/server";
+import { hasCourierListeners, notifyCourier } from "@/lib/orders/courier-notifications";
 import { timingSafeEqual } from "node:crypto";
 
 import { parseSteadfastWebhook } from "@/lib/orders/steadfast-events";
@@ -34,6 +36,12 @@ export async function POST(request: Request) {
       console.error("Unable to record Steadfast event", { code: error.code });
       return Response.json({ error: "Courier update unavailable" }, { status: 503 });
     }
+    if (hasCourierListeners()) after(async () => {
+      const { data } = await createSupabaseAdminClient().from("sales_orders")
+        .select("customer_profile_id,order_courier_deliveries!inner(consignment_id)")
+        .eq("order_number", event.invoice).eq("order_courier_deliveries.consignment_id", event.consignment).maybeSingle();
+      if (data?.customer_profile_id) notifyCourier(data.customer_profile_id);
+    });
   }
   return Response.json({ status: "success" });
 }

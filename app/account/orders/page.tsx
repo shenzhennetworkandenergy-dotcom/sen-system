@@ -1,3 +1,5 @@
+import { CourierTrackingRefresh } from "@/components/orders/CourierTrackingRefresh";
+import { hasActiveCourier } from "@/lib/orders/customer-progress";
 import { connection } from "next/server";
 
 import { DashboardShell } from "@/components/dashboard/Shell";
@@ -28,6 +30,7 @@ export default async function CustomerOrdersPage({
       title="My Orders"
       subtitle="View your orders and track their delivery."
     >
+      <CourierTrackingRefresh active={hasActiveCourier(states.values())} />
       {requests.length > 0 ? (
         <section id="checkout-requests" className="mb-5 scroll-m-4 rounded-xl border p-4" aria-labelledby="checkout-requests-title">
           <h2 id="checkout-requests-title" className="font-bold">EPS checkout requests</h2>
@@ -103,7 +106,7 @@ export default async function CustomerOrdersPage({
                     {dateTime(order.created_at)}
                   </p>
                 </div>
-                <span className={"rounded-full px-3 py-1 text-xs font-semibold " + (closed ? "bg-rose-50 text-rose-800" : "bg-blue-50 text-blue-800")}>
+                <span className={"rounded-full px-3 py-1 text-xs font-semibold " + (closed ? "bg-rose-50 text-rose-800" : progress === "delivered" || progress === "received" ? "bg-emerald-50 text-emerald-900" : "bg-blue-50 text-blue-800")}>
                   {copy.label}
                 </span>
               </div>
