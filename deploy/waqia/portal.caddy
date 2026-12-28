@@ -1,0 +1,50 @@
+# Candidate replacement for the Waqia site block only. Keep the prior block for rollback.
+shenzhenwaqia.sen.com.bd {
+    encode zstd gzip
+    header {
+        X-Content-Type-Options nosniff
+        X-Frame-Options DENY
+        Referrer-Policy same-origin
+        -Server
+    }
+    @existing {
+        method GET HEAD
+        path /api/waqia /waqia/*
+    }
+    handle @existing {
+        reverse_proxy 127.0.0.1:13101 {
+            header_up Host shenzhenwaqia.sen.com.bd
+            header_up -Cookie
+            header_up -Authorization
+            header_down -Set-Cookie
+        }
+    }
+    @pages {
+        method GET HEAD
+        path / /products /products/* /about /businesses /solutions /contact /news /responsibility /global-network /login /quote /account /profile /cart /_next/static/* /website/* /favicon.ico
+    }
+    @forms {
+        method POST
+        path /auth /submit
+    }
+    handle @pages {
+        reverse_proxy 127.0.0.1:13102 {
+            header_up Host shenzhenwaqia.sen.com.bd
+            header_up -Authorization
+            header_up X-Waqia-Client {remote_host}
+        }
+    }
+    handle @forms {
+        request_body {
+            max_size 8KB
+        }
+        reverse_proxy 127.0.0.1:13102 {
+            header_up Host shenzhenwaqia.sen.com.bd
+            header_up -Authorization
+            header_up X-Waqia-Client {remote_host}
+        }
+    }
+    handle {
+        respond 404
+    }
+}

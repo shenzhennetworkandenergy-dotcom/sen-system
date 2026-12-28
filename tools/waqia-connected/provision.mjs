@@ -1,14 +1,26 @@
-// This module runs from the local launcher only. Every execution creates a new
-// empty directory and a new register. It never accepts an existing database.
-import { mkdtempSync, realpathSync } from "node:fs";
+// Both paths require exclusive creation. No upgrades or imports.
+import { portalDirectory } from "../../lib/waqia/runtime.mjs";
+import { mkdtempSync, realpathSync, mkdirSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { provision, transaction } from "../../lib/customers/shenzhen-db.mjs";
 
 export function newWorkspace() {
   const dir = mkdtempSync(join(realpathSync(tmpdir()), "sen-sz-connected-"));
+  return initialize(dir);
+}
+
+export function initializePortal() {
+  if (process.platform!=="linux" || process.getuid()===0) throw Error("Run as the dedicated service user");
+  mkdirSync(portalDirectory, {mode:0o700});
+  return initialize(portalDirectory);
+}
+function initialize(dir) {
   provision(dir);
   transaction(dir, true, db => db.exec(`
+    CREATE TABLE portal_limits (
+      bucket TEXT PRIMARY KEY, until INTEGER NOT NULL, hits INTEGER NOT NULL
+    ) STRICT;
     CREATE TABLE portal_users (
       site TEXT NOT NULL, customer TEXT NOT NULL, email TEXT NOT NULL COLLATE NOCASE,
       verifier TEXT NOT NULL, failed INTEGER NOT NULL DEFAULT 0, locked INTEGER NOT NULL DEFAULT 0,

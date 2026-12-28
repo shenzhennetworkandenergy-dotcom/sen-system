@@ -11,8 +11,8 @@ const businesses = categories.map((category, sortOrder) => ({
   ...category, active: true, sortOrder, themeColor: "#074786", icon: "🪷",
 }));
 
-export function homepage(lang, href, central) {
-  const source = central ? website(initial,central) : waqia;
+export function homepage(lang, href, central, published) {
+  const source = published ?? (central ? website(initial,central) : waqia);
   const cardsForSite = central ? central.map((c,i)=>({...c,active:true,sortOrder:i,themeColor:"#074786",icon:"🪷"})) : businesses;
   const english = defaultWebsiteContent("home");
   const content = { ...english, ...(lang === "zh" ? {
@@ -25,8 +25,8 @@ export function homepage(lang, href, central) {
   const cards = websiteCategoryCards(cardsForSite, english, "en", value => value);
   const orbit = websiteOrbitCards(cards).map(card => {
     const slide = source.slides.find(s => s.id === card.id);
-    const name = lang === "zh" && card.name === "Fragrances & Perfumery" ? "香水与香氛" : slide.title[lang];
-    return { ...card, name, href: href("/products", { category: card.id }), banner: slide.image || slide.fallback };
+    const name = lang === "zh" && card.name === "Fragrances & Perfumery" ? "香水与香氛" : slide?.title[lang] || card.name;
+    return { ...card, name, href: href("/products", { category: card.id }), banner: slide?.image || slide?.fallback || "/waqia/assets/shenzhen.webp" };
   });
   return { content, orbit };
 }

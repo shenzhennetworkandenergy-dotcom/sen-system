@@ -1,10 +1,11 @@
 import { shenzhenContext } from "@/lib/customers/shenzhen-server";
 import { activeProducts } from "@/lib/waqia/central";
-import { setPrice, localOnly, office } from "@/lib/waqia/connected.mjs";
+import { setPrice, connected, workspace } from "@/lib/waqia/connected.mjs";
 
 export async function POST(req:Request) {
-  if (!localOnly(process.env) || req.headers.get("host")!==office) return new Response(null,{status:404});
-  const {session,origin,directory}=await shenzhenContext();
+  if (!connected(process.env)) return new Response(null,{status:404});
+  const {session,origin}=await shenzhenContext();
+  const directory=workspace();
   if (req.headers.get("origin")!==origin || req.headers.get("content-type")?.split(";")[0]!=="application/x-www-form-urlencoded" ||
     !(Number(req.headers.get("content-length"))>0 && Number(req.headers.get("content-length"))<2048))
     return new Response(null,{status:403});

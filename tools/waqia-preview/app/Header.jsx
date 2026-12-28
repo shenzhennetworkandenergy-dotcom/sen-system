@@ -1,9 +1,10 @@
 import Image from "next/image";
 import { Container } from "@/components/ui/Container";
 import { dashboardPathForRole } from "@/lib/constants/routes";
-import { waqia } from "./catalog";
+import { waqia as fallback } from "./catalog";
 
 export default function Header({ lang, t, href, path, query, profile, items, connected }) {
+  const waqia=connected?.content ?? fallback;
   const pages = [["/", "首页", "Home"], ["/products","产品","Products"], ["/about","关于我们","About Us"],
     ["/businesses","业务领域","Businesses"], ["/solutions","解决方案","Solutions"],
     ["/global-network","全球网络","Global Network"], ["/contact","联系我们","Contact"]];

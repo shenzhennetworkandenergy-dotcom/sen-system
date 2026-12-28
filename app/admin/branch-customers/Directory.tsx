@@ -5,7 +5,7 @@ import Link from "next/link";
 import { customerPath, type Listing } from "@/lib/customers/shenzhen-scope";
 import s from "./customers.module.css";
 
-export default function Directory({initial,businesses}:{initial:Listing; businesses:{id:string;name:string}[]}) {
+export default function Directory({initial,businesses,portal=false}:{portal?:boolean;initial:Listing; businesses:{id:string;name:string}[]}) {
   const [list,setList]=useState(initial);
   const [filter,setFilter]=useState("all");
   const [busy,setBusy]=useState(false);
@@ -19,7 +19,7 @@ export default function Directory({initial,businesses}:{initial:Listing; busines
     setBusy(true);
     setFailed(false);
     try {
-      const response=await fetch(customerPath+"/update",{method:"POST",cache:"no-store",redirect:"error",
+      const response=await fetch(customerPath+"/update"+(portal?"?portal=1":""),{method:"POST",cache:"no-store",redirect:"error",
         signal:AbortSignal.timeout(12000),body:new URLSearchParams({op:"search",...query,filter:target,page:String(page)})});
       if (!response.ok) throw Error();
       const data=await response.json();
@@ -51,7 +51,7 @@ export default function Directory({initial,businesses}:{initial:Listing; busines
       {failed && <p role="alert" className={s.error}>Search unavailable. Refresh the page to check your session.</p>}
       {!failed && <>
         <div className={s.result} aria-live="polite">{list.matches} {list.matches===1?"customer":"customers"} · {metrics.find(m=>m[0]===filter)?.[1]}</div>
-        {list.rows.map(c=><a key={c.id} className={s.row} href={customerPath+"?id="+c.id}>
+        {list.rows.map(c=><a key={c.id} className={s.row} href={customerPath+"?id="+c.id+(portal?"&portal=1":"")}>
           <span aria-hidden="true" className={s.initial}>{Array.from(c.name)[0]?.toUpperCase()}</span>
           <div><h3>{c.name}</h3><p>{[c.company,c.business].filter(Boolean).join(" · ")||"Individual"}</p>
             <p>{c.contact}</p></div>

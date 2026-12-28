@@ -1,4 +1,4 @@
-import { localOnly } from "@/lib/waqia/connected.mjs";
+import { connected, productionPortal, workspace } from "@/lib/waqia/connected.mjs";
 import { notFound, redirect } from "next/navigation";
 import Link from "next/link";
 import { DashboardShell } from "@/components/dashboard/Shell";
@@ -13,8 +13,8 @@ export const dynamic="force-dynamic";
 export const runtime="nodejs";
 export const metadata={robots:{index:false,follow:false},referrer:"no-referrer" as const};
 
-const action=customerPath+"/update";
-const path=(id:string)=>customerPath+"?id="+id;
+const updatePath=(portal:boolean)=>customerPath+"/update"+(portal?"?portal=1":"");
+const path=(id:string,portal=false)=>customerPath+"?id="+id+(portal?"&portal=1":"");
 const stamp=(at:string)=>new Date(at).toLocaleString("en-GB",{timeZone:"Asia/Shanghai",dateStyle:"medium",timeStyle:"short"});
 const messages:Record<string,string>={
   create:"Customer added to Shenzhen.", contact:"Contact saved.", note:"Note saved.", complete:"Follow-up completed.",
@@ -37,9 +37,13 @@ type Params=Record<string,string|string[]|undefined>;
 export default async function Customers({searchParams}:{searchParams:Promise<Params>}) {
   const ctx=await shenzhenContext();
   const params=await searchParams;
-  if (Object.values(params).some(Array.isArray) || Object.keys(params).some(k=>!["id","new","sen","saved","error","offset"].includes(k))) notFound();
+  if (Object.values(params).some(Array.isArray) || Object.keys(params).some(k=>!["id","new","sen","saved","error","offset","portal"].includes(k))) notFound();
   const {id,sen,saved,error,offset}=params as Record<string,string>;
   const creating=params.new==="1";
+  const portal=params.portal==="1";
+  if(params.portal!==undefined && (!portal || !productionPortal(process.env) || creating || sen)) notFound();
+  const directory=portal?workspace():ctx.directory;
+  const home=customerPath+(portal?"?portal=1":"");
   if ((id && (!uuid.test(id)||creating)) || (sen && (!creating||!uuid.test(sen)))) notFound();
   const businesses=await businessOptions().catch(()=>null);
   let details:Detail|undefined, listing:Listing|undefined, selected:Draft|null=null;
@@ -47,9 +51,9 @@ export default async function Customers({searchParams}:{searchParams:Promise<Par
   let existing:string|undefined;
   try {
     if (sen) selected=await selectedCustomer(sen);
-    if (selected) existing=linkedContactId(ctx.directory,ctx.session,selected.id);
-    if (id) details=detail(ctx.directory,ctx.session,id,Number(offset||0));
-    if (!creating && !id) listing=listContacts(ctx.directory,ctx.session,{});
+    if (selected) existing=linkedContactId(directory,ctx.session,selected.id);
+    if (id) details=detail(directory,ctx.session,id,Number(offset||0));
+    if (!creating && !id) listing=listContacts(directory,ctx.session,{});
   } catch (err) {
     if (err instanceof RegisterError) notFound();
     unavailable=true;
@@ -57,9 +61,9 @@ export default async function Customers({searchParams}:{searchParams:Promise<Par
   if (existing) redirect(path(existing));
   if (sen && !selected && !unavailable) notFound();
   const content=unavailable ?
-    <div className={s.panel} role="alert">Shenzhen records are temporarily unavailable. <a className={s.link} href={customerPath}>Try again</a></div>
-    : details ? <Profile data={details} businesses={businesses} offset={Number(offset||0)}/>
-    : listing ? <Directory initial={listing} businesses={businesses??[]}/>
+    <div className={s.panel} role="alert">Shenzhen records are temporarily unavailable. <a className={s.link} href={home}>Try again</a></div>
+    : details ? <Profile portal={portal} data={details} businesses={businesses} offset={Number(offset||0)}/>
+    : listing ? <Directory portal={portal} initial={listing} businesses={businesses??[]}/>
     : <section className={s.panel}>
         <h2>Add a Shenzhen customer</h2>
         {selected?<p>Link the selected SEN customer to Shenzhen. Review the branch contact details before saving.</p>:
@@ -72,11 +76,12 @@ export default async function Customers({searchParams}:{searchParams:Promise<Par
     <div className={s.desk}>
       <section className={s.scope}>
         <div className={s.bar}>
-          <div><small>CHINA OFFICE · CNY</small><h2>Shenzhen Waqia</h2></div>
+          <div><small>CHINA OFFICE · CNY</small><h2>{portal?"Shenzhen Waqia · Website customers":"Shenzhen Waqia"}</h2></div>
           <div className={s.actions}>
-            {localOnly(process.env) && <a className={s.add} href={customerPath+"/prices"}>RMB pricing</a>}
+            {productionPortal(process.env) && <a className={s.add} href={customerPath+(portal?"":"?portal=1")}>{portal?"Office contacts":"Website customers"}</a>}
+            {connected(process.env) && <a className={s.add} href={customerPath+"/prices"}>RMB pricing</a>}
             {ctx.local && <span className={s.preview}>Local preview · Sample data</span>}
-            {creating||id?<a className={s.add} href={customerPath}>← All customers</a>:<a className={s.add} href={customerPath+"?new=1"}>+ Add customer</a>}
+            {creating||id?<a className={s.add} href={home}>← All customers</a>:portal?null:<a className={s.add} href={customerPath+"?new=1"}>+ Add customer</a>}
           </div>
         </div>
       </section>
@@ -91,9 +96,9 @@ export default async function Customers({searchParams}:{searchParams:Promise<Par
 function Identity({c}:{c:Contact}){
   return <><input type="hidden" name="id" value={c.id}/><input type="hidden" name="revision" value={c.revision}/></>;
 }
-function ContactForm({c,selected,businesses}:{c?:Contact;selected?:Draft|null;businesses:Businesses|null}) {
+function ContactForm({c,selected,businesses,portal=false}:{portal?:boolean;c?:Contact;selected?:Draft|null;businesses:Businesses|null}) {
   const initial=c??selected;
-  return <form method="post" action={action} className={c?"":s.newForm}>
+  return <form method="post" action={updatePath(portal)} className={c?"":s.newForm}>
     <input type="hidden" name="op" value={c?"contact":"create"}/>
     {c && <Identity c={c}/>}
     {selected && <input type="hidden" name="senId" value={selected.id}/>}
@@ -111,7 +116,7 @@ function ContactForm({c,selected,businesses}:{c?:Contact;selected?:Draft|null;bu
   </form>;
 }
 
-function Profile({data,businesses,offset}:{data:Detail;businesses:Businesses|null;offset:number}) {
+function Profile({data,businesses,offset,portal}:{portal:boolean;data:Detail;businesses:Businesses|null;offset:number}) {
   const {contact:c,quotes,today,history,more}=data;
   return <div className={s.columns}>
     <div>
@@ -121,20 +126,20 @@ function Profile({data,businesses,offset}:{data:Detail;businesses:Businesses|nul
         {c.sen_id && <a href={"/admin/users/"+c.sen_id} className={s.link}>View linked SEN account →</a>}
         {c.email && <p><a href={"mailto:"+encodeURIComponent(c.email).replace("%40","@")} className={s.link}>{c.email}</a></p>}
         {c.phone && <p><a href={"tel:"+c.phone} className={s.link}>{c.phone}</a></p>}
-        {!c.archived && <details><summary>Edit contact</summary><ContactForm c={c} businesses={businesses}/></details>}
+        {!c.archived && <details><summary>Edit contact</summary><ContactForm portal={portal} c={c} businesses={businesses}/></details>}
         <details><summary>{c.archived?"Restore customer":"Archive customer"}</summary>
           <p>Only this Shenzhen record will change. The customer’s SEN login stays unchanged.</p>
-          <form action={action} method="post"><Identity c={c}/>
+          <form action={updatePath(portal)} method="post"><Identity c={c}/>
             <button name="op" className={s.secondary} value={c.archived?"restore":"archive"}>{c.archived?"Confirm restore":"Confirm archive"}</button>
           </form>
         </details>
       </section>
       {!c.archived && <section className={s.panel}>
         <h2>Follow-up</h2>
-        {c.follow && <form action={action} method="post"><Identity c={c}/>
+        {c.follow && <form action={updatePath(portal)} method="post"><Identity c={c}/>
           <b className={c.follow<today?s.overdue:""}>Due {c.follow}</b>
           <button name="op" value="complete" className={s.secondary}>Mark complete</button></form>}
-        <form action={action} method="post"><Identity c={c}/>
+        <form action={updatePath(portal)} method="post"><Identity c={c}/>
           <label>Internal note<textarea name="note" rows={4} maxLength={1200} required/></label>
           <label>Next follow-up · optional<input type="date" name="follow" min={today}/></label>
           <button name="op" value="note">Save note</button>
@@ -146,7 +151,7 @@ function Profile({data,businesses,offset}:{data:Detail;businesses:Businesses|nul
         <h2>Quotations · {quotes.length}</h2>
         {!c.archived && <details><summary>+ New quotation</summary>
           <p>Track a CNY quotation here. Send it to the customer separately.</p>
-          <form action={action} method="post"><Identity c={c}/>
+          <form action={updatePath(portal)} method="post"><Identity c={c}/>
             <label>Product or service<input name="product" required maxLength={160}/></label>
             <div className={s.pair}>
               <label>Quantity<input name="quantity" required type="number" defaultValue="1" min="1" max="100000"/></label>
@@ -157,7 +162,7 @@ function Profile({data,businesses,offset}:{data:Detail;businesses:Businesses|nul
           </form>
         </details>}
         {!quotes.length && <p>No quotations recorded.</p>}
-        {quotes.map(q=><Quotation key={q.id} c={c} q={q} today={today}/>)}
+        {quotes.map(q=><Quotation portal={portal} key={q.id} c={c} q={q} today={today}/>)}
       </section>
       <section className={s.panel}>
         <h2>Activity · Shenzhen time</h2>
@@ -166,15 +171,15 @@ function Profile({data,businesses,offset}:{data:Detail;businesses:Businesses|nul
           <div className={s.note}>{entry.message}</div>
         </article>)}
         <div className={s.bar}>
-          {offset>0 && <a className={s.link} href={path(c.id)+"&offset="+Math.max(0,offset-20)}>Newer activity</a>}
-          {more && <a className={s.link} href={path(c.id)+"&offset="+(offset+20)}>Older activity</a>}
+          {offset>0 && <a className={s.link} href={path(c.id,portal)+"&offset="+Math.max(0,offset-20)}>Newer activity</a>}
+          {more && <a className={s.link} href={path(c.id,portal)+"&offset="+(offset+20)}>Older activity</a>}
         </div>
       </section>
     </div>
   </div>;
 }
 
-function Quotation({c,q,today}:{c:Contact;q:Quote;today:string}){
+function Quotation({c,q,today,portal}:{portal:boolean;c:Contact;q:Quote;today:string}){
   const expired=q.expires<today && ["approved","quoted","reviewing"].includes(q.state);
   const steps=[
     ["approve","Approve"],["issue","Mark as issued"],["accept","Record acceptance"],
@@ -187,7 +192,7 @@ function Quotation({c,q,today}:{c:Contact;q:Quote;today:string}){
     <p>{q.quantity} × {money(q.unit)} · Valid through {q.expires}</p>
     <strong>{money(q.unit*q.quantity)}</strong>
     {q.order_ref && <p>Order reference · {q.order_ref}</p>}
-    {!c.archived && !q.order_ref && !expired && <form method="post" action={action}>
+    {!c.archived && !q.order_ref && !expired && <form method="post" action={updatePath(portal)}>
       <Identity c={c}/><input type="hidden" name="ref" value={q.id}/>
       {q.state==="accepted" ? <>
         <label>Existing order reference<input name="orderRef" required maxLength={60}/></label>
