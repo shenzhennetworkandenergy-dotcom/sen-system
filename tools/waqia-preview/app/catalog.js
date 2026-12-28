@@ -11,7 +11,9 @@ const businesses = categories.map((category, sortOrder) => ({
   ...category, active: true, sortOrder, themeColor: "#074786", icon: "🪷",
 }));
 
-export function homepage(lang, href) {
+export function homepage(lang, href, central) {
+  const source = central ? website(initial,central) : waqia;
+  const cardsForSite = central ? central.map((c,i)=>({...c,active:true,sortOrder:i,themeColor:"#074786",icon:"🪷"})) : businesses;
   const english = defaultWebsiteContent("home");
   const content = { ...english, ...(lang === "zh" ? {
     title: "全球贸易与", titleAccent: "工业解决方案",
@@ -20,9 +22,9 @@ export function homepage(lang, href) {
     serviceThree: "服务与支持", serviceFour: "端到端解决方案",
     benefitOne: "跨国运营", benefitTwo: "多元行业", benefitThree: "销售 · 服务 · 支持", benefitFour: "全球合作伙伴",
   } : {}), productsHref: href("/businesses") };
-  const cards = websiteCategoryCards(businesses, english, "en", value => value);
+  const cards = websiteCategoryCards(cardsForSite, english, "en", value => value);
   const orbit = websiteOrbitCards(cards).map(card => {
-    const slide = waqia.slides.find(s => s.id === card.id);
+    const slide = source.slides.find(s => s.id === card.id);
     const name = lang === "zh" && card.name === "Fragrances & Perfumery" ? "香水与香氛" : slide.title[lang];
     return { ...card, name, href: href("/products", { category: card.id }), banner: slide.image || slide.fallback };
   });

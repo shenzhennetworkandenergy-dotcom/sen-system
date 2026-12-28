@@ -1,0 +1,173 @@
+// The HQ account and product master are disposable. Customer login and quotes use the actual branch store.
+import { cpSync } from "node:fs"
+import { newWorkspace } from "./provision.mjs"
+import { mailbox } from "./mailbox.mjs"
+import { categories, products, markets, makeStock } from "../branch-pilot/catalog.mjs"
+import { setPrice } from "../../lib/waqia/connected.mjs"
+// Disposable local services for exercising the real SEN dashboard without live credentials.
+import {createServer} from "node:http"
+import {createHmac,randomBytes,randomUUID} from "node:crypto"
+import {spawn} from "node:child_process"
+import {existsSync} from "node:fs"
+import {fileURLToPath} from "node:url"
+import {createRequire} from "node:module"
+
+
+if(process.argv[2]!=="--local")throw Error("Run with --local in the isolated worktree.")
+const base=fileURLToPath(new URL("../../",import.meta.url)).replaceAll("\\","/");
+const {createServerClient}=createRequire(base+"package.json")("@supabase/ssr")
+for(const dir of [base,base+"tools/waqia-connected/"])for(const name of [".env",".env.local",".env.development",".env.development.local"]){
+  if(existsSync(dir+name))throw Error("Use a worktree without environment files.")
+}
+const enabled=process.argv[3]!=="--off"
+const mockPort=enabled?46301:46311, appPort=enabled?46300:46310
+const host=enabled?"sen.localhost":"sen-sz-off.localhost"
+const mock="http://127.0.0.1:"+mockPort, start="http://"+host+":"+mockPort, admin="http://"+host+":"+appPort
+const secret=()=>randomBytes(32).toString("hex")
+const localKey=secret(), appKey=secret(), signing=secret()
+const users=["Central Admin","Second Admin","Employee","Han Wei 韩伟","Archived Admin","Inactive Admin"].map((full_name,i)=>({
+  id:randomUUID(),email:"local"+i+"@example.test",full_name,
+  role:i===2?"employee":i===3?"customer":"admin",status:i===5?"suspended":"active",
+  archived_at:i===4?new Date().toISOString():null,avatar_path:null,avatar_emoji:"S",avatar_kind:"emoji",
+}))
+Object.assign(users[3],{phone:"+86 138 0000 0003",email:"han.wei@example.test",company_name:"Futian Link · Demo",country_code:"CN"})
+const sessions=new Map()
+const encode=o=>Buffer.from(JSON.stringify(o)).toString("base64url")
+function localSession(person){
+  const now=Math.floor(Date.now()/1000)
+  const user={id:person.id,email:person.email,role:"authenticated",aud:"authenticated",user_metadata:{},app_metadata:{}}
+  const payload=encode({alg:"HS256",typ:"JWT"})+"."+encode({sub:user.id,aud:user.aud,role:user.role,iat:now,exp:now+21600,session_id:randomUUID(),iss:mock+"/auth/v1"})
+  const token=payload+"."+createHmac("sha256",signing).update(payload).digest("base64url")
+  sessions.set(token,{person,user,until:now+21600})
+  return {access_token:token,refresh_token:secret(),user,expires_in:21600,token_type:"bearer"}
+}
+
+async function serve(req,res){
+  res.setHeader("Cache-Control","private, no-store")
+  const end=(status=403)=>res.writeHead(status).end()
+  const json=(value,status=200)=>res.writeHead(status,{"content-type":"application/json"}).end(JSON.stringify(value))
+  const url=new URL(req.url,mock)
+  if(req.headers.host===new URL(start).host){
+    if(req.method==="GET" && url.pathname==="/"){
+      res.writeHead(200,{"Content-Type":"text/html; charset=utf-8","X-Frame-Options":"DENY"})
+      return res.end(`<!doctype html><html lang="en"><title>SEN · Local preview</title><style>body{font:16px system-ui;margin:12vh auto;padding:24px;max-width:510px;color:#153250}button{display:block;background:#0759c8;color:white;font:inherit;font-weight:600;border:0;border-radius:9px;padding:12px 24px;margin:12px 0;cursor:pointer}p{line-height:1.6}a{color:#0759c8}</style><main><strong>SEN · LOCAL PREVIEW</strong><h1>Admin dashboard</h1><p>Use a sample account. This preview runs on your computer with temporary customer records.</p><form method="post" action="/demo"><button name="who" value="0">Open SEN Admin</button><button name="who" value="1">Open as a second admin</button></form></main></html>`)
+    }
+    if(req.method!=="POST"||url.pathname!=="/demo"||req.headers.origin!==start||!(Number(req.headers["content-length"])<=128))return end()
+    let body=""
+    for await(const chunk of req) body+=chunk
+    const which=new URLSearchParams(body).get("who")
+    if(!which || !/^[0-5]$/.test(which))return end()
+    const person=users[Number(which)]
+    const client=createServerClient(mock,appKey,{cookieOptions:{path:"/",httpOnly:true,sameSite:"lax",secure:false},cookies:{
+      getAll:()=>[],setAll:values=>res.setHeader("Set-Cookie",values.map(c=>c.name+"="+encodeURIComponent(c.value)+"; Path=/; HttpOnly; SameSite=Lax"))
+    }})
+    const {error}=await client.auth.signInWithPassword({email:person.email,password:localKey})
+    if(error)return end(503)
+    return res.writeHead(303,{location:admin+(enabled?"/admin/branch-customers":"/admin")}).end()
+  }
+  if(req.headers.host!==new URL(mock).host || req.headers.origin || req.headers.apikey!==appKey)return end()
+  const token=(req.headers.authorization??"").replace(/^Bearer /,"")
+  const session=sessions.get(token)
+  const person=session?.until>Date.now()/1000?session.person:null
+  if(url.pathname==="/auth/v1/token" && req.method==="POST"){
+    let body=""
+    for await(const chunk of req)body+=chunk
+    const credentials=JSON.parse(body)
+    const who=users.find(u=>u.email===credentials.email)
+    if(!who||credentials.password!==localKey)return end()
+    return json(localSession(who))
+  }
+  if(url.pathname==="/auth/v1/user"&&req.method==="GET")return person?json(session.user):end(401)
+  if(url.pathname==="/auth/v1/logout"&&req.method==="POST"){sessions.delete(token);return end(204)}
+  if(!url.pathname.startsWith("/rest/v1/"))return end()
+  if(url.pathname==="/rest/v1/rpc/current_sen_portal_role")return json(person?.role??null)
+  if(url.pathname==="/rest/v1/rpc/admin_unviewed_work_counts")return json({orders:0,support:0,quotations:0,purchasing:0})
+  if(url.pathname==="/rest/v1/rpc/admin_monthly_work_counts")return json({attendance:0,payroll:0,"warehouse-expenses":0,"donation-expenses":0})
+  if(url.pathname==="/rest/v1/rpc/can_edit_waqia_website")return json(person?.role==="admin")
+  // Only the isolated in-memory catalogue accepts product entry. No external connection.
+  if(enabled && url.pathname==="/rest/v1/rpc/admin_save_product" && req.method==="POST"){
+    let raw=""
+    for await(const chunk of req)raw+=chunk
+    const {actor_profile_id,requested_product_id,requested_product:p}=JSON.parse(raw)
+    const actor=users.find(x=>x.id===actor_profile_id)
+    if(actor?.role!=="admin"||actor.archived_at||actor.status!=="active"||p.currency!=="BDT")return end()
+    const id=requested_product_id||randomUUID()
+    const existing=masters.find(row=>row.id===id)
+    if(requested_product_id&&!existing)return end()
+    if(masters.some(row=>row.id!==id && row.sku===p.sku))return end(409)
+    if(existing)Object.assign(existing,p)
+    else masters.push({...p,id,created_at:new Date().toISOString()})
+    return json(id)
+  }
+  if(!["GET","HEAD"].includes(req.method)){console.error("Blocked central write",url.pathname);return end()}
+  let rows=[]
+  if(url.pathname==="/rest/v1/brands")rows=[brand]
+  if(url.pathname==="/rest/v1/business_categories")rows=categories.map((c,i)=>({...c,is_active:true,archived_at:null,sort_order:i,theme_color:"#0751ac"}))
+  if(url.pathname==="/rest/v1/products"){
+    rows=masters
+    const model=url.searchParams.get("normalized_model_number")
+    if(model?.startsWith("eq."))rows=rows.filter(p=>p.model_number===model.slice(3))
+    const id=url.searchParams.get("id")
+    if(id?.startsWith("eq."))rows=rows.filter(p=>p.id===id.slice(3))
+    const select=url.searchParams.get("select")
+    if(select && select!=="*") rows=rows.map(row=>Object.fromEntries(select.split(",").map(k=>[k,row[k]])))
+  }
+  if(url.pathname==="/rest/v1/product_variations"){
+    const id=url.searchParams.get("product_id")
+    if(!id?.startsWith("eq.") || id==="eq."+variants[0].product_id) rows=variants
+  }
+  if(url.pathname==="/rest/v1/profiles"){
+    rows=person?[person]:users.filter(u=>!u.archived_at)
+    for(const field of ["id","role","status"]){
+      const value=url.searchParams.get(field)
+      if(value?.startsWith("eq."))rows=rows.filter(u=>u[field]===value.slice(3))
+      if(value?.startsWith("in.("))rows=rows.filter(u=>value.slice(4,-1).split(",").includes(u[field]))
+    }
+  }
+  for(const field of ["id","status","is_active","brand_id"]){
+    const filter=url.searchParams.get(field)
+    if(filter?.startsWith("eq.")&&url.pathname!=="/rest/v1/products")rows=rows.filter(r=>String(r[field])===filter.slice(3))
+    if(filter?.startsWith("neq."))rows=rows.filter(r=>String(r[field])!==filter.slice(4))
+  }
+  res.setHeader("Content-Range",rows.length?"0-"+(rows.length-1)+"/"+rows.length:"*/0")
+  return json(req.headers.accept?.includes("vnd.pgrst.object")?(rows[0]??null):rows)
+}
+const server=createServer((req,res)=>serve(req,res).catch(()=>{res.writeHead(500).end()}))
+
+const shop=base+"tools/waqia-connected/"
+const networking=products.filter(p=>p.sku.startsWith("NET-"))
+const brand={id:"00000002-aaaa-4abc-9abc-000000000001",name:"Waqia",is_active:true}
+const masters=networking.map((p,i)=>({id:"00000001-aaaa-4abc-9abc-"+String(i+1).padStart(12,"0"),name:p.title.en,brand_id:brand.id,
+  sku:p.sku,model_number:p.sku,business_category_id:p.category,sen_business_category:"Networking",
+  slug:p.sku.toLowerCase(),status:"active",product_type:"simple",currency:"BDT",public_catalogue_visible:true,
+  regular_price:5800+i*200,stock_status:"in_stock",created_at:new Date().toISOString()}))
+masters.push({...masters[0],id:randomUUID(),sku:"NET-009",name:"Managed switch",product_type:"variable",slug:"managed-switch"})
+const variants=["8-port","16-port"].map((name,i)=>({id:randomUUID(),sku:"NET-009-"+(i+1),product_id:masters.at(-1).id,
+  status:"active",combination_key:name,regular_price:8400+i*400}))
+const env={NODE_ENV:"development",NEXT_TELEMETRY_DISABLED:"1",NEXT_PUBLIC_SUPABASE_URL:mock}
+for(const k of ["Path","SystemRoot","USERPROFILE","LOCALAPPDATA","HOME","TEMP","TMP","COMSPEC","PATHEXT","APPDATA"])
+  if(process.env[k])env[k]=process.env[k]
+if(enabled){
+  const dir=newWorkspace()
+  Object.assign(env,{SEN_SHENZHEN_CUSTOMERS:"central-admin",SEN_SHENZHEN_TEST_DIR:dir,SEN_WAQIA_CONNECTED:"local-only",SEN_WAQIA_CATALOG_KEY:secret()})
+  const stock=makeStock(markets.find(m=>m.id==="sz"))
+  const actor={user:{id:users[0].id},profile:{...users[0],accountRole:"admin"}}
+  networking.forEach((p,i)=>setPrice(dir,actor,{product:masters[i].id,variant:"",unit:stock[p.id].price==null?"":(stock[p.id].price/100).toFixed(2),
+    revision:"0",available:String(stock[p.id].physical),published:"1",expires:""}))
+  for (const asset of ["website","waqia/assets"])
+    cpSync(base+"public/"+asset, shop+"public/"+asset,{recursive:true})
+  await mailbox()
+}
+const children=[]
+function launch(dir,port,extra){
+  const child=spawn(process.execPath,[base+"node_modules/next/dist/bin/next","dev","--webpack","-H","127.0.0.1","-p",String(port)],
+    {cwd:dir,env:{...env,...extra},stdio:"inherit",windowsHide:true})
+  children.push(child)
+  child.once("exit",()=>{server.close();for(const other of children)if(other!==child)other.kill();process.exit(1)})
+}
+server.listen(mockPort,"127.0.0.1",()=>{
+  launch(base,appPort,{NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY:appKey,SUPABASE_SECRET_KEY:appKey})
+  if(enabled)launch(shop,46302,{SEN_CUSTOMER_EMAIL_CODE_KEY:secret(),SEN_CUSTOMER_PIN_KEY:secret(),SEN_CUSTOMER_EMAIL_FROM:"local@example.test",
+    SEN_CUSTOMER_EMAIL_SMTP_HOST:"127.0.0.1",SEN_CUSTOMER_EMAIL_SMTP_PORT:"46303"})
+  console.log("SEN Admin",start,"Waqia",enabled?"http://127.0.0.1:46302/":"disabled")
+})
