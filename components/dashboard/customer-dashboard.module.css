@@ -62,6 +62,8 @@
 .progress li::before { content: ""; display: block; height: .24rem; margin: 0 0 .4rem; border-radius: .4rem; background: var(--dash-border); }
 .progress li[data-state="done"]::before { background: light-dark(#159176, #74dabe); }
 .progress li[data-state="current"]::before { background: light-dark(#2b6cc8, #91c2ff); }
+.progress[data-delivered="true"] li[data-state="current"]::before { background: light-dark(#159176, #74dabe); }
+.progress[data-delivered="true"] li[data-state="current"] { color: var(--dash-green); }
 .progress li[data-verifying]::before { background: light-dark(#c58e30, #edc273); }
 .trackingNote { align-items: center; background: var(--dash-subtle); border-radius: .55rem; padding: .55rem .7rem; margin-top: .7rem; font-size: .83rem; }
 .trackingNote a, .textLink { color: var(--dash-blue); white-space: nowrap; font-weight: 650; font-size: .82rem; }
