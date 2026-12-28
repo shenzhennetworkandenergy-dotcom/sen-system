@@ -34,7 +34,7 @@ function SubmitButtons({allowSerials}:{allowSerials:boolean}) {
   </div>;
 }
 
-export function ProductForm({ action, options, product, brandPanel=false, delegatedStock=false, shenzhen=false }: { shenzhen?:boolean; brandPanel?:boolean; delegatedStock?:boolean; action: (formData: FormData) => void | Promise<void>; options: Options; product?: Product }) {
+export function ProductForm({ action, options, product, brandPanel=false, delegatedStock=false, shenzhen=false, priceOnly=false }: { priceOnly?:boolean; shenzhen?:boolean; brandPanel?:boolean; delegatedStock?:boolean; action: (formData: FormData) => void | Promise<void>; options: Options; product?: Product }) {
   const value = (key: string, fallback = "") => String(product?.[key] ?? fallback);
   const moneyValue = (key: string) => {
     const raw = product?.[key];
@@ -145,9 +145,9 @@ export function ProductForm({ action, options, product, brandPanel=false, delega
         <div className="grid gap-4 sm:grid-cols-3">
           <label>Shenzhen price (CNY)<input className={input} type="number" name="waqia_price" min="0.01" max="99999999.99" step="0.01" placeholder="Optional"/></label>
           <label>Shenzhen quantity<input className={input} type="number" name="waqia_quantity" min="0" max="100000" defaultValue="0"/></label>
-          <label className="self-center"><input type="checkbox" name="waqia_publish"/> Publish on Shenzhen</label>
+          <label className="self-center"><input type="checkbox" name="waqia_publish" defaultChecked={priceOnly}/> {priceOnly?"Show RMB price on Shenzhen when entered":"Publish on Shenzhen"}</label>
         </div>
-        <p className="mt-3 text-sm">Only active, public products can appear. Publishing with no local price allows enquiries only.</p>
+        <p className="mt-3 text-sm">Only active, public products can appear. {priceOnly?"Leave the CNY price empty to list the product without a price. Orders require Shenzhen stock.":"Publishing with no local price allows enquiries only."}</p>
       </fieldset>}
       <label>Regular price (BDT)<input type="number" inputMode="decimal" step="0.01" min="0" name="regular_price" defaultValue={moneyValue("regular_price")} onInput={(event) => event.currentTarget.setCustomValidity("")} className={input}/></label>
       <label>Sale price (BDT)<input type="number" inputMode="decimal" step="0.01" min="0" name="sale_price" defaultValue={moneyValue("sale_price")} onInput={(event) => event.currentTarget.setCustomValidity("")} className={input}/></label>

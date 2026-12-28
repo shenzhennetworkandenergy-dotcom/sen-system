@@ -3,7 +3,7 @@ import { cookies, headers } from "next/headers";
 import { notFound } from "next/navigation";
 import { customer, sessionCookie, challengeCookie, workspace } from "@/lib/waqia/connected.mjs";
 
-import { storeOrigin, productionPortal, requireProductionMail, catalogHost } from "@/lib/waqia/runtime.mjs";
+import { catalogueEnabled, storeOrigin, productionPortal, requireProductionMail, catalogHost } from "@/lib/waqia/runtime.mjs";
 
 export async function context() {
   const h=await headers();
@@ -12,7 +12,7 @@ export async function context() {
   if(live) requireProductionMail(process.env);
   const dir=workspace(), jar=await cookies();
   const session=jar.get(sessionCookie)?.value, challenge=jar.get(challengeCookie)?.value;
-  return {live,origin,dir,session,challenge,lang:h.get("x-waqia-lang")==="en"?"en":"zh",profile:customer(dir,session)};
+  return {live,origin,dir,catalogue:catalogueEnabled(process.env),session,challenge,lang:h.get("x-waqia-lang")==="en"?"en":"zh",profile:customer(dir,session)};
 }
 export function allowed(req) {
   const h=req.headers, origin=storeOrigin(process.env);
@@ -22,9 +22,9 @@ export function allowed(req) {
     h.get("content-type")?.split(";")[0]==="application/x-www-form-urlencoded" &&
     Number(h.get("content-length"))>0 && Number(h.get("content-length"))<8192;
 }
-export async function master() {
+export async function master(detail="") {
   workspace();
-  const r=await fetch("http://"+catalogHost(process.env)+"/api/waqia/connected", {
+  const r=await fetch("http://"+catalogHost(process.env)+"/api/waqia/connected"+(detail?"?detail="+encodeURIComponent(detail):""), {
     redirect:"error",
     headers:{authorization:"Bearer "+process.env.SEN_WAQIA_CATALOG_KEY},cache:"no-store",signal:AbortSignal.timeout(15000)});
   if(!r.ok) throw Error("Catalogue unavailable");

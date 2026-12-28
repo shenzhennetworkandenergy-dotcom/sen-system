@@ -1,3 +1,5 @@
+import { catalogueEnabled } from "./runtime.mjs";
+import { publicProducts } from "./public-products";
 import "server-only";
 import { getBusinessCategories } from "@/lib/catalog/business-categories";
 import { createSupabaseAdminClient } from "@/lib/supabase/admin";
@@ -5,7 +7,8 @@ import { uuid } from "@/lib/customers/shenzhen-scope";
 import { workspace } from "./connected.mjs";
 
 // Read a narrow master projection. Never bring HQ prices, contacts or warehouse balances into the shop.
-export async function activeProducts() {
+export async function activeProducts(detail="") {
+  if(catalogueEnabled(process.env))return publicProducts(detail);
   workspace();
   const db=createSupabaseAdminClient();
   const [categories, products]=await Promise.all([

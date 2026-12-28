@@ -1,4 +1,5 @@
 "use server";
+import { catalogueEnabled } from "@/lib/waqia/runtime.mjs";
 import { connected, workspace, parseFen, setPrice } from "@/lib/waqia/connected.mjs";
 import { shenzhenContext } from "@/lib/customers/shenzhen-server";
 import { manager, category, audit } from "@/lib/attara/access";
@@ -230,7 +231,7 @@ export async function createProductAction(form: FormData) {
   const { profile, permissions } = await requirePermission("products.create");
   const unit=String(form.get("waqia_price")??"").trim();
   const available=String(form.get("waqia_quantity")||"0");
-  const publish=checked(form,"waqia_publish");
+  const publish=checked(form,"waqia_publish") && (!catalogueEnabled(process.env)||Boolean(unit));
   const branch=connected(process.env) && (unit || publish || available!=="0") ? await shenzhenContext() : null;
   if(branch) {
     try {
