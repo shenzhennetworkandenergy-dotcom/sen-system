@@ -59,7 +59,7 @@ export async function proxy(request: NextRequest) {
   if (!accountsHost(request.headers)) {
     const pageRequest = request.headers.get("accept")?.includes("text/html") ||
       request.headers.get("rsc") === "1" ||
-      ["/checkout/powersemi", "/checkout/fashion", accountDeletionPath].includes(request.nextUrl.pathname);
+      ["/checkout/powersemi", "/checkout/fashion", "/checkout/al-attara", accountDeletionPath].includes(request.nextUrl.pathname);
     // Refresh before rendering so the renewed cookies are returned to this device.
     if (request.method === "GET" && pageRequest && request.cookies.getAll().some(({ name }) => isSenSessionCookie(name))) {
       return refreshSenSession(request, incoming);

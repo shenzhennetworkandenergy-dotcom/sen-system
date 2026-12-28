@@ -1,5 +1,5 @@
 import "server-only";
-import {brandRequest,category} from "@/lib/attara/access";
+import { brandRequest } from "@/lib/attara/access";
 
 import { createHash } from "node:crypto";
 import { revalidatePath } from "next/cache";
@@ -30,14 +30,9 @@ export async function runProductCheckout(
   if (!profile || profile.status !== "active" || profile.archived_at || !["customer", "admin"].includes(profile.role)) {
     return { error: "Sign in with an active customer account to order online." };
   }
-  const gateway=await availableEpsGateway();
-  if (await brandRequest()) {
-    if(!gateway?.test_mode)return {error:"EPS sandbox is unavailable. No payment was made."};
-    const {data:row}=await createSupabaseAdminClient().from("products").select("id")
-      .eq("id",product.id).eq("slug",product.slug).eq("business_category_id",(await category()).id)
-      .eq("status","active").eq("public_catalogue_visible",true).maybeSingle();
-    if(!row)return {error:"Product unavailable."};
-  }
+  // An older Al Attara tab must reopen the product and hand off to SEN first.
+  if (await brandRequest()) return { error: "Refresh the product and choose Order Now to continue on SEN." };
+  const gateway = await availableEpsGateway();
   if (!gateway) return { error: "Online payment is temporarily unavailable." };
 
   const email = String(form.get("billing_email") ?? "").trim().toLowerCase();

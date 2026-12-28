@@ -1,6 +1,6 @@
 import {isBackground} from '@/lib/attara/appearance';
 import {hasFields,pageDefaults,readPage,writePage} from '@/lib/attara/pages';
-import {orderFromCard} from '@/lib/attara/order';
+import {attaraCheckoutTarget,reopenAttaraProduct} from '@/lib/attara/order';
 import {brandStock,productEdit,productId,scopedBalances} from '@/lib/attara/product-edit';
 import {revalidatePath} from 'next/cache';
 import {randomUUID} from 'node:crypto';
@@ -92,7 +92,7 @@ export async function GET(req:Request) {
       const {data}=await db.from('shopping_carts').select('shopping_cart_items(quantity)').eq('profile_id',profile.id).eq('status','active').maybeSingle();
       count=data?.shopping_cart_items.reduce((n:number,line:{quantity:number})=>n+Number(line.quantity),0)??0;
     }
-    return response({pages:content,count,signedIn:profile?.status==='active',items:products.map(p=>({
+    return response({pages:content,count,checkout:attaraCheckoutTarget()?.action,signedIn:profile?.status==='active',items:products.map(p=>({
       name:p.name,slug:p.slug,sku:p.sku,brand:p.brand,description:tidy(p.short_description),price:p.sale_price??p.regular_price,
       regular:p.regular_price,photo:p.imageUrl,available:p.available,featured:p.featured
     }))});
@@ -111,7 +111,7 @@ export async function POST(req:Request) {
     const form=await req.formData(), db=dbOf();
     const read=(key:string)=>String(form.get(key)??'').trim();
     const action=read('action'),email=read('email').toLowerCase(),password=String(form.get('password')??'');
-    if(action==='order')return await orderFromCard(form)
+    if(action==='order')return reopenAttaraProduct(form)
     if(action==='logout'){await exitPanel();return response({ok:true})}
     if(action==='login'){
       if(!rateLimit(['attara-login:'+clientIpHash(req),'attara-email:'+email.slice(0,256)],10,300000))return fail('Please try again in five minutes.',429);
