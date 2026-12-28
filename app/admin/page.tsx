@@ -8,6 +8,7 @@ import { getDashboardWorkCounts } from "@/lib/dashboard/work-counts";
 import { adminNavigation } from "@/lib/navigation/dashboard";
 import { AttentionRefresh } from "./AttentionRefresh";
 import { QuickAccessSection } from "./QuickAccessSection";
+import { customerPath, showShenzhen } from "@/lib/customers/shenzhen-server";
 
 const plannedModules = ["Manufacturing", "Projects", "Reports", "AI Assistant"];
 const operationalModules = [
@@ -46,7 +47,8 @@ export default async function AdminPage(){
     {title:"Recent team activity",items:recentActivity??[],empty:"No activity recorded yet.",href:routes.adminActivity},
   ];
 
-  return <DashboardShell admin title="Admin Overview" subtitle="Accounts, permissions and operations at a glance.">
+  return <DashboardShell admin title="Admin Overview" subtitle="Accounts, permissions and operations at a glance."
+    headingActions={await showShenzhen(session) ? <a href={customerPath} className="rounded-lg bg-blue-700 px-4 py-2 text-sm font-bold !text-white hover:bg-blue-800">Shenzhen Customers →</a> : undefined}>
     <AttentionRefresh />
     <section className="mb-3 rounded-xl border border-amber-200 bg-gradient-to-r from-amber-50 to-white p-3 shadow-sm"><div className="flex flex-wrap items-center gap-2"><h2 className="mr-2 text-sm font-bold text-amber-950">Needs attention</h2>{Object.entries(workCounts).filter(([,count])=>count>0).map(([key,count])=>{const item=attentionLinks[key] ?? adminNavigation.find((entry)=>entry.key===key);return item?.route?<a key={key} href={item.route} className="inline-flex items-center gap-2 rounded-full border border-amber-300 bg-white px-3 py-1.5 text-xs font-bold text-amber-950 shadow-sm transition hover:-translate-y-0.5"><span>{item.label}</span><span className="rounded-full bg-red-500 px-2 py-0.5 text-white">{count}</span></a>:null})}{Object.values(workCounts).every((count)=>count===0)?<span className="text-xs text-emerald-700">No new dashboard alerts.</span>:null}</div></section>
     <QuickAccessSection showNikah={canOpenNikah(session)} />

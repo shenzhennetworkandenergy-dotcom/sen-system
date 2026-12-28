@@ -5,6 +5,7 @@ import { DashboardNavigation } from "@/components/dashboard/DashboardNavigation"
 import { ProductSearch } from "@/components/catalog/ProductSearch";
 import { getDashboardWorkCounts } from "@/lib/dashboard/work-counts";
 import { getCurrentProfile } from "@/lib/auth/session";
+import { customerPath, showShenzhen } from "@/lib/customers/shenzhen-server";
 import { createSupabaseAdminClient } from "@/lib/supabase/admin";
 import { ProfileAvatar } from "@/components/profile/ProfileAvatar";
 import { getEmployeeInventoryWorkCounts } from "@/lib/inventory/employee-inventory-work-counts";
@@ -24,12 +25,19 @@ type DashboardShellProps = {
 };
 
 export async function DashboardShell({ title, subtitle, children, headingActions, headingClassName = "", admin = false, employeePermissions, whatsappDraft }: DashboardShellProps) {
-  const { profile } = await getCurrentProfile();
+  const session = await getCurrentProfile();
+  const { profile } = session;
   const isCustomer = profile?.role === "customer";
   const isEmployee = profile?.role === "employee";
   const showAdminNavigation = admin && profile?.role === "admin";
   const permissionSet = new Set(employeePermissions ?? []);
-  const navigation = showAdminNavigation ? adminNavigation : isEmployee ? visibleEmployeeNavigation(permissionSet) : [];
+  const navigation = showAdminNavigation ? [...adminNavigation] : isEmployee ? visibleEmployeeNavigation(permissionSet) : [];
+  if (showAdminNavigation && await showShenzhen(session)) {
+    navigation.splice(navigation.findIndex(item => item.key === "users") + 1, 0, {
+      key:"shenzhen-customers", label:"Shenzhen Customers", route:customerPath, iconKey:"users",
+      group:"Administration", requiredPermission:null, implemented:true, adminVisible:true, employeeVisible:false,
+    });
+  }
   let workCounts: Record<string, number> = {};
   try {
     if (showAdminNavigation) {
