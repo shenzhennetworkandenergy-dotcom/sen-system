@@ -663,6 +663,7 @@ html { scroll-behavior: smooth; }
 
 @media print {
   @page { size: A4; margin: 8mm; }
+  .aa-sen .aa-bar, .aa-sen .aa-foot { display: none !important; }
   body { background: white !important; }
   .label-print { padding: 0 !important; }
   .label-grid { gap: 3mm; }

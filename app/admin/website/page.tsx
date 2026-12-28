@@ -47,6 +47,8 @@ export default async function WebsiteControlPage({
         {await canManage(profile) && <form method="post" action="/admin/website/al-attara" className="flex flex-wrap gap-2">
           <button className={outline} type="submit">Al Attara</button>
           <button className={outline} type="submit" formAction="/admin/website/al-attara?section=appearance">Al Attara background</button>
+          <button className={outline} type="submit" formAction="/admin/website/al-attara?section=orders">Al Attara orders</button>
+          <button className={outline} type="submit" formAction="/admin/website/al-attara?section=withdrawals">Al Attara withdrawals</button>
         </form>}
         {canManageWaqia && <a className={outline} href="/admin/website/waqia">Shenzhen Waqia</a>}
         {websitePages.map((item) => (

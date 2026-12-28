@@ -22,7 +22,7 @@ export function customerEmailCodeHash(challenge: string, code: string) {
   return createHmac("sha256", Buffer.from(key, "hex")).update(challenge).update(":").update(code).digest("hex");
 }
 
-export async function sendCustomerEmailCode(email: string, code: string, purpose: "otp" | "setup" | "reminder" = "otp") {
+export function customerMailer() {
   const from = process.env.SEN_CUSTOMER_EMAIL_FROM;
   const host = process.env.SEN_CUSTOMER_EMAIL_SMTP_HOST;
   const port = Number(process.env.SEN_CUSTOMER_EMAIL_SMTP_PORT ?? 587);
@@ -37,6 +37,11 @@ export async function sendCustomerEmailCode(email: string, code: string, purpose
     auth: user && pass ? { user, pass } : undefined,
     connectionTimeout: 10_000, greetingTimeout: 10_000, socketTimeout: 10_000,
   });
+  return { transport, from };
+}
+
+export async function sendCustomerEmailCode(email: string, code: string, purpose: "otp" | "setup" | "reminder" = "otp") {
+  const { transport, from } = customerMailer();
   await transport.sendMail({
     from, to: { name: "", address: email }, subject: purpose === "otp" ? "Your SEN sign-in code" : "Your SEN sign-in PIN",
     text: purpose === "reminder"

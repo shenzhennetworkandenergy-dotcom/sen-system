@@ -1,3 +1,4 @@
+import { AttaraDocument } from "./AttaraDocument";
 import Image from "next/image";
 import { notFound } from "next/navigation";
 import { connection } from "next/server";
@@ -181,6 +182,11 @@ export default async function SaleDocument({
     const { data: sale, error: saleError } = await db.from("sales_orders").select("id")
       .eq("id", saleId).eq("customer_profile_id", sharedCustomerId).neq("status", "cancelled").maybeSingle();
     if (saleError || !sale) notFound();
+  }
+  if (!draftInvoice) {
+    const { data: brand, error } = await db.from("attara_receipts").select("seller").eq("order_id", saleId).maybeSingle();
+    if (error) throw new Error("Unable to check the issuing company.");
+    if (brand) return <AttaraDocument doc={data} seller={brand.seller} />;
   }
   const isInvoice = data.document_type === "invoice";
   const [{ data: payments, error: paymentsError }, bank] = await Promise.all([
