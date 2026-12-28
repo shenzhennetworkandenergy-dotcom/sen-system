@@ -3,7 +3,7 @@ import { Container } from "@/components/ui/Container";
 import { dashboardPathForRole } from "@/lib/constants/routes";
 import { waqia } from "./catalog";
 
-export default function Header({ lang, t, href, path, query, profile, items }) {
+export default function Header({ lang, t, href, path, query, profile, items, connected }) {
   const pages = [["/", "首页", "Home"], ["/products","产品","Products"], ["/about","关于我们","About Us"],
     ["/businesses","业务领域","Businesses"], ["/solutions","解决方案","Solutions"],
     ["/global-network","全球网络","Global Network"], ["/contact","联系我们","Contact"]];
@@ -18,7 +18,8 @@ export default function Header({ lang, t, href, path, query, profile, items }) {
     <a href={href("/profile")} className="sen-menu-box sen-profile-box">
       <span aria-hidden="true" className="grid size-7 place-items-center rounded-full bg-white">{profile.email[0].toUpperCase()}</span>
       {t("个人资料", "My Profile")}</a>
-    <a href={href("/logout")} className="sen-menu-box">{t("退出", "Logout")}</a>
+    {connected ? <form method="post" action={href("/auth")}><button name="op" value="logout" className="sen-menu-box">{t("退出","Logout")}</button></form>
+      : <a href={href("/logout")} className="sen-menu-box">{t("退出", "Logout")}</a>}
   </> : <>
     <a href={href("/login")} className="sen-menu-box">{t("登录", "Login")}</a>
     <a href={href("/quote")} className="sen-menu-box sen-button-glow">{t("获取报价", "Request a Quote")}</a>

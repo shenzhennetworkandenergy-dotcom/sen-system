@@ -1,0 +1,20 @@
+@import "../../waqia-preview/app/style.css";
+@source "./";
+@source "../../waqia-preview/app";
+@source "../../../app/login";
+@source "../../../components/home";
+@source "../../../components/ui";
+.sz-entry { width:100%; display:block; height:50px; padding:0 1rem; margin-top:.5rem; border-radius:.75rem; border:1px solid #b8c9dc; font-weight:400; background:white; color:#132845; font-size:1rem; }
+.sz-entry:focus { outline:3px solid #cce8fc; border-color:#0751ac; }
+.sz-wrap {min-height:70vh; background:#f2f7fc; padding:clamp(1.2rem,4vw,4rem) 1rem; color:#132845;}
+.sz-wrap>div {max-width:980px;margin:auto;}
+.sz-wrap article {background:white; border:1px solid #dce5ef; padding:clamp(1rem,2.5vw,2rem); border-radius:18px; margin-top:1rem;overflow-wrap:anywhere;}
+.sz-wrap h1 {font-size:clamp(1.65rem,3vw,2.4rem); font-weight:700;margin:.3em 0;}
+.sz-wrap h2 {font-size:1.2rem; font-weight:700;}
+.sz-wrap small {font-size:.82rem; color:#496482;}
+.sz-wrap a {color:#0859aa;font-weight:650;}
+.sz-wrap button {cursor:pointer;}
+.sz-line { display:flex; flex-wrap:wrap; gap:.85rem; justify-content:space-between; align-items:center;}
+.sz-wrap .sz-action {background:#104d99;color:white;padding:.8rem 1.2rem;border-radius:12px;font-weight:650;display:inline-block;}
+.sz-state {color:#0a6570;background:#e3f6f7;border-radius:30px;padding:.4rem 1rem;font-weight:650;font-size:.9rem;}
+.sz-note {background:#fff6db;color:#834500;padding:.8rem 1.1rem;border-radius:12px;}

@@ -1,3 +1,4 @@
+import { localOnly } from "@/lib/waqia/connected.mjs";
 import { notFound, redirect } from "next/navigation";
 import Link from "next/link";
 import { DashboardShell } from "@/components/dashboard/Shell";
@@ -73,6 +74,7 @@ export default async function Customers({searchParams}:{searchParams:Promise<Par
         <div className={s.bar}>
           <div><small>CHINA OFFICE · CNY</small><h2>Shenzhen Waqia</h2></div>
           <div className={s.actions}>
+            {localOnly(process.env) && <a className={s.add} href={customerPath+"/prices"}>RMB pricing</a>}
             {ctx.local && <span className={s.preview}>Local preview · Sample data</span>}
             {creating||id?<a className={s.add} href={customerPath}>← All customers</a>:<a className={s.add} href={customerPath+"?new=1"}>+ Add customer</a>}
           </div>

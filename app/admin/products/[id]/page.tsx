@@ -1,4 +1,5 @@
 /* eslint-disable @next/next/no-html-link-for-pages, @next/next/no-img-element */
+import { Panel as ShenzhenPrices } from "@/app/admin/branch-customers/prices/Panel";
 import { notFound } from "next/navigation";
 import { DashboardShell } from "@/components/dashboard/Shell";
 import { ProductForm } from "@/components/inventory/ProductForm";
@@ -24,7 +25,7 @@ export default async function ProductDetailPage({
   searchParams,
 }: {
   params: Promise<{ id: string }>;
-  searchParams: Promise<{ success?: string; error?: string }>;
+  searchParams: Promise<{ success?: string; error?: string; waqia?: string }>;
 }) {
   const { profile, permissions } = await requirePermission("products.view");
   const [{ id }, message] = await Promise.all([params, searchParams]);
@@ -91,6 +92,7 @@ export default async function ProductDetailPage({
       text: `Hello, here is a product from SEN you may be interested in:\n\n${product.name}\nhttps://sen.com.bd/products/${encodeURIComponent(product.slug)}\n\nReply if you would like details or a quotation.`,
     } : undefined}
   >
+    {profile.role==="admin" && <ShenzhenPrices product={id} feedback={message.waqia}/>}
     {message.success ? <p className="mb-4 rounded border border-green-200 bg-green-50 p-3 text-green-900">{message.success}</p> : null}
     {message.error ? <p className="mb-4 rounded border border-red-200 bg-red-50 p-3 text-red-900">{message.error}</p> : null}
 

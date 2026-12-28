@@ -6,7 +6,7 @@ import { waqia, homepage, catalogue } from "./catalog";
 import Header from "./Header";
 import { Add, Basket, Quote } from "./Cart";
 
-function Inner({ path, query, profile, lang, t, href, orbit, items }) {
+function Inner({ path, query, profile, lang, t, href, orbit, items, connected }) {
   const page = (label, children) => <main className="wq-section">
     <div className="mx-auto max-w-6xl">
       <a href={href("/")}>{t("首页","Home")}</a> / Shenzhen Waqia
@@ -40,7 +40,8 @@ function Inner({ path, query, profile, lang, t, href, orbit, items }) {
     </a>)));
   if (path === "/products") {
     const category = orbit.find(c => c.id === query.category);
-    const results = catalogue(lang, query.q, query.category);
+    const results = connected ? items.filter(p => (!query.category || p.category===query.category) &&
+      p.search.includes((query.q||"").trim().toLowerCase())) : catalogue(lang, query.q, query.category);
     return page(category?.name || t("产品","Products"), <>
       <div className="mb-6 flex flex-wrap gap-4">
         <a href={href("/products")}>{t("所有产品","All products")}</a>
@@ -59,7 +60,8 @@ function Inner({ path, query, profile, lang, t, href, orbit, items }) {
   if (product) return page(product.name, <article className="grid items-center gap-8 sm:grid-cols-2">
     <Image src={product.image} alt={product.name} width={460} height={320} className="h-72 w-full object-contain" />
     <div><p>{product.sku}</p><h2>{product.displayPrice}</h2><p>{product.description}</p>
-      {product.price != null && (profile ? <Add item={product} account={profile.id} lang={lang} />
+      {connected && product.price!=null && <p className="my-3 text-sm">{t("深圳可用数量","Shenzhen availability")} · {product.available}</p>}
+      {product.price != null && product.available>0 && (profile ? <Add item={product} account={profile.id} lang={lang} />
         : <a className="wq-button mr-5 mt-5" href={href("/login")}>{t("登录","Login")}</a>)}{quote(product.sku)}</div>
   </article>);
   if (path === "/quote") return page(t("获取报价","Request a Quote"), <Quote account={profile?.id || "guest"} lang={lang} item={query.item} />);
@@ -98,15 +100,16 @@ function Inner({ path, query, profile, lang, t, href, orbit, items }) {
   notFound();
 }
 
-export default function Store({ path, lang, query, profile }) {
+export default function Store({ path, lang, query, profile, connected }) {
   const t = (zh, en) => lang === "zh" ? zh : en;
   const href = (url, params = {}, language = lang) => url + "?" + new URLSearchParams({ ...params, lang: language });
-  const { content, orbit } = homepage(lang, href);
-  const props = { path, lang, t, href, query, profile, items: catalogue(lang), orbit };
+  const { content, orbit } = homepage(lang, href, connected?.categories);
+  const props = { path, lang, t, href, query, profile, items: connected ? connected.items : catalogue(lang), orbit, connected };
   return <div className="public-experience">
     <Header {...props} />
+    {connected?.offline && <p className="bg-amber-50 p-3 text-center text-amber-900" role="status">{t("产品目录暂不可用，请稍后重试。","Catalogue unavailable. Try again shortly.")}</p>}
     {path === "/" ? <main><WebsiteHero language={t("zh-CN","en")} content={content} categories={orbit} /></main>
-      : <Inner {...props} />}
+      : connected?.body ?? <Inner {...props} />}
     <footer className="website-payment-strip px-5 py-7 text-sm text-white">
       <div className="mx-auto flex max-w-6xl flex-wrap justify-between gap-5">
         <strong>{waqia.identity.name[lang]}</strong>
