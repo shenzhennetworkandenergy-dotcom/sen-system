@@ -56,7 +56,15 @@ export function isClosedOrder(status: string) {
   return status === "sales_returned" || status === "cancelled";
 }
 
-export type OrderState = { status: string; progress: OrderProgressStatus; returned?: SalesReturnSummary };
+export type CourierSummary = { trackingCode: string; stage?: CourierStage; latestAt?: string; latestMessage?: string; delayed: boolean };
+export type OrderState = { status: string; progress: OrderProgressStatus; returned?: SalesReturnSummary; courier?: CourierSummary };
+
+export function hasActiveCourier(states: Iterable<OrderState>) {
+  for (const state of states) {
+    if (state.courier && !isClosedOrder(state.progress) && !["delivered", "received", "courier_returned"].includes(state.progress)) return true;
+  }
+  return false;
+}
 
 export function orderMatchesFilter({ status, progress, returned }: OrderState, filter?: string) {
   if (!filter) return true;

@@ -19,3 +19,16 @@ If the carrier response is missing or ambiguous, SEN keeps the invoice reserved.
 In SEN, the assigned employee opens **My Work**, confirms packing using **Mark packed**, and prints or downloads the delivery challan from the task. When booking in Steadfast, use the SEN order number shown in the handoff form as the merchant invoice or reference. After Stock Out and handover, save the tracking code or official link. Include the numeric consignment ID if available. A matching webhook can fill in the ID. SEN displays its handoff and the courier updates on the customer's order page.
 
 Use one authorized test consignment to compare the buyer's timeline with the Steadfast tracking page. For localhost testing, send sample webhook payloads to the local callback with a local-only token. Keep live keys and the production webhook token in server configuration.
+
+
+## Customer tracking and recovery
+
+Apply `202612270002_steadfast_tracking_cache.sql` before using this version. The service-only cache stores a sanitized carrier history and the last status lookup for an exact order, tracking code and consignment ID. An identity change discards the previous match. Delivery events never settle a payment or change stock.
+
+Keep **delivery status** and **tracking updates** enabled. An authenticated webhook stores the checkpoint first and then asks the buyer's connected pages to refresh. No tracking data is sent over the notification stream. The stream is local to the server process. The open page also refreshes on focus and every 30 seconds while visible with active shipments. A proxy should allow streaming for `/api/account/courier-updates`.
+
+[Steadfast status and history](https://github.com/steadfast-it/SteadFast-Laravel-Package#delivery-status-and-tracking) are checked on customer reads. The dashboard checks up to four due parcels at a time. Opening the individual order targets just that parcel. The normal interval is at least 60 seconds, increasing to a day after a final outcome and successful lookup. When offline, previously verified data remains available. A status response without a scan time never substitutes the time of the lookup for the actual delivery time.
+
+For a manual parcel use the exact SEN order number as the merchant invoice and include the numeric consignment ID. Without the ID, SEN checks the tracking code for the latest status, but cannot safely import invoice history until the ID is linked. A matching webhook can populate a missing ID. Additional shipment checkpoints and details depend on what Steadfast supplies.
+
+For a local check, use fictional orders only. Test an unpaid shipment in two open tabs, then replay dispatch, receipt at hub, assignment, failed attempt and successful delivery messages. Check that the counts move once, returned sales stay closed and a retry does not duplicate a scan. The source tests in `tests/steadfast-customer-timeline.test.mts` use mock carrier responses only.

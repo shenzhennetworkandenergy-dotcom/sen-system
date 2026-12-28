@@ -1,12 +1,13 @@
 "use client";
 
 import Link from "next/link";
-import { useRouter } from "next/navigation";
-import { useEffect } from "react";
+import { CourierTrackingRefresh } from "@/components/orders/CourierTrackingRefresh";
+import { courierStages } from "@/lib/orders/courier-tracking";
 
 import type { DashboardOrder } from "@/lib/orders/customer-dashboard";
 import styles from "./customer-dashboard.module.css";
 
+const scanTime = new Intl.DateTimeFormat("en-GB", { day: "numeric", month: "short", year: "numeric", hour: "numeric", minute: "2-digit", hour12: true, timeZone: "Asia/Dhaka" });
 const steps = ["Placed", "Processing", "Shipped", "Delivered"];
 const paymentLabels: Record<DashboardOrder["payment"], { label: string; tone: string }> = {
   verified: { label: "EPS verified", tone: styles.green },
@@ -19,8 +20,8 @@ const paymentLabels: Record<DashboardOrder["payment"], { label: string; tone: st
 function orderTone(order: DashboardOrder) {
   if (order.salesReturn?.kind === "full") return styles.returned;
   if (order.closed) return styles.neutral;
-  if (order.payment === "pending") return styles.amber;
   if (order.stage === 3) return styles.green;
+  if (order.payment === "pending" || order.courier?.stage === "on_hold") return styles.amber;
   return styles.blue;
 }
 
@@ -47,29 +48,15 @@ function RecentOrder({ order }: { order: DashboardOrder }) {
     : <Link href={"/account/orders/" + order.id} prefetch={false} className={styles.orderButton}>{content}</Link>;
 }
 
-export function CustomerDashboardOrders({ orders }: { orders: DashboardOrder[] }) {
+export function CustomerDashboardOrders({ orders, trackingActive }: { orders: DashboardOrder[]; trackingActive: boolean }) {
   const selected = orders.find((order) => !order.closed && order.stage < 3) ?? orders.find((order) => !order.closed);
   const refreshPending = orders.some((order) => !order.closed && order.payment === "pending");
-  const router = useRouter();
-
-  useEffect(() => {
-    if (!refreshPending) return;
-    const refresh = () => {
-      if (document.visibilityState === "visible") router.refresh();
-    };
-    const timer = window.setInterval(refresh, 15_000);
-    window.addEventListener("focus", refresh);
-    return () => {
-      window.clearInterval(timer);
-      window.removeEventListener("focus", refresh);
-    };
-  }, [refreshPending, router]);
-
   const payment = selected ? paymentLabels[selected.payment] : null;
   const orderHref = selected ? "/account/orders/" + selected.id : "/account/orders";
 
   return (
     <>
+      <CourierTrackingRefresh active={trackingActive} paymentPending={refreshPending} />
       {selected && payment && (
         <div className={styles.workspace} id="customer-order-summary" aria-live="polite">
           <section className={styles.panel + " " + styles.trackingPanel} aria-labelledby="customer-order-tracking">
@@ -92,7 +79,7 @@ export function CustomerDashboardOrders({ orders }: { orders: DashboardOrder[] }
             {selected.salesReturn && (
               <span className={styles.badge + " " + styles.amber}>Partially returned · {selected.salesReturn.date}</span>
             )}
-            <ol className={styles.progress} aria-label="Order progress">
+            <ol data-delivered={selected.stage === 3} className={styles.progress} aria-label="Order progress">
               {steps.map((step, index) => {
                 const current = index === selected.stage;
                 const firstStep = selected.payment === "verified" ? "Payment verified"
@@ -107,8 +94,24 @@ export function CustomerDashboardOrders({ orders }: { orders: DashboardOrder[] }
               })}
             </ol>
             <div className={styles.trackingNote}>
-              <p>{selected.description}</p>
-              <Link href={orderHref} prefetch={false}>View order <span aria-hidden="true">→</span></Link>
+              {selected.courier ? (
+                <div className="min-w-0">
+                  <div className="flex flex-wrap items-center gap-2">
+                    <strong>Steadfast</strong>
+                    <span className={styles.badge + " " + orderTone(selected)}>
+                      {selected.stage === 3 || !selected.courier.stage ? selected.status : courierStages[selected.courier.stage]}
+                    </span>
+                  </div>
+                  <p className={styles.secondary + " mt-1 break-all"}>{selected.courier.trackingCode}</p>
+                  {selected.stage < 3 && selected.courier.latestMessage &&
+                    <p className="my-1 wrap-anywhere">{selected.courier.latestMessage}</p>}
+                  {selected.courier.latestAt && <time dateTime={selected.courier.latestAt}>
+                    {scanTime.format(new Date(selected.courier.latestAt))} · Bangladesh time
+                  </time>}
+                  {selected.courier.delayed && <p>Showing saved tracking updates</p>}
+                </div>
+              ) : <p>{selected.description}</p>}
+              <Link href={selected.courier ? orderHref + "#shipment-tracking" : orderHref} prefetch={false}>{selected.courier ? "Tracking history" : "View order"} <span aria-hidden="true">→</span></Link>
             </div>
           </section>
           <section className={styles.panel} aria-labelledby="customer-dashboard-documents">
