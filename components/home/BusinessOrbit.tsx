@@ -6,10 +6,11 @@ import { orbitPosition } from "./business-orbit-position";
 
 export type OrbitCategory = { id: string; name: string; image?: string; icon?: string | null; href: string; color: string };
 
-export function BusinessOrbit({ categories, texture, bengali }: {
+export function BusinessOrbit({ categories, texture, bengali, chinese = false }: {
   categories: OrbitCategory[];
   texture: string;
   bengali: boolean;
+  chinese?: boolean;
 }) {
   const [paused, setPaused] = useState(false);
   const scene = useRef<HTMLDivElement>(null);
@@ -91,7 +92,7 @@ export function BusinessOrbit({ categories, texture, bengali }: {
 
   return (
     <div className="business-orbit" id="categories">
-      <div className="business-orbit-scene" ref={scene} role="group" aria-label={bengali ? "কক্ষপথে ব্যবসার ক্যাটাগরি" : "Business categories in orbit"}>
+      <div className="business-orbit-scene" ref={scene} role="group" aria-label={chinese ? "业务类别" : bengali ? "কক্ষপথে ব্যবসার ক্যাটাগরি" : "Business categories in orbit"}>
         <div className="business-orbit-ring" aria-hidden="true" />
         <div className="business-orbit-globe" aria-hidden="true">
           <div className="business-orbit-earth-fallback" style={{ backgroundImage: `url("${texture}")` }} />
@@ -114,7 +115,7 @@ export function BusinessOrbit({ categories, texture, bengali }: {
         })}
       </div>
       <button className="business-orbit-pause" type="button" aria-pressed={paused} onClick={() => setPaused(!paused)}>
-        {paused ? (bengali ? "অ্যানিমেশন চালু করুন" : "Resume motion") : (bengali ? "অ্যানিমেশন থামান" : "Pause motion")}
+        {chinese ? (paused ? "继续旋转" : "暂停旋转") : paused ? (bengali ? "অ্যানিমেশন চালু করুন" : "Resume motion") : (bengali ? "অ্যানিমেশন থামান" : "Pause motion")}
       </button>
     </div>
   );
