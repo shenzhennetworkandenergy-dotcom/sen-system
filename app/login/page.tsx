@@ -11,6 +11,8 @@ import { accountDeletionPath } from "@/lib/auth/account-deletion";
 import { LoginForm } from "./LoginForm";
 import { orderCartPath } from "@/lib/whatsapp/cart-link";
 import { CustomerEmailSignIn, OrderEmailSignIn } from "./CustomerEmailSignIn";
+import { AttaraSignIn } from "./AttaraSignIn";
+import { attaraCheckoutTarget, readAttaraIntent } from "@/lib/attara/order";
 
 export default async function LoginPage({
   searchParams,
@@ -30,6 +32,13 @@ export default async function LoginPage({
   const brand = await brandRequest();
   if (brand && !next && !params.method && await manager()) redirect("/manage");
   await redirectAuthenticatedUser(next);
+  if (next?.startsWith("/checkout/al-attara?")) {
+    const id = new URL(next, "https://sen.com.bd").searchParams.get("request");
+    const intent = await readAttaraIntent(id ?? undefined);
+    if (!intent) redirect(next);
+    return <AttaraSignIn key={intent.id} id={intent.id} next={next}
+      back={attaraCheckoutTarget()!.shop + "/products/" + intent.slug + "#purchase"} />;
+  }
   if (!accountDeletion && !powerSemiOrder && (!requestedMethod || (brand && requestedMethod === "email"))) {
     const query = new URLSearchParams(next ? { next } : {});
     if (!brand && params.portal === "staff") query.set("portal", "staff");

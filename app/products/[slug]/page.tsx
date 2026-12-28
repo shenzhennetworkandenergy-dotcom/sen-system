@@ -1,5 +1,6 @@
 /* eslint-disable @next/next/no-html-link-for-pages */
 import {brandOrigin,brandRequest,category,fragranceSizes} from "@/lib/attara/access";
+import {attaraCheckoutTarget} from "@/lib/attara/order";
 import type { Metadata } from "next";
 import { randomUUID } from "node:crypto";
 import { notFound } from "next/navigation";
@@ -71,11 +72,11 @@ export default async function PublicProductDetailPage({ params, searchParams }: 
     ? product.variations.some((variation) => variation.available > 0 && hasPublicPrice(variation.sale_price ?? variation.regular_price))
     : product.available > 0 && hasPublicPrice(price);
   let eps = null;
-  if (product.currency === "BDT" && hasSellableStock) {
+  if (!attara && product.currency === "BDT" && hasSellableStock) {
     const [gateway, { user, profile }] = await Promise.all([availableEpsGateway(), getCurrentProfile()]);
-    if (gateway && (!attara||gateway.test_mode) && !user) {
+    if (gateway && !user) {
       eps = { operationId: randomUUID(), signedIn: false, testMode: gateway.test_mode, email: "", name: "", phone: "", addresses: [] };
-    } else if (gateway && (!attara||gateway.test_mode) && profile?.status === "active" && !profile.archived_at && ["customer", "admin"].includes(profile.role)) {
+    } else if (gateway && profile?.status === "active" && !profile.archived_at && ["customer", "admin"].includes(profile.role)) {
       const { data: addresses, error } = await createSupabaseAdminClient().from("customer_addresses")
         .select("id,recipient_name,phone,address_line_1,address_line_2,city,postal_code,country_code,is_default_shipping")
         .eq("profile_id", profile.id).order("is_default_shipping", { ascending: false }).order("created_at");
@@ -152,12 +153,13 @@ export default async function PublicProductDetailPage({ params, searchParams }: 
               aria-current={row.slug===product.slug?'page':undefined}>{row.ml} ml</a>)}
           </nav>}
           <div className="mt-6 flex flex-wrap gap-3"><span className={`rounded-full px-4 py-2 text-sm font-semibold ${product.available > 0 ? "bg-emerald-50 text-emerald-800" : "bg-slate-100 text-slate-700"}`}>{attara && product.available<1?"Out of stock":publicStockLabel(product.available)}</span>{product.incoming > 0 ? <span className="rounded-full bg-amber-50 px-4 py-2 text-sm font-semibold text-amber-900">Incoming: {product.incoming}</span> : null}{!attara && <span className="rounded-full bg-slate-100 px-4 py-2 text-sm font-semibold text-slate-700">SKU: {product.sku}</span>}{!attara && product.model_number ? <span className="rounded-full bg-blue-50 px-4 py-2 text-sm font-semibold text-blue-800">Model: {product.model_number}</span> : null}</div>
-          <div className="mt-7 border-y py-6">{hasPublicPrice(price) ? <div className="flex items-end gap-3"><strong className="text-3xl text-[#10152f]">{money(price, product.currency)}</strong>{product.sale_price !== null && product.regular_price !== null ? <span className="pb-1 text-lg text-slate-400 line-through">{money(product.regular_price, product.currency)}</span> : null}</div> : <strong className="text-2xl text-[#10152f]">Price on request</strong>}<p className="mt-2 text-sm text-slate-500">{attara?"Review your total and delivery details at checkout.":"Final pricing may vary by configuration, quantity, delivery and project requirements."}</p></div>
+          <div className="mt-7 border-y py-6">{hasPublicPrice(price) ? <div className="flex items-end gap-3"><strong className="text-3xl text-[#10152f]">{money(price, product.currency)}</strong>{product.sale_price !== null && product.regular_price !== null ? <span className="pb-1 text-lg text-slate-400 line-through">{money(product.regular_price, product.currency)}</span> : null}</div> : <strong className="text-2xl text-[#10152f]">Price on request</strong>}<p className="mt-2 text-sm text-slate-500">{attara?"Order Now takes you directly to SEN for payment.":"Final pricing may vary by configuration, quantity, delivery and project requirements."}</p></div>
           {!attara && <p className="catalogue-theme-tagline mt-5 text-sm font-semibold">{theme.tagline}</p>}
           {notice.success?<p className="mt-5 rounded-xl bg-emerald-50 p-3 text-sm font-semibold text-emerald-800">{notice.success}</p>:null}
           {notice.error?<p className="mt-5 rounded-xl bg-red-50 p-3 text-sm font-semibold text-red-800">{notice.error}</p>:null}
           <ProductPurchasePanel
             attara={attara}
+            attaraCheckout={attara ? attaraCheckoutTarget()?.action : undefined}
             productName={product.name}
             productSlug={product.slug}
             productType={product.product_type}

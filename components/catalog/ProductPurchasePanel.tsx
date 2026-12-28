@@ -34,6 +34,7 @@ function money(amount: number | null, currency: string) {
 
 export function ProductPurchasePanel({
   attara = false,
+  attaraCheckout,
   productName,
   productSlug,
   productType,
@@ -51,6 +52,7 @@ export function ProductPurchasePanel({
   conversationAction,
 }: {
   attara?: boolean;
+  attaraCheckout?: string;
   productName: string;
   productSlug: string;
   productType: string;
@@ -102,10 +104,12 @@ export function ProductPurchasePanel({
     (productType === "variable" ? selected : true) &&
       (attara ? selectedAvailable>=1 && Number(selected ? selected.sale_price ?? selected.regular_price : price)>0 : selectedAvailable > 0 || allowBackorders),
   );
-  const maxQuantity = allowBackorders && !attara ? 99 : Math.max(1, Math.floor(selectedAvailable));
-  const reviewedTotal = eps && canOrder && quantity <= selectedAvailable
+  const stocked = Math.max(1, Math.floor(selectedAvailable));
+  const maxQuantity = attara ? Math.min(99, stocked) : allowBackorders ? 99 : stocked;
+  const total = canOrder && quantity <= selectedAvailable
     ? epsProductTotal(selected ? selected.sale_price ?? selected.regular_price : price, quantity)
     : null;
+  const reviewedTotal = eps && !attara ? total : null;
 
   return (
     <div id="purchase" className="mt-7 scroll-mt-52">
@@ -169,7 +173,7 @@ export function ProductPurchasePanel({
               type="number"
               min="1"
               max={maxQuantity}
-              className="mt-1 w-full rounded-xl border p-3 text-slate-950"
+              className={`mt-1 w-full rounded-xl border p-3 text-slate-950 ${attara ? "bg-white" : ""}`}
             />
           </label>
           <form action={addAction} className="self-end">
@@ -179,12 +183,12 @@ export function ProductPurchasePanel({
               Add to cart
             </button>
           </form>
-          {!reviewedTotal && attara ? <form action="/api/al-attara" method="post" className="self-end">
-            <input type="hidden" name="action" value="order" />
+          {attara ? <form action={attaraCheckout} method="post" className="self-end">
             <input type="hidden" name="slug" value={productSlug} />
-            <input type="hidden" name="expected_total" value={epsProductTotal(price,quantity)??""} />
+            {selected ? <input type="hidden" name="variation_id" value={selected.id} /> : null}
+            <input type="hidden" name="expected_total" value={total ?? ""} />
             <input type="hidden" name="quantity" value={quantity} />
-            <OrderNowButton attara />
+            <OrderNowButton attara disabled={!attaraCheckout || !total} />
           </form> : !reviewedTotal ? <form action={orderAction} className="self-end">
             <input name="quantity" type="hidden" value={quantity} />
             {selected ? <input name="variation_id" type="hidden" value={selected.id} /> : null}

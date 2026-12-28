@@ -13,7 +13,7 @@ export function readPowerSemiSelection(slug: unknown, qty: unknown, total: unkno
   return { slug, quantity: selection.quantity, total };
 }
 
-type Intent = NonNullable<ReturnType<typeof readPowerSemiSelection>> & { id: string; expires: number };
+type Intent = NonNullable<ReturnType<typeof readPowerSemiSelection>> & { id: string; expires: number; variationId?: string };
 
 export function sealPowerSemiIntent(intent: Intent, secret: string) {
   const body = Buffer.from(JSON.stringify(intent)).toString("base64url");
@@ -32,7 +32,8 @@ export function openPowerSemiIntent(token: string | undefined, id: unknown, secr
     const intent = JSON.parse(Buffer.from(body, "base64url").toString());
     const selection = readPowerSemiSelection(intent.slug, String(intent.quantity), intent.total);
     if (!selection || intent.id !== id || !Number.isSafeInteger(intent.expires) || intent.expires <= now) return null;
-    return { ...selection, id, expires: intent.expires };
+    if (intent.variationId !== undefined && (typeof intent.variationId !== "string" || !uuidPattern.test(intent.variationId))) return null;
+    return { ...selection, id, expires: intent.expires, ...(intent.variationId ? { variationId: intent.variationId } : {}) };
   } catch {
     return null;
   }

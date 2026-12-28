@@ -20,6 +20,7 @@ import { orderLoginCustomer } from "@/lib/whatsapp/cart-link-server";
 import { safeEpsProductResume } from "@/lib/orders/eps-product-checkout";
 import { createSupabaseAdminClient } from "@/lib/supabase/admin";
 import { brandRequest, hasPanelLogin } from "@/lib/attara/access";
+import { readAttaraIntent } from "@/lib/attara/order";
 
 export type EmailSignInState = {
   email?: string; digits?: number; sentAt?: number; error?: string;
@@ -80,6 +81,28 @@ async function allowEmailRequest(kind: "lookup" | "delivery") {
   const ip = clientIpHash({ headers: await headers() });
   // Checking an address never consumes the shared OTP and reminder delivery budget.
   return rateLimit([`sign-in-email:${kind}:${ip}`], 20, 900_000);
+}
+
+// This purchase uses a one-time email challenge even for customers with a saved PIN.
+// Keep staff sign-in separate and never enroll, disclose or change a PIN here.
+export async function startAttaraSignIn(id: string, _previous: EmailSignInState, form: FormData): Promise<EmailSignInState> {
+  const email = normalizeSignInEmail(form.get("email"));
+  if (!email) return { error: "Enter a valid email address." };
+  if (!await readAttaraIntent(id)) return { error: "Checkout expired. Choose your fragrance again." };
+  if (!await allowEmailRequest("lookup")) return { error: tooMany };
+  const retry = form.get("retry") === "yes";
+  const failure = (error: string): EmailSignInState => retry ? { email, step: "code", error } : { error };
+  try {
+    if (await staffRoleForEmail(createSupabaseAdminClient(), email)) {
+      await clearCodeChallenge();
+      return { error: "Use a customer email to order." };
+    }
+    if (!await allowEmailRequest("delivery")) return failure(tooMany);
+    if (!await sendChallenge(email, newCustomerEmailCode())) return failure(waitToSend);
+    return { email, step: "code", sentAt: Date.now() };
+  } catch {
+    return failure(unavailable);
+  }
 }
 
 export async function startEmailSignIn(previous: EmailSignInState, form: FormData): Promise<EmailSignInState> {
