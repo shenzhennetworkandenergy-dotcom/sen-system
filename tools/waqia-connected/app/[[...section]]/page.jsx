@@ -69,7 +69,8 @@ export default async function Page({params,searchParams}) {
   const query=Object.fromEntries(Object.entries(await searchParams).filter(([,v])=>typeof v==="string"));
   if(path==="/login"){
     if(profile) redirect("/account?lang="+lang);
-    return <Login ctx={ctx} query={query}/>;
+    const publication=ctx.live ? await master().catch(()=>null) : null;
+    return <Login ctx={ctx} query={query} identity={publication?.content?.identity}/>;
   }
   if(["/admin","/employee","/forgot-password"].includes(path)) notFound();
   if(!profile && ["/account","/profile","/quote","/cart"].includes(path)) {
@@ -80,14 +81,14 @@ export default async function Page({params,searchParams}) {
   const central=await master().catch(()=>null);
   const items=(central?.items||[]).map(p=>{
     // Localized presentation maps to the sample master SKU. No fallback price or availability.
-    const copy=initial.products.find((_,i)=>p.sku==="NET-"+String(i+1).padStart(3,"0"));
+    const copy=ctx.live ? undefined : initial.products.find((_,i)=>p.sku==="NET-"+String(i+1).padStart(3,"0"));
     const name=lang==="zh" && copy?copy.title.zh:p.name;
-    return {...p,name,description:copy?.body[lang]||p.model,image:copy?.image||initial.identity.logo,
+    return {...p,name,description:copy?.body[lang]||p.model,image:copy?.image||central?.content?.identity.logo||initial.identity.logo,
       search:[p.name,name,p.sku,p.model,copy?.title.zh].join(" ").toLowerCase(),
       displayPrice:p.price===null?t("询价","On request"):money(p.price)};
   });
   const body=["/profile","/account"].includes(path)?<Account profile={profile} lang={lang} t={t} saved={query.submitted==="1"}
     details={path==="/profile"}/>:path==="/quote"?<Request items={items} lang={lang} t={t} query={query}/>:null;
   return <Store path={path} query={query} lang={lang} profile={profile}
-    connected={{body,items,categories:central?.categories||[],offline:!central}}/>;
+    connected={{body,items,live:ctx.live,content:central?.content,categories:central?.categories||[],offline:!central}}/>;
 }

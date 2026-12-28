@@ -1,10 +1,10 @@
 import { context, allowed, master } from "../session";
-import { requestQuotes, shop } from "@/lib/waqia/connected.mjs";
+import { requestQuotes } from "@/lib/waqia/connected.mjs";
 
 export async function POST(req) {
   if(!allowed(req)) return new Response(null,{status:403});
-  const {dir,lang,session,profile}=await context();
-  const back=(path)=>Response.redirect("http://"+shop+path+"lang="+lang,303);
+  const {dir,lang,session,profile,origin}=await context();
+  const back=(path)=>Response.redirect(origin+path+"lang="+lang,303);
   if(!profile) return back("/login?");
   const input=new URLSearchParams(await req.text());
   if(Array.from(input.keys()).some(k=>!["request","item","quantity"].includes(k))||input.getAll("request").length!==1)

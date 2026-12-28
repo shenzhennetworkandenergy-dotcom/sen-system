@@ -1,12 +1,13 @@
 import { fileURLToPath } from "node:url";
 
-if (process.env.SEN_WAQIA_CONNECTED !== "local-only" || process.env.NODE_ENV !== "development" ||
+if (process.env.NODE_ENV !== "production" && (process.env.SEN_WAQIA_CONNECTED !== "local-only" || process.env.NODE_ENV !== "development" ||
     process.env.NEXT_PUBLIC_SUPABASE_URL !== "http://127.0.0.1:46301" ||
-    process.env.SEN_CUSTOMER_EMAIL_SMTP_HOST !== "127.0.0.1" || process.env.SEN_CUSTOMER_EMAIL_SMTP_PORT !== "46303") {
+    process.env.SEN_CUSTOMER_EMAIL_SMTP_HOST !== "127.0.0.1" || process.env.SEN_CUSTOMER_EMAIL_SMTP_PORT !== "46303")) {
   throw Error("Local demo only. Use node tools/waqia-connected/start.mjs --local");
 }
 
 const config = {
+  poweredByHeader: false,
   webpack(config) {
     config.resolve.alias["@"] = fileURLToPath(new URL("../../", import.meta.url));
     return config;

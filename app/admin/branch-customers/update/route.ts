@@ -1,3 +1,4 @@
+import { productionPortal, workspace } from "@/lib/waqia/runtime.mjs";
 import { NextResponse } from "next/server";
 import { centralOrigin, customerPath, uuid, type Fields } from "@/lib/customers/shenzhen-scope";
 import { businessOptions, selectedCustomer, shenzhenContext } from "@/lib/customers/shenzhen-server";
@@ -26,14 +27,20 @@ export async function POST(request:Request) {
       (h.has("sec-fetch-site") && h.get("sec-fetch-site")!=="same-origin")) return reject(403);
   const length=Number(h.get("content-length"));
   if (!Number.isSafeInteger(length) || length<1 || length>20000) return reject(413);
-  const {session,directory}=await shenzhenContext();
+  const ctx=await shenzhenContext();
+  const {session}=ctx;
+  const portal=new URL(request.url).searchParams.get("portal")==="1";
+  if(portal && !productionPortal(process.env)) return reject(404);
+  const directory=portal?workspace():ctx.directory;
   const form:Fields=Object.create(null);
   for (const [field,value] of new URLSearchParams(await request.text())) {
     if (Object.hasOwn(form,field)) return reject(400);
     form[field]=value;
   }
   if (!Object.hasOwn(fieldsFor,form.op) || Object.keys(form).some(key=>!fieldsFor[form.op].includes(key))) return reject(400);
+  if(portal && (form.op==="create" || form.senId)) return reject(400);
   const back=new URL(customerPath,origin);
+  if(portal) back.searchParams.set("portal","1");
   if (form.id && uuid.test(form.id)) back.searchParams.set("id",form.id);
   try {
     if (form.op==="search") return NextResponse.json(listContacts(directory,session,form),{headers});

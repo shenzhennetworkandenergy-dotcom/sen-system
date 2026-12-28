@@ -1,12 +1,19 @@
 import { activeProducts } from "@/lib/waqia/central";
-import { localOnly, workspace, offers } from "@/lib/waqia/connected.mjs";
+import { connected, catalogHost, productionPortal } from "@/lib/waqia/runtime.mjs";
+import { createSupabaseAdminClient } from "@/lib/supabase/admin";
+import { initial } from "@/lib/waqia/content.mjs";
+import { website } from "@/lib/waqia/banners.mjs";
+import { workspace, offers } from "@/lib/waqia/connected.mjs";
 export const dynamic="force-dynamic";
 export async function GET(req:Request) {
-  if (!localOnly(process.env) || req.headers.get("host")!=="127.0.0.1:46300" ||
+  if (!connected(process.env) || req.headers.get("host")!==catalogHost(process.env) ||
       !process.env.SEN_WAQIA_CATALOG_KEY || req.headers.get("authorization")!=="Bearer "+process.env.SEN_WAQIA_CATALOG_KEY)
     return new Response(null,{status:404});
   try {
     const {items,categories}=await activeProducts();
-    return Response.json({categories,items:offers(workspace(),items)}, {headers:{"Cache-Control":"private, no-store"}});
+    const published=productionPortal(process.env) ? await createSupabaseAdminClient().rpc("published_waqia_website") : null;
+    if(published?.error) throw Error("Published content unavailable");
+    const content=website(published?.data ?? initial,categories);
+    return Response.json({categories,content,items:offers(workspace(),items)}, {headers:{"Cache-Control":"private, no-store"}});
   } catch { return new Response(null,{status:503}); }
 }

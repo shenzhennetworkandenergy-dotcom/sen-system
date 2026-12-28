@@ -1,5 +1,5 @@
 "use server";
-import { localOnly, parseFen, setPrice } from "@/lib/waqia/connected.mjs";
+import { connected, workspace, parseFen, setPrice } from "@/lib/waqia/connected.mjs";
 import { shenzhenContext } from "@/lib/customers/shenzhen-server";
 import { manager, category, audit } from "@/lib/attara/access";
 import { revalidatePath } from "next/cache";
@@ -231,7 +231,7 @@ export async function createProductAction(form: FormData) {
   const unit=String(form.get("waqia_price")??"").trim();
   const available=String(form.get("waqia_quantity")||"0");
   const publish=checked(form,"waqia_publish");
-  const branch=localOnly(process.env) && (unit || publish || available!=="0") ? await shenzhenContext() : null;
+  const branch=connected(process.env) && (unit || publish || available!=="0") ? await shenzhenContext() : null;
   if(branch) {
     try {
       parseFen(unit);
@@ -243,7 +243,7 @@ export async function createProductAction(form: FormData) {
   try { savedId = await saveProduct(profile.id, null, form, profile.role==="admin"||permissions.has("products.manage_identifiers")); } catch (error) { const message = error instanceof Error ? error.message : "Unknown"; console.error("Product create failed", { message }); redirect(createErrorTarget(/required|Invalid|price|JSON|Currency|already exists/i.test(message) ? message : safeProductError(message))); }
   if(branch) {
     try {
-      setPrice(branch.directory,branch.session,{product:savedId,variant:"",revision:"0",unit,available,expires:"",published:publish?"1":"0"});
+      setPrice(workspace(),branch.session,{product:savedId,variant:"",revision:"0",unit,available,expires:"",published:publish?"1":"0"});
     } catch {
       revalidatePath("/admin/products");
       redirect(target(savedId,"error","Product created. Shenzhen listing was not confirmed. Review it here before retrying."));

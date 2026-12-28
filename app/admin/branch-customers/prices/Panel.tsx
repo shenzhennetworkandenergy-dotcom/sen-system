@@ -1,11 +1,11 @@
 import { getCurrentProfile } from "@/lib/auth/session";
 import { showShenzhen } from "@/lib/customers/shenzhen-server";
-import { adminPrices, localOnly, workspace } from "@/lib/waqia/connected.mjs";
+import { adminPrices, connected, productionPortal, workspace } from "@/lib/waqia/connected.mjs";
 import { activeProducts } from "@/lib/waqia/central";
 
 export const pricePath="/admin/branch-customers/prices";
 export async function Panel({product,feedback}:{product?:string;feedback?:string}) {
-  if(!localOnly(process.env)) return null;
+  if(!connected(process.env)) return null;
   const session=await getCurrentProfile();
   if(!await showShenzhen(session)) return null;
   const products=await (async()=>{
@@ -18,10 +18,10 @@ export async function Panel({product,feedback}:{product?:string;feedback?:string
     return <section id="waqia" className="mb-6 rounded-2xl border border-sky-200 bg-sky-50 p-5 text-slate-900">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <h2 className="text-xl font-bold text-blue-950">Shenzhen Waqia · RMB pricing</h2>
-        <a href={product?pricePath:"/admin/branch-customers"} className="font-semibold text-blue-800 underline">
+        <a href={product?pricePath:"/admin/branch-customers"+(productionPortal(process.env)?"?portal=1":"")} className="font-semibold text-blue-800 underline">
           {product?"All Shenzhen prices":"Shenzhen Customers"}</a>
       </div>
-      <p className="my-2 text-sm">Local workspace · Save Shenzhen prices separately. Bangladesh prices and stock stay unchanged. Leave the price empty for enquiries only.</p>
+      <p className="my-2 text-sm">Save Shenzhen prices separately. Bangladesh prices and stock stay unchanged. Leave the price empty for enquiries only.</p>
       {feedback && <p role="status" className="my-3 rounded-xl bg-white p-3 font-semibold">
         {feedback==="saved"?"Shenzhen listing saved.":feedback==="stale"?"Listing changed. Review the new price before saving.":"Check the CNY price, expiry and quantity."}</p>}
       {!products.length && <p>Save and activate a public product and its SKU before setting a Shenzhen price.</p>}

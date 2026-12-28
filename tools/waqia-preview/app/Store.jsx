@@ -2,11 +2,12 @@ import Image from "next/image";
 import { redirect, notFound } from "next/navigation";
 import { WebsiteHero } from "@/components/home/WebsiteHero";
 import { dashboardPathForRole } from "@/lib/constants/routes";
-import { waqia, homepage, catalogue } from "./catalog";
+import { waqia as fallback, homepage, catalogue } from "./catalog";
 import Header from "./Header";
 import { Add, Basket, Quote } from "./Cart";
 
 function Inner({ path, query, profile, lang, t, href, orbit, items, connected }) {
+  const waqia=connected?.content ?? fallback;
   const page = (label, children) => <main className="wq-section">
     <div className="mx-auto max-w-6xl">
       <a href={href("/")}>{t("首页","Home")}</a> / Shenzhen Waqia
@@ -103,7 +104,8 @@ function Inner({ path, query, profile, lang, t, href, orbit, items, connected })
 export default function Store({ path, lang, query, profile, connected }) {
   const t = (zh, en) => lang === "zh" ? zh : en;
   const href = (url, params = {}, language = lang) => url + "?" + new URLSearchParams({ ...params, lang: language });
-  const { content, orbit } = homepage(lang, href, connected?.categories);
+  const waqia=connected?.content ?? fallback;
+  const { content, orbit } = homepage(lang, href, connected?.categories, connected?.content);
   const props = { path, lang, t, href, query, profile, items: connected ? connected.items : catalogue(lang), orbit, connected };
   return <div className="public-experience">
     <Header {...props} />
@@ -114,7 +116,7 @@ export default function Store({ path, lang, query, profile, connected }) {
       <div className="mx-auto flex max-w-6xl flex-wrap justify-between gap-5">
         <strong>{waqia.identity.name[lang]}</strong>
         {["about","news","responsibility","contact"].map(k => <a className="!text-white" key={k} href={href("/"+k)}>{waqia.nav[k][lang]}</a>)}
-        <small>{t("本地预览 · 测试数据 · 不收款","Local preview · Test data · No payments")}</small>
+        <small>{connected?.live ? waqia.identity.footer?.[lang] || waqia.identity.name[lang] : t("本地预览 · 测试数据 · 不收款","Local preview · Test data · No payments")}</small>
       </div>
     </footer>
     <a className="wq-chat" href={href("/contact")} aria-label={t("联系我们","Contact us")}>

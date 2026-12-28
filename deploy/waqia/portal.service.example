@@ -1,0 +1,24 @@
+[Unit]
+Description=Shenzhen Waqia storefront
+After=network.target sen-erp-vps-database.service
+
+[Service]
+Type=simple
+User=senapp
+Group=senapp
+WorkingDirectory=/var/lib/sen-erp/waqia-current/tools/waqia-connected
+Environment=NODE_ENV=production NEXT_TELEMETRY_DISABLED=1
+EnvironmentFile=/etc/sen-erp/waqia-portal.env
+ExecStartPre=/opt/sen-node-v24.18.0/bin/node --input-type=module -e "import {requireProductionMail} from '../../lib/waqia/runtime.mjs'; requireProductionMail(process.env)"
+ExecStart=/opt/sen-node-v24.18.0/bin/node ../../node_modules/next/dist/bin/next start --hostname 127.0.0.1 --port 13102
+Restart=on-failure
+RestartSec=10
+UMask=0077
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=strict
+ProtectHome=true
+ReadWritePaths=/var/lib/sen-erp/waqia-portal-v1
+InaccessiblePaths=-/var/lib/sen-erp/shenzhen-customers
+[Install]
+WantedBy=multi-user.target
