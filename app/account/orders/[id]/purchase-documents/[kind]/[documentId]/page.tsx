@@ -17,8 +17,8 @@ export default async function CustomerSaleDocumentPage({ params }: { params: Pro
     <nav className="mx-auto max-w-3xl px-4 pt-4 print:hidden">
       <Link href={`/account/orders/${id}#purchase-documents`} className="text-sm font-semibold">← Purchase documents</Link>
     </nav>
-    {kind === "invoice"
-      ? <SaleDocument saleId={id} documentId={documentId} sharedCustomerId={profile.id} />
+    {kind === "invoice" || kind === "delivery_challan"
+      ? <SaleDocument sharedDocumentType={kind} saleId={id} documentId={documentId} sharedCustomerId={profile.id} />
       : <MoneyReceiptDocument saleId={id} paymentId={documentId} sharedCustomerId={profile.id} />}
   </>;
 }

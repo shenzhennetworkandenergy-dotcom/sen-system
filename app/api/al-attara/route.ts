@@ -1,4 +1,5 @@
 import {isBackground} from '@/lib/attara/appearance';
+import {handleOrderAction,panelOrders} from '@/lib/attara/orders';
 import {hasFields,pageDefaults,readPage,writePage} from '@/lib/attara/pages';
 import {attaraCheckoutTarget,reopenAttaraProduct} from '@/lib/attara/order';
 import {brandStock,productEdit,productId,scopedBalances} from '@/lib/attara/product-edit';
@@ -37,6 +38,10 @@ export async function GET(req:Request) {
   if(!await brandRequest()) return fail('Not found',404);
   try {
     const db=dbOf(), query=new URL(req.url).searchParams;
+    if(query.has('orders')){
+      if(!await manager())return denied();
+      return await panelOrders(query);
+    }
     if(query.has('inventory')){
       const slug=query.get('inventory')||''
       if(!/^[a-z0-9-]{1,120}$/.test(slug))return fail('Invalid product.')
@@ -127,6 +132,7 @@ export async function POST(req:Request) {
     const actor=await manager();
     if(!actor)return denied();
     const id=read('id');
+    if(action==='manage-order')return await handleOrderAction(actor,form);
     if(action==='edit-product'){
       if(actor.editor_id && (form.has('warehouse_id')||form.has('default_warehouse_id')))
         return fail('Stock location is assigned by the system. Reopen the product.',403);

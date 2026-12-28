@@ -1,0 +1,26 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 204 246" fill="#0b2b21">
+  <title>Al Attara</title>
+  <defs>
+    <linearGradient id="arch" x2="0" y2="1">
+      <stop offset="0.64" stop-color="#0b2b21"/>
+      <stop offset="0.86" stop-color="#a1762e"/>
+      <stop offset="1" stop-color="#deb864" stop-opacity="0"/>
+    </linearGradient>
+    <linearGradient id="gold" x1=".1" y1=".05" x2=".85" y2=".95">
+      <stop stop-color="#8f5b11"/>
+      <stop offset=".27" stop-color="#d3a040"/>
+      <stop offset=".49" stop-color="#986218"/>
+      <stop offset=".75" stop-color="#cd9a42"/>
+      <stop offset="1" stop-color="#875616"/>
+    </linearGradient>
+  </defs>
+  <path fill="url(#arch)" d="M102 0C94 29 79 33 57 46 30 61 21 77 21 102L23 209 32 203V102C32 77 43 63 63 53 86 41 98 31 102 10 106 31 118 41 141 53 161 63 172 77 172 102V203L181 209 183 102C183 77 174 61 147 46 125 33 110 29 102 0Z"/>
+  <path d="M1 242V239C15 237 25 226 38 200L83 110Q86 102 75 102V99H113C104 111 103 119 108 128 114 140 128 143 126 164 121 153 110 151 103 145 96 140 93 133 93 125L53 217C47 231 52 237 63 239V242Z"/>
+  <path d="M140 158 166 207C177 227 188 237 203 239V242H137V239C151 237 154 231 147 215L132 186Q139 174 140 158Z"/>
+  <path fill="url(#gold)" d="M103 41C90 52 120 56 105 72 127 59 98 46 103 41ZM96 63C78 88 122 75 127 98 131 114 109 120 125 138 145 161 132 180 119 200 129 174 132 162 118 146 97 123 123 113 117 101 111 89 74 91 96 63Z"/>
+  <g stroke="#0b2b21" stroke-width="4" stroke-linejoin="round" fill="none">
+    <path d="M93 180 92 174 87 170C87 166 95 166 101 159 107 166 115 166 115 170L110 174 109 180M90 180H112V188H90Z"/>
+    <rect x="83" y="188" width="36" height="54" rx="5"/>
+  </g>
+  <rect x="89" y="194" width="24" height="42" rx="2"/>
+</svg>

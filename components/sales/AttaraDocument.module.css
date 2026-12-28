@@ -1,0 +1,30 @@
+.paper{margin:24px auto;width:min(100%,850px);background:white;color:#183b31;padding:clamp(16px,4vw,54px);font:14px/1.6 Arial,sans-serif;overflow-wrap:anywhere;box-shadow:0 10px 40px #123d2d12}
+.paper header,.paper section{display:grid;grid-template-columns:1fr 1fr;gap:28px;padding:25px 0}
+.paper header{border-block:3px double #997038}
+.paper header>div:last-child{text-align:right}
+.paper header strong,.paper header h1{font:normal 34px/1.2 Georgia,serif;color:#163e33;margin:0 0 14px;display:block;text-transform:none;letter-spacing:-.03em}
+.paper header h1{color:#916023}
+.paper header strong{display:flex;align-items:center;gap:10px}
+.paper b,.paper small,.paper td span{display:block}
+.paper small,.paper td span{color:#52685f;font-size:12px}
+.paper small{text-transform:uppercase;letter-spacing:.12em;color:#94611f;margin-bottom:5px}
+.paper table{width:100%;border-collapse:collapse;text-align:right;font:inherit;margin:0 0 16px}
+.paper th,.paper td{padding:12px 10px;text-align:right;border-bottom:1px solid #e0e4df;white-space:nowrap}
+.paper th{color:white;background:#173f33}
+.paper th:first-child,.paper td:first-child{text-align:left;width:100%;white-space:normal;overflow-wrap:anywhere}
+.paper tr,.paper section,.summary{break-inside:avoid}
+.summary{margin:14px 0 35px auto;max-width:295px}
+.summary div{display:flex;justify-content:space-between;padding:5px 0;font-variant-numeric:tabular-nums}
+.summary div:last-child{border-top:1px solid #af8b55;font-weight:bold;font-size:17px;margin-top:5px;padding-top:12px}
+.paper .signatures{margin-top:75px}
+.signatures div,.paper footer{border-top:1px solid #af8b55;padding-top:12px}
+.paper footer{text-align:center;font-size:12px;margin-top:24px}
+@media screen and (max-width:600px){
+  .paper header,.paper section{grid-template-columns:1fr;gap:14px}
+  .paper header>div:last-child{text-align:left}
+  .paper th,.paper td{padding:7px 3px;font-size:12px}
+  .paper td span{font-size:10px}
+}
+@media print{
+  .paper{width:100%;max-width:none;margin:0;padding:10mm;box-shadow:none;print-color-adjust:exact}
+}
