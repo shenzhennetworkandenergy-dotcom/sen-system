@@ -28,11 +28,12 @@ export async function classifyCustomer(id:string) {
   const db = createSupabaseAdminClient();
   const { data } = await db.from('customer_business_categories').select('id')
     .ilike('name','Fragrances & Perfumery').eq('is_active',true).single();
-  if(!data) { console.error('Attara customer category unavailable'); return; }
+  if(!data) { console.error('Attara customer category unavailable'); return false; }
   const {error} = await db.from('customer_business_category_assignments')
     .upsert({customer_profile_id:id,customer_business_category_id:data.id},
       {onConflict:'customer_profile_id,customer_business_category_id',ignoreDuplicates:true});
   if(error) console.error('Attara customer category update failed',error.code);
+  return !error;
 }
 export async function ownerAllowed(id:string) {
   const db = createSupabaseAdminClient();

@@ -49,5 +49,8 @@ export function resolveAttaraPack(product: Product, categoryId: string, selectio
   const stock = variant ?? product;
   const total = epsProductTotal(stock.sale_price ?? stock.regular_price, selection.quantity);
   if (!total || !(stock.available >= selection.quantity)) return null;
-  return { total, option: variant?.combination_key, changed: total !== selection.total };
+  return {
+    total, option: variant?.combination_key, changed: total !== selection.total,
+    unitPrice: stock.sale_price ?? stock.regular_price, available: Math.min(99, Math.floor(stock.available)),
+  };
 }
