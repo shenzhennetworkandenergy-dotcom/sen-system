@@ -186,7 +186,7 @@ function Quotation({c,q,today,portal}:{portal:boolean;c:Contact;q:Quote;today:st
     ["decline","Record decline"],["reject","Reject"],
   ] as const;
   return <article>
-    <div className={s.bar}><b>{q.id}</b>
+    <div className={s.bar}><b>{q.id.startsWith("SZ-OR-")?"Order request · ":""}{q.id}</b>
       <span className={s.pill}>{expired?"Expired":quotationStatusMeta[q.state].label}</span></div>
     <h3>{q.product}</h3>
     <p>{q.quantity} × {money(q.unit)} · Valid through {q.expires}</p>

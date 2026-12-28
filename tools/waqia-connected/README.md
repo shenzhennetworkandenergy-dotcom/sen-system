@@ -2,6 +2,21 @@
 
 This is an isolated development workspace based on SEN revision `a8b0bb25` (PR #154). It reuses the SEN dashboard, product forms, sign-in layout, customer PIN and email functions, Shenzhen customer register and quotation workflow. It keeps the original preview on its own port.
 
+## Shenzhen catalogue preview
+
+Start an isolated preview with Node 24 and no environment files.
+
+```
+node tools/waqia-connected/start.mjs --local --catalogue
+```
+
+- [AOC products](http://127.0.0.1:46322/products?lang=zh&q=aoc) illustrate an unpriced product, a priced in-stock product and a priced unavailable product. All data, artwork and CNY amounts here are examples.
+- Choose **Open SEN Admin** on the [local admin launcher](http://sen.localhost:46321/), then open [RMB pricing](http://sen.localhost:46320/admin/branch-customers/prices?q=AOC). Save a CNY price, a local quantity and Published status. Refresh the listing. Remove or hide the price to keep only the public product information.
+- Use **Chinese product details** for approved SKU text. Enter one label and value per line for specifications, separated by a colon. Existing technical terms and Chinese text are displayed even without a price. For missing translations the shop composes a Chinese summary from known data and offers the original description separately. No catalogue text is sent to external translators.
+- Order now uses a local address ending in `@example.test` and the [test inbox](http://127.0.0.1:46324/). A request with an `SZ-OR-` reference enters the existing review queue. It neither takes payment nor reserves stock or posts a sale.
+- The preview uses ports 46320–46324 and sets `SEN_WAQIA_CATALOGUE=public-v1` on both connected services. The catalogue is off by default. Its price revisions use the existing Shenzhen register format. No migration is required. Only active, publicly visible products and variants from active categories or uncategorized public products are eligible.
+- On a fresh disposable preview run `node tools/waqia-connected/check-catalogue.mjs --local` to exercise search, CNY updates, order checks and the admin queue. This test temporarily changes the sample 24-inch listing and submits a test request. Run the original preview separately for the previous workflow.
+
 ## Run locally
 
 Use Node 24 and the repository dependencies in an isolated checkout without environment files. Run from the SEN repository root.

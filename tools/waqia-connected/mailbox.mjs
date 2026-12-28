@@ -34,10 +34,10 @@ function mailSink(inbox) {
   });
 }
 
-export async function mailbox() {
+export async function mailbox(catalogue=false) {
   const inbox = new Map();
   const api=http.createServer((req,res)=>{
-    if(req.headers.host!=="127.0.0.1:46304" || req.method!=="GET" || req.url!=="/" || req.headers.origin)
+    if(req.headers.host!==(catalogue?"127.0.0.1:46324":"127.0.0.1:46304") || req.method!=="GET" || req.url!=="/" || req.headers.origin)
       return res.writeHead(403).end();
     res.writeHead(200,{"Content-Type":"text/html; charset=utf-8","Cache-Control":"no-store",
       "Content-Security-Policy":"default-src 'none'; style-src 'unsafe-inline'; frame-ancestors 'none'"});
@@ -49,5 +49,5 @@ export async function mailbox() {
       <h1>深圳万吉亚 · 本机收件箱</h1><p>Local test mail · 5 minutes · <a href="/">刷新 / Refresh</a></p>
       ${rows.map(([email,v])=>"<article>"+email+"<strong>"+v.pin+"</strong></article>").join("")||"No current messages."}</html>`);
   });
-  await Promise.all([once(api.listen(46304,"127.0.0.1"),"listening"),once(mailSink(inbox).listen(46303,"127.0.0.1"),"listening")]);
+  await Promise.all([once(api.listen(catalogue?46324:46304,"127.0.0.1"),"listening"),once(mailSink(inbox).listen(catalogue?46323:46303,"127.0.0.1"),"listening")]);
 }

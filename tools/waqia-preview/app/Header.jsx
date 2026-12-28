@@ -1,3 +1,4 @@
+import CatalogueSearch from "../../waqia-connected/app/CatalogueSearch";
 import Image from "next/image";
 import { Container } from "@/components/ui/Container";
 import { dashboardPathForRole } from "@/lib/constants/routes";
@@ -48,6 +49,8 @@ export default function Header({ lang, t, href, path, query, profile, items, con
       </Container>
       <Container className="pb-2">
         <div className="sen-header-search mx-auto w-full max-w-xl">
+          {connected?.catalogue?<CatalogueSearch key={lang+"-"+query.q} lang={lang} initial={(query.q||"").slice(0,120)}
+            items={items.map(({id,sku,name,search})=>({id,sku,name,search}))}/>:
           <form action="/products" role="search" className="sen-search-form flex gap-2">
             <input type="hidden" name="lang" value={lang} />
             <input name="q" type="search" defaultValue={query.q ?? ""} list="suggestions"
@@ -55,7 +58,7 @@ export default function Header({ lang, t, href, path, query, profile, items, con
               className="sen-search-input h-9 min-w-0 flex-1 rounded-xl border border-slate-300 bg-white px-3 text-base text-slate-950 outline-none transition focus:border-cyan-500 focus:ring-4 focus:ring-cyan-100 md:text-xs" />
             <datalist id="suggestions">{items.map(p => <option key={p.id} value={p.sku}>{p.name}</option>)}</datalist>
             <button className="sen-search-button h-9 shrink-0 rounded-xl bg-cyan-600 px-3 text-xs font-bold text-white hover:bg-cyan-500">{t("搜索","Search")}</button>
-          </form>
+          </form>}
         </div>
       </Container>
     </div>

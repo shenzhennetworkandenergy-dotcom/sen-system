@@ -1,3 +1,6 @@
+import { localizedProduct, alphabetic, orderable } from "@/lib/waqia/catalogue.mjs";
+import OrderRequest from "../OrderRequest";
+import { exampleView } from "../../catalogue-fixtures.mjs";
 import { randomUUID } from "node:crypto";
 import { redirect, notFound } from "next/navigation";
 import { money } from "@/lib/customers/shenzhen-scope";
@@ -9,24 +12,25 @@ import Login from "../Login";
 export const dynamic="force-dynamic";
 export const runtime="nodejs";
 
-function Account({ profile, lang, t, saved, details }) {
+function Account({ profile, lang, t, saved, details, ordered, catalogue }) {
   const statuses={reviewing:t("审核中","In review"), approved:t("已批准","Approved"),
     quoted:t("已报价","Issued"), rejected:t("已拒绝","Rejected"), accepted:t("已接受","Accepted"), declined:t("未接受","Declined")};
   const date=new Intl.DateTimeFormat("sv-SE",{timeZone:"Asia/Shanghai"}).format(new Date());
   return <main className="sz-wrap"><div>
     <small>Shenzhen Waqia · CN · CNY</small>
     <h1>{details?t("个人资料","My Profile"):t("我的账户","My Dashboard")}</h1>
-    {saved && <p role="status" className="sz-state">{t("询价已提交至深圳业务团队。","Your quotation request is with the Shenzhen team.")}</p>}
+    {ordered && <p role="status" className="sz-state">{t("订购申请已提交，等待深圳团队确认。未收取任何费用。","Order request sent to Shenzhen for confirmation. No payment was taken.")}</p>}
+      {saved && <p role="status" className="sz-state">{t("询价已提交至深圳业务团队。","Your quotation request is with the Shenzhen team.")}</p>}
     <article className="sz-line"><div><h2>{profile.name}</h2><p>{profile.email}</p>
       {profile.company && <p>{profile.company}</p>}
       <small>{t("深圳客户编号","Shenzhen customer ID")} · {profile.id}</small></div>
       <a href={"/products?lang="+lang} className="sz-action">{t("浏览产品","View products")} →</a>
     </article>
-    <div className="sz-line mt-8"><h2>{t("我的报价单","My quotations")} · {profile.quotes.length}</h2>
+    <div className="sz-line mt-8"><h2>{catalogue?t("我的询价与订购申请","Quotations & order requests"):t("我的报价单","My quotations")} · {profile.quotes.length}</h2>
       <a href={"/quote?lang="+lang}>{t("申请报价","Request a Quote")} →</a></div>
     {!profile.quotes.length && <article>{t("暂无报价记录。","You have no quotations yet.")}</article>}
     {profile.quotes.map(q=><article key={q.id} className="sz-line">
-      <div><small>{q.id}</small><h2>{q.product}</h2><p>{money(q.unit)} × {q.quantity} · <b>{money(q.unit*q.quantity)}</b></p>
+      <div><small>{q.id.startsWith("SZ-OR-")?t("订购申请 · ","Order request · "):""}{q.id}</small><h2>{q.product}</h2><p>{money(q.unit)} × {q.quantity} · <b>{money(q.unit*q.quantity)}</b></p>
         <small>{t("有效期至","Valid through")} {q.expires} · {t("上海时间","Shanghai")}</small></div>
       <span className="sz-state">{q.expires<date && ["reviewing","approved","quoted"].includes(q.state)?t("已过期","Expired"):statuses[q.state]}</span>
     </article>)}
@@ -75,11 +79,18 @@ export default async function Page({params,searchParams}) {
   if(["/admin","/employee","/forgot-password"].includes(path)) notFound();
   if(!profile && ["/account","/profile","/quote","/cart"].includes(path)) {
     const p=new URLSearchParams({lang,next:path});
-    if(path==="/quote" && query.item) p.set("item",query.item);
+    if(path==="/quote"&&query.item)p.set("item",query.item.slice(0,1024));
+    if(ctx.catalogue&&path==="/quote"&&query.order)p.set("order",query.order.slice(0,36));
     redirect("/login?"+p);
   }
-  const central=await master().catch(()=>null);
+  const detail=ctx.catalogue&&/^\/products\/[a-f0-9-]{36}$/i.test(path)?path.slice(10):"";
+  const central=await master(detail).catch(()=>null);
   const items=(central?.items||[]).map(p=>{
+    if(ctx.catalogue) {
+      const item=localizedProduct(p,lang);
+      if(!ctx.live)exampleView(item,p,lang,initial);
+      return {...item,displayPrice:p.price==null?"":money(p.price)};
+    }
     // Localized presentation maps to the sample master SKU. No fallback price or availability.
     const copy=ctx.live ? undefined : initial.products.find((_,i)=>p.sku==="NET-"+String(i+1).padStart(3,"0"));
     const name=lang==="zh" && copy?copy.title.zh:p.name;
@@ -87,8 +98,11 @@ export default async function Page({params,searchParams}) {
       search:[p.name,name,p.sku,p.model,copy?.title.zh].join(" ").toLowerCase(),
       displayPrice:p.price===null?t("询价","On request"):money(p.price)};
   });
-  const body=["/profile","/account"].includes(path)?<Account profile={profile} lang={lang} t={t} saved={query.submitted==="1"}
-    details={path==="/profile"}/>:path==="/quote"?<Request items={items} lang={lang} t={t} query={query}/>:null;
+  if(ctx.catalogue)items.sort(alphabetic);
+  const selection=items.find(item=>item.id===query.order);
+  const body=ctx.catalogue&&path==="/quote"&&query.order?<OrderRequest lang={lang} request={randomUUID()}
+    changed={query.changed} product={orderable(selection)?selection:null}/>:["/profile","/account"].includes(path)?<Account profile={profile} lang={lang} t={t} saved={query.submitted==="1"}
+    catalogue={ctx.catalogue} ordered={query.ordered==="1"} details={path==="/profile"}/>:path==="/quote"?<Request items={items} lang={lang} t={t} query={query}/>:null;
   return <Store path={path} query={query} lang={lang} profile={profile}
-    connected={{body,items,live:ctx.live,content:central?.content,categories:central?.categories||[],offline:!central}}/>;
+    connected={{body,items,catalogue:ctx.catalogue,live:ctx.live,content:central?.content,categories:central?.categories||[],offline:!central}}/>;
 }

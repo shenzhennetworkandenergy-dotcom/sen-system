@@ -3,6 +3,7 @@ import { redirect, notFound } from "next/navigation";
 import { WebsiteHero } from "@/components/home/WebsiteHero";
 import { dashboardPathForRole } from "@/lib/constants/routes";
 import { waqia as fallback, homepage, catalogue } from "./catalog";
+import Catalogue from "../../waqia-connected/app/Catalogue";
 import Header from "./Header";
 import { Add, Basket, Quote } from "./Cart";
 
@@ -39,6 +40,8 @@ function Inner({ path, query, profile, lang, t, href, orbit, items, connected })
       <Image src={c.banner} alt="" width={400} height={180} className="h-44 w-full object-cover object-right" />
       <strong className="block px-5 py-4">{c.name} →</strong>
     </a>)));
+  if (connected?.catalogue && (path==="/products"||path.startsWith("/products/")))
+    return <Catalogue {...{path,items,orbit,query,lang,t,href,profile}}/>;
   if (path === "/products") {
     const category = orbit.find(c => c.id === query.category);
     const results = connected ? items.filter(p => (!query.category || p.category===query.category) &&

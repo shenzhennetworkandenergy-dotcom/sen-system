@@ -1,3 +1,4 @@
+import {examples} from "./catalogue-fixtures.mjs"
 // The HQ account and product master are disposable. Customer login and quotes use the actual branch store.
 import { cpSync } from "node:fs"
 import { newWorkspace } from "./provision.mjs"
@@ -20,7 +21,8 @@ for(const dir of [base,base+"tools/waqia-connected/"])for(const name of [".env",
   if(existsSync(dir+name))throw Error("Use a worktree without environment files.")
 }
 const enabled=process.argv[3]!=="--off"
-const mockPort=enabled?46301:46311, appPort=enabled?46300:46310
+const catalogue=process.argv[3]==="--catalogue"
+const mockPort=catalogue?46321:enabled?46301:46311, appPort=catalogue?46320:enabled?46300:46310
 const host=enabled?"sen.localhost":"sen-sz-off.localhost"
 const mock="http://127.0.0.1:"+mockPort, start="http://"+host+":"+mockPort, admin="http://"+host+":"+appPort
 const secret=()=>randomBytes(32).toString("hex")
@@ -101,7 +103,7 @@ async function serve(req,res){
   }
   if(!["GET","HEAD"].includes(req.method)){console.error("Blocked central write",url.pathname);return end()}
   let rows=[]
-  if(url.pathname==="/rest/v1/brands")rows=[brand]
+  if(url.pathname==="/rest/v1/brands")rows=catalogue?[brand,{id:displays[0].brand_id,name:"AOC",is_active:true}]:[brand]
   if(url.pathname==="/rest/v1/business_categories")rows=categories.map((c,i)=>({...c,is_active:true,archived_at:null,sort_order:i,theme_color:"#0751ac"}))
   if(url.pathname==="/rest/v1/products"){
     rows=masters
@@ -129,7 +131,10 @@ async function serve(req,res){
     if(filter?.startsWith("eq.")&&url.pathname!=="/rest/v1/products")rows=rows.filter(r=>String(r[field])===filter.slice(3))
     if(filter?.startsWith("neq."))rows=rows.filter(r=>String(r[field])!==filter.slice(4))
   }
-  res.setHeader("Content-Range",rows.length?"0-"+(rows.length-1)+"/"+rows.length:"*/0")
+  const count=rows.length,offset=Number(url.searchParams.get("offset")||0)
+  const limit=Number(url.searchParams.get("limit")||count)
+  rows=rows.slice(offset,offset+limit)
+  res.setHeader("Content-Range",rows.length?offset+"-"+(offset+rows.length-1)+"/"+count:"*/"+count)
   return json(req.headers.accept?.includes("vnd.pgrst.object")?(rows[0]??null):rows)
 }
 const server=createServer((req,res)=>serve(req,res).catch(()=>{res.writeHead(500).end()}))
@@ -144,19 +149,34 @@ const masters=networking.map((p,i)=>({id:"00000001-aaaa-4abc-9abc-"+String(i+1).
 masters.push({...masters[0],id:randomUUID(),sku:"NET-009",name:"Managed switch",product_type:"variable",slug:"managed-switch"})
 const variants=["8-port","16-port"].map((name,i)=>({id:randomUUID(),sku:"NET-009-"+(i+1),product_id:masters.at(-1).id,
   status:"active",combination_key:name,regular_price:8400+i*400}))
+const displays=catalogue?examples(categories[3].id):[]
+if(catalogue){
+  masters.unshift(...displays)
+  masters.push({...displays[0],id:randomUUID(),name:"AOC private",sku:"PRIVATE-FIXTURE",public_catalogue_visible:false},
+    {...displays[1],id:randomUUID(),name:"AOC inactive",sku:"INACTIVE-FIXTURE",status:"inactive"})
+}
 const env={NODE_ENV:"development",NEXT_TELEMETRY_DISABLED:"1",NEXT_PUBLIC_SUPABASE_URL:mock}
 for(const k of ["Path","SystemRoot","USERPROFILE","LOCALAPPDATA","HOME","TEMP","TMP","COMSPEC","PATHEXT","APPDATA"])
   if(process.env[k])env[k]=process.env[k]
 if(enabled){
   const dir=newWorkspace()
+  if(catalogue)env.SEN_WAQIA_CATALOGUE="public-v1"
   Object.assign(env,{SEN_SHENZHEN_CUSTOMERS:"central-admin",SEN_SHENZHEN_TEST_DIR:dir,SEN_WAQIA_CONNECTED:"local-only",SEN_WAQIA_CATALOG_KEY:secret()})
   const stock=makeStock(markets.find(m=>m.id==="sz"))
   const actor={user:{id:users[0].id},profile:{...users[0],accountRole:"admin"}}
-  networking.forEach((p,i)=>setPrice(dir,actor,{product:masters[i].id,variant:"",unit:stock[p.id].price==null?"":(stock[p.id].price/100).toFixed(2),
+  networking.forEach((p,i)=>setPrice(dir,actor,{product:masters[i+displays.length].id,variant:"",unit:stock[p.id].price==null?"":(stock[p.id].price/100).toFixed(2),
     revision:"0",available:String(stock[p.id].physical),published:"1",expires:""}))
+  if(catalogue) {
+    // The 24-inch model deliberately has no price row at all.
+    for(const p of displays.filter(d=>d.model_number!=="24B2")){
+      const available=p.model_number==="Q27G"
+      setPrice(dir,actor,{product:p.id,variant:"",unit:available?"1280.00":"1799.00",revision:"0",
+        available:available?"7":"0",published:"1",expires:"",copy:p.chinese})
+    }
+  }
   for (const asset of ["website","waqia/assets"])
     cpSync(base+"public/"+asset, shop+"public/"+asset,{recursive:true})
-  await mailbox()
+  await mailbox(catalogue)
 }
 const children=[]
 function launch(dir,port,extra){
@@ -167,7 +187,7 @@ function launch(dir,port,extra){
 }
 server.listen(mockPort,"127.0.0.1",()=>{
   launch(base,appPort,{NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY:appKey,SUPABASE_SECRET_KEY:appKey})
-  if(enabled)launch(shop,46302,{SEN_CUSTOMER_EMAIL_CODE_KEY:secret(),SEN_CUSTOMER_PIN_KEY:secret(),SEN_CUSTOMER_EMAIL_FROM:"local@example.test",
-    SEN_CUSTOMER_EMAIL_SMTP_HOST:"127.0.0.1",SEN_CUSTOMER_EMAIL_SMTP_PORT:"46303"})
-  console.log("SEN Admin",start,"Waqia",enabled?"http://127.0.0.1:46302/":"disabled")
+  if(enabled)launch(shop,catalogue?46322:46302,{SEN_CUSTOMER_EMAIL_CODE_KEY:secret(),SEN_CUSTOMER_PIN_KEY:secret(),SEN_CUSTOMER_EMAIL_FROM:"local@example.test",
+    SEN_CUSTOMER_EMAIL_SMTP_HOST:"127.0.0.1",SEN_CUSTOMER_EMAIL_SMTP_PORT:catalogue?"46323":"46303"})
+  console.log("SEN Admin",start,"Waqia",catalogue?"http://127.0.0.1:46322/":enabled?"http://127.0.0.1:46302/":"disabled")
 })

@@ -9,9 +9,9 @@ import { addressAllowed } from "@/lib/waqia/runtime.mjs";
 
 export async function POST(req) {
   if(!allowed(req)) return new Response(null,{status:403});
-  const {dir,session,challenge,lang,profile,origin,live}=await context();
+  const {dir,session,challenge,lang,profile,origin,live,catalogue}=await context();
   const values=new URLSearchParams(await req.text());
-  if([...values.keys()].some(k=>!["email","op","pin","next","item"].includes(k)||values.getAll(k).length!==1))
+  if([...values.keys()].some(k=>!["email","op","pin","next","item",...(catalogue?["order"]:[])].includes(k)||values.getAll(k).length!==1))
     return new Response(null,{status:400});
   const form=Object.fromEntries(values);
   const next=["/quote","/cart"].includes(form.next)?form.next:"/account";
@@ -21,6 +21,7 @@ export async function POST(req) {
     if(error) url.searchParams.set("error",error);
     if(next!=="/account" && path==="/login") url.searchParams.set("next",next);
     if(next==="/quote" && form.item) url.searchParams.set("item",form.item.slice(0,1024));
+    if(catalogue&&next==="/quote"&&form.order&&/^[-a-f0-9]{36}$/i.test(form.order))url.searchParams.set("order",form.order);
     const r=NextResponse.redirect(url,303);
     r.headers.set("Cache-Control","private, no-store");
     return r;
