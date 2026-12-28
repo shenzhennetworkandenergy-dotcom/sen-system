@@ -1,4 +1,5 @@
 import { NextResponse, type NextRequest } from "next/server";
+import { centralOrigin, customerPath } from "@/lib/customers/shenzhen-scope";
 import { createServerClient } from "@supabase/ssr";
 import { ACCOUNTS_REQUEST_PATH, accountsHost, isAccountsRoute } from "@/lib/murshida-manzil/accounts-routing";
 import { propertiesCookieHeader } from "@/lib/murshida-manzil/properties-access";
@@ -33,6 +34,11 @@ async function refreshSenSession(request: NextRequest, incoming: Headers) {
 
 export async function proxy(request: NextRequest) {
   const incoming = new Headers(request.headers);
+  const route = request.nextUrl.pathname;
+  if ((route === customerPath || route.startsWith(customerPath + "/")) &&
+      !centralOrigin(incoming.get("host"), process.env)) {
+    return new NextResponse("Not found", { status: 404, headers: { "Cache-Control": "private, no-store" } });
+  }
   incoming.delete(ACCOUNTS_REQUEST_PATH);
   const host = incoming.get("host")?.split(":")[0].toLowerCase();
   if (host === "shenzhenwaqia.sen.com.bd") {
