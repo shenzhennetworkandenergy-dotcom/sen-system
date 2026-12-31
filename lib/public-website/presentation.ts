@@ -1,7 +1,10 @@
+import { automationPages, type StorePage } from "./automation.ts";
 export type WebsiteLanguage = "en" | "bn";
 export type MenuItem = { en: string; bn: string; href: string; hidden: boolean };
 export type CategoryDisplay = { en?: string; bn?: string; image?: string };
 export type WebsitePresentation = {
+  wallpaper?: string;
+  pages?: StorePage[];
   logo?: string;
   background?: string;
   globe?: string;
@@ -13,6 +16,7 @@ export type WebsitePresentation = {
 export const websiteAssets = {
   automation: [
     { key: "background", label: "Automation banner", fallback: "/website/automation.webp", ratio: "wide" },
+    { key: "wallpaper", label: "Page background", fallback: "", ratio: "source" },
     { key: "logo", label: "Automation logo", fallback: "/website/automation.svg", ratio: "logo" },
   ],
   home: [
@@ -103,7 +107,8 @@ export function readWebsitePresentation(page: string, values: Record<string, unk
     translations[name] = cleanText(input?.[name], 1800) || fallback;
   }
   if (page === "automation") return {
-    translations,
+    translations, pages: automationPages(values.pages) ?? [],
+    ...(isWebsiteImage(values.wallpaper) ? { wallpaper: values.wallpaper } : {}),
     ...(isWebsiteImage(values.logo) ? { logo: values.logo } : {}),
     ...(isWebsiteImage(values.background) ? { background: values.background } : {}),
   };
@@ -139,5 +144,5 @@ export function localizeWebsiteContent<T extends WebsitePresentation>(content: T
 }
 
 export function referencedWebsiteImages(content: WebsitePresentation) {
-  return [content.background, content.globe, content.logo, ...Object.values(content.categories ?? {}).map((category) => category.image)];
+  return [content.wallpaper, content.background, content.globe, content.logo, ...Object.values(content.categories ?? {}).map((category) => category.image)];
 }
