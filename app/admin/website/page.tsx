@@ -1,3 +1,4 @@
+import { AutomationEditor } from "./automation-editor";
 import type { Metadata } from "next";
 import Image from "next/image";
 import Link from "next/link";
@@ -68,8 +69,8 @@ export default async function WebsiteControlPage({
         <div className="grid gap-4 xl:grid-cols-[minmax(0,1fr)_19rem]">
           <form key={`${page}-${row.revision}`} action={updateWebsiteAction.bind(null, page, "save")} className="space-y-4">
             <input type="hidden" name="revision" value={row.revision} />
-            {page === "automation" && <p className={card}>Products, images, prices and stock come exclusively from the published Industrial Automation catalogue. Edit those in Products. Save a draft here, then publish to change the storefront.</p>}
-            {getWebsiteSections(page).map(({ title, fields }) => (
+            {page === "automation" && <AutomationEditor content={readWebsiteContent("automation",row.draft)} />}
+            {page !== "automation" && getWebsiteSections(page).map(({ title, fields }) => (
               <section key={title} className={card}>
                 <h2 className="text-base font-bold text-slate-950">{title}</h2>
                 <div className="mt-4 grid gap-4 sm:grid-cols-2">
@@ -83,7 +84,7 @@ export default async function WebsiteControlPage({
                               className: fieldClass, required: !bn, maxLength, lang: bn ? "bn" : "en" };
                             return <label key={String(bn)}>
                               <span className="text-sm font-semibold text-slate-800">{label}{translated ? (bn ? " · বাংলা" : " · EN") : ""}</span>
-                              {name === "storeStatus" ? <select name={name} defaultValue={props.defaultValue} className={fieldClass}><option value="open">Open</option><option value="paused">Paused</option></select> : maxLength > 300 ? <textarea {...props} rows={3} /> :
+                              {maxLength > 300 ? <textarea {...props} rows={3} /> :
                                 <input {...props} type={name === "email" ? "email" : name === "phone" ? "tel" : "text"} />}
                             </label>;
                           })}
@@ -94,7 +95,7 @@ export default async function WebsiteControlPage({
                 </div>
               </section>
             ))}
-            {(page === "home" || page === "header" || page === "automation") && <section className={card}>
+            {(page === "home" || page === "header") && <section className={card}>
               <h2 className="text-base font-bold">Website images</h2>
               <p className="mt-1 text-sm text-slate-600">JPG, PNG or WebP, up to 4 MB per upload. Website copies are optimized to 300 KB or less.</p>
               {websiteAssets[page].map(({ key, label, fallback, ratio }) => <div key={key} className="mt-4 flex flex-wrap items-center gap-4 border-t border-slate-200 pt-4">
@@ -138,7 +139,7 @@ export default async function WebsiteControlPage({
             </section>}
             <SubmitButton>Save draft</SubmitButton>
           </form>
-          <aside className={`${card} order-first h-fit space-y-4 xl:order-none`} aria-label="Publishing controls">
+          <aside className={`${card} order-first h-fit space-y-4 xl:order-none ${page==="automation"?"xl:sticky xl:top-5":""}`} aria-label="Publishing controls">
             <div>
               <h2 className="text-base font-bold text-slate-950">{websiteLabels[page]}</h2>
               <p className={`mt-1.5 w-fit rounded-full px-2.5 py-1 text-xs font-semibold ${hasChanges ? "bg-amber-100 text-amber-950" : "bg-slate-100 text-slate-700"}`}>{status}</p>

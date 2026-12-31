@@ -1,5 +1,6 @@
 "use server";
 
+import { automationPages } from "@/lib/public-website/automation";
 import { randomUUID } from "node:crypto";
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
@@ -72,6 +73,11 @@ export async function updateWebsiteAction(page: WebsitePage, intent: "save" | "p
         if (error) throw new Error(`${label} could not be uploaded. Try again.`);
         uploaded.push(path);
         return path;
+      }
+      if (page === "automation") {
+        const pages = automationPages(JSON.parse(String(form.get("pages") ?? "null")));
+        if (!pages) throw new Error("Use a unique page address and complete the title and text for every page.");
+        draft.pages = pages;
       }
       if (page === "header") {
         const raw: unknown = JSON.parse(String(form.get("menu") ?? "null"));

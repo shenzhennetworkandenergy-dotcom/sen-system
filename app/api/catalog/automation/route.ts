@@ -1,3 +1,4 @@
+import { publicAutomation } from "@/lib/public-website/automation";
 import { getBusinessCategory } from "@/lib/catalog/business-categories";
 import { publicStockCount } from "@/lib/catalog/product-display";
 import { garmentsFeedPageSize as pageSize, getPublicProducts } from "@/lib/catalog/products";
@@ -18,9 +19,9 @@ export async function GET(request: Request) {
     const { data, error } = await createSupabaseAdminClient().from("public_website_pages")
       .select("published").eq("page", "automation").single();
     if (error || !data?.published) throw new Error("Store settings unavailable");
-    const site = readWebsiteContent("automation", data.published);
+    const site = publicAutomation(readWebsiteContent("automation", data.published));
     if (site.storeStatus !== "open") {
-      return Response.json({ category: slug, site, items: [], nextCursor: null }, { headers });
+      return Response.json({ category: slug, site: { storeStatus: "paused" }, items: [], nextCursor: null }, { headers });
     }
     const category = await getBusinessCategory(slug, { includeFields: false });
     const rows = category ? await getPublicProducts({ category: category.id, afterSlug: after, excludeArchived: true }) : [];

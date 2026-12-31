@@ -1,3 +1,4 @@
+import { automationSections, optionalContacts, validAutomationField } from "./automation.ts";
 import { readWebsitePresentation, safeWebsiteHref, type WebsitePresentation } from "./presentation.ts";
 export { isWebsiteImage, safeWebsiteHref } from "./presentation.ts";
 
@@ -15,28 +16,7 @@ type Field = readonly [name: string, label: string, defaultValue: string, maxLen
 type Section = { title: string; fields: readonly Field[] };
 
 export const websiteSections = {
-  automation: [
-    { title: "SEN Automation · Storefront", fields: [
-      ["storeStatus", "Store status", "open", 8],
-      ["delivery", "Delivery notice", "সারা বাংলাদেশে ডেলিভারি", 72],
-      ["eyebrow", "Banner label", "INDUSTRIAL AUTOMATION", 48],
-      ["title", "Heading · line 1", "কারখানার জন্য", 40],
-      ["secondLine", "Heading · line 2", "সঠিক", 24],
-      ["titleAccent", "Highlighted words", "যন্ত্রাংশ", 30],
-      ["description", "Banner introduction", "মডেল মিলিয়ে পণ্য কিনুন অথবা নিজের প্রতিষ্ঠানের নামে মুহূর্তেই কোটেশন তৈরি করুন।", 240],
-      ["browseLabel", "Browse button", "পণ্য দেখুন", 30],
-      ["quoteLabel", "Quotation button", "কোটেশন তৈরি করুন", 36],
-    ] },
-    { title: "Catalogue and assistance", fields: [
-      ["searchLabel", "Search prompt", "পণ্যের নাম, মডেল বা পার্ট নম্বর খুঁজুন", 90],
-      ["brandsLabel", "Brand heading", "ব্র্যান্ড অনুযায়ী খুঁজুন", 60],
-      ["productsLabel", "Catalogue heading", "অটোমেশন পণ্য", 60],
-      ["helpTitle", "Help heading", "আপনার মডেলটি খুঁজে পাচ্ছেন না?", 100],
-      ["helpText", "Help text", "পার্ট নম্বর বা চাহিদার তালিকা দিয়ে দর জানতে পারবেন।", 250],
-      ["helpLabel", "Help button", "দর জানতে চাই", 36],
-      ["footer", "Footer", "automation.sen.com.bd", 90],
-    ] },
-  ],
+  automation: automationSections,
   home: [
     { title: "Homepage banner", fields: [
       ["title", "Main headline", "Global Trade &"],
@@ -145,6 +125,7 @@ export function readWebsiteContent<P extends WebsitePage>(page: P, input: unknow
   for (const { fields } of getWebsiteSections(page)) {
     for (const [name, , , limit] of fields) {
       const value = values[name];
+      if (page === "automation" && typeof value === "string" && !validAutomationField(name,value)) continue;
       if (validField(name, value, limit)) (content as Record<string, string>)[name] = value;
     }
   }
@@ -158,7 +139,11 @@ export function parseWebsiteForm(page: WebsitePage, form: FormData) {
     for (const [name, label, , limit = 180] of fields) {
       const raw = form.get(name);
       const value = typeof raw === "string" ? raw.trim() : raw;
-      if (!validField(name, value, limit)) {
+      if (page === "automation" && optionalContacts.has(name) && value === "") {
+        content[name] = "";
+        continue;
+      }
+      if (!validField(name, value, limit) || (page === "automation" && !validAutomationField(name,value))) {
         return { error: `Enter a valid ${label.toLowerCase()} (up to ${limit} characters).` } as const;
       }
       content[name] = value;
