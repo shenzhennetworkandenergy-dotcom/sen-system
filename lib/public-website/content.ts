@@ -1,11 +1,11 @@
 import { readWebsitePresentation, safeWebsiteHref, type WebsitePresentation } from "./presentation.ts";
 export { isWebsiteImage, safeWebsiteHref } from "./presentation.ts";
 
-export const websitePages = ["home", "header", "about", "network", "contact"] as const;
+export const websitePages = ["home", "header", "about", "network", "contact", "automation"] as const;
 export type WebsitePage = typeof websitePages[number];
 
-export const websitePaths = { home: "/", header: "/", about: "/about", network: "/global-network", contact: "/contact" } as const;
-export const websiteLabels = { home: "Home", header: "Header & menu", about: "About us", network: "Global network", contact: "Contact us" } as const;
+export const websitePaths = { home: "/", header: "/", about: "/about", network: "/global-network", contact: "/contact", automation: "https://automation.sen.com.bd" } as const;
+export const websiteLabels = { home: "Home", header: "Header & menu", about: "About us", network: "Global network", contact: "Contact us", automation: "automation.sen.com.bd" } as const;
 
 export function isWebsitePage(value: unknown): value is WebsitePage {
   return websitePages.some((page) => page === value);
@@ -15,6 +15,28 @@ type Field = readonly [name: string, label: string, defaultValue: string, maxLen
 type Section = { title: string; fields: readonly Field[] };
 
 export const websiteSections = {
+  automation: [
+    { title: "SEN Automation · Storefront", fields: [
+      ["storeStatus", "Store status", "open", 8],
+      ["delivery", "Delivery notice", "সারা বাংলাদেশে ডেলিভারি", 72],
+      ["eyebrow", "Banner label", "INDUSTRIAL AUTOMATION", 48],
+      ["title", "Heading · line 1", "কারখানার জন্য", 40],
+      ["secondLine", "Heading · line 2", "সঠিক", 24],
+      ["titleAccent", "Highlighted words", "যন্ত্রাংশ", 30],
+      ["description", "Banner introduction", "মডেল মিলিয়ে পণ্য কিনুন অথবা নিজের প্রতিষ্ঠানের নামে মুহূর্তেই কোটেশন তৈরি করুন।", 240],
+      ["browseLabel", "Browse button", "পণ্য দেখুন", 30],
+      ["quoteLabel", "Quotation button", "কোটেশন তৈরি করুন", 36],
+    ] },
+    { title: "Catalogue and assistance", fields: [
+      ["searchLabel", "Search prompt", "পণ্যের নাম, মডেল বা পার্ট নম্বর খুঁজুন", 90],
+      ["brandsLabel", "Brand heading", "ব্র্যান্ড অনুযায়ী খুঁজুন", 60],
+      ["productsLabel", "Catalogue heading", "অটোমেশন পণ্য", 60],
+      ["helpTitle", "Help heading", "আপনার মডেলটি খুঁজে পাচ্ছেন না?", 100],
+      ["helpText", "Help text", "পার্ট নম্বর বা চাহিদার তালিকা দিয়ে দর জানতে পারবেন।", 250],
+      ["helpLabel", "Help button", "দর জানতে চাই", 36],
+      ["footer", "Footer", "automation.sen.com.bd", 90],
+    ] },
+  ],
   home: [
     { title: "Homepage banner", fields: [
       ["title", "Main headline", "Global Trade &"],
@@ -108,6 +130,7 @@ export function websitePhoneHref(text: string) {
 
 function validField(name: string, value: unknown, maxLength = 180): value is string {
   if (typeof value !== "string" || !value.trim() || value.length > maxLength) return false;
+  if (name === "storeStatus") return value === "open" || value === "paused";
   if (name === "email") return /^[a-z\d._%+-]+@[a-z\d.-]+\.[a-z]{2,}$/i.test(value);
   if (name === "phone") return /^\+?[\d ()-]+$/.test(value) && /^tel:\+?\d{7,15}$/.test(websitePhoneHref(value));
   if (name === "productsHref") return safeWebsiteHref(value);

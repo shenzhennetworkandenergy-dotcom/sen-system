@@ -11,6 +11,10 @@ export type WebsitePresentation = {
 };
 
 export const websiteAssets = {
+  automation: [
+    { key: "background", label: "Automation banner", fallback: "/website/automation.webp", ratio: "wide" },
+    { key: "logo", label: "Automation logo", fallback: "/website/automation.svg", ratio: "logo" },
+  ],
   home: [
     { key: "background", label: "Homepage background", fallback: "/website/skyline.webp", ratio: "wide" },
     { key: "globe", label: "Earth texture", fallback: "/website/earth.webp", ratio: "globe" },
@@ -98,6 +102,11 @@ export function readWebsitePresentation(page: string, values: Record<string, unk
   for (const [name, fallback] of Object.entries(bengaliDefaults[page] ?? {})) {
     translations[name] = cleanText(input?.[name], 1800) || fallback;
   }
+  if (page === "automation") return {
+    translations,
+    ...(isWebsiteImage(values.logo) ? { logo: values.logo } : {}),
+    ...(isWebsiteImage(values.background) ? { background: values.background } : {}),
+  };
   if (page === "header") {
     const menu = Array.isArray(values.menu)
       ? values.menu.slice(0, 30).map(parseMenuItem).filter((item): item is MenuItem => Boolean(item))
