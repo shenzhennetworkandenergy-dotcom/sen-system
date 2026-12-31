@@ -13,10 +13,10 @@ export async function GET(request: Request, { params }: { params: Promise<{ imag
   if (draft) {
     const { profile, supabase } = await getCurrentProfile();
     if (profile?.role !== "admin" || profile.status !== "active" || profile.archived_at) return notFound();
-    const { data } = await supabase.from("public_website_pages").select("page,draft").in("page", ["home", "header"]);
-    if (!data?.some((row) => referencedWebsiteImages(readWebsiteContent(row.page === "home" ? "home" : "header", row.draft)).includes(image))) return notFound();
+    const { data } = await supabase.from("public_website_pages").select("page,draft").in("page", ["home", "header", "automation"]);
+    if (!data?.some((row) => referencedWebsiteImages(readWebsiteContent(row.page === "automation" ? "automation" : row.page === "home" ? "home" : "header", row.draft)).includes(image))) return notFound();
   } else {
-    const published = await Promise.all([getPublishedWebsiteContent("home"), getPublishedWebsiteContent("header")]);
+    const published = await Promise.all([getPublishedWebsiteContent("home"), getPublishedWebsiteContent("header"), getPublishedWebsiteContent("automation")]);
     if (!published.some((content) => referencedWebsiteImages(content).includes(image))) return notFound();
   }
 

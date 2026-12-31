@@ -23,7 +23,7 @@ const staticImages: Record<string, string> = {
 };
 
 export const garmentsFeedPageSize = 50;
-export type CatalogueParams = { q?: string; category?: string; sort?: string; afterSlug?: string | null };
+export type CatalogueParams = { q?: string; category?: string; sort?: string; afterSlug?: string | null; excludeArchived?: boolean };
 
 function linkedBusinessCategory(value: unknown) {
   const row = (Array.isArray(value) ? value[0] : value) as
@@ -43,13 +43,14 @@ async function signedMediaMap(paths: string[]) {
 
 export async function getPublicProducts(params: CatalogueParams = {}) {
   const db = createSupabaseAdminClient();
-  let query = db.from("products").select("id,name,slug,sku,short_description,regular_price,sale_price,currency,sen_business_category,business_category_id,business_categories!products_business_category_id_fkey(id,name,slug,description,tagline,theme_color,icon,image_path,is_active,sort_order,archived_at),brand_id,featured,stock_status,updated_at").eq("status", "active").eq("public_catalogue_visible", true);
+  let query = db.from("products").select("id,name,slug,sku,model_number,product_type,short_description,regular_price,sale_price,currency,sen_business_category,business_category_id,business_categories!products_business_category_id_fkey(id,name,slug,description,tagline,theme_color,icon,image_path,is_active,sort_order,archived_at),brand_id,featured,stock_status,updated_at").eq("status", "active").eq("public_catalogue_visible", true);
   if (params.q?.trim()) {
     const filter = publicProductSearchFilter(params.q);
     if (!filter) return [];
     query = query.or(filter);
   }
   if (params.category) query = query.eq("business_category_id", params.category);
+  if (params.excludeArchived) query = query.is("archived_at", null);
   const paged = params.afterSlug !== undefined;
   if (paged) {
     if (params.afterSlug) query = query.gt("slug", params.afterSlug);

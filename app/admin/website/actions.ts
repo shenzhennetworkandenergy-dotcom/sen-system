@@ -80,7 +80,7 @@ export async function updateWebsiteAction(page: WebsitePage, intent: "save" | "p
         if (menu.some((item) => item === null)) throw new Error("Each menu tab needs an English label and a valid public path such as /about.");
         draft.menu = menu.filter((item) => item !== null);
       }
-      if (page === "home" || page === "header") {
+      if (page === "home" || page === "header" || page === "automation") {
         for (const { key, label, ratio } of websiteAssets[page]) {
           const image = await saveImage(key, label, ratio, old[key]);
           if (image) draft[key] = image;
@@ -129,7 +129,7 @@ export async function updateWebsiteAction(page: WebsitePage, intent: "save" | "p
 
   if (intent !== "save") {
     if (page === "header") revalidatePath("/", "layout");
-    else revalidatePath(websitePaths[page]);
+    else revalidatePath(page === "automation" ? "/api/catalog/automation" : websitePaths[page]);
   }
   result(page, "success", {
     save: "Draft saved. Open the draft preview to review it.",
