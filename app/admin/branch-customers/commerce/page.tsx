@@ -1,4 +1,14 @@
 import Link from "next/link";
+import Image from "next/image";
+import { usdOfficeEnabled } from "@/lib/waqia-usd/office-access";
+import { uuid } from "@/lib/customers/shenzhen-scope";
+import { publicHost } from "@/lib/waqia/runtime.mjs";
+
+function productPage(key: string) {
+  const [product, variant] = key.split(":");
+  const id = variant || product;
+  return uuid.test(id) ? "https://" + publicHost + "/products/" + id + "?lang=en" : "";
+}
 import { notFound } from "next/navigation";
 import {
   catalogue,
@@ -30,14 +40,24 @@ function date(iso: string) {
 }
 function Document({ doc, local }: { doc: Doc; local: boolean }) {
   const { issuer: company, buyer, lines, discount, expires, delivery, payment } = doc.data;
+  const seller = doc.kind === "quote" ? doc.data.quotationCompany : undefined;
   const label = doc.kind === "quote" ? "Quotation" : doc.invoice ? "Sales invoice" : "Sales order";
   return (
     <article className={s.paper}>
       <div className={s.letter}>
         <div>
-          <span className={s.mark} aria-hidden="true" />
-          <h2>{company.name || "Shenzhen office"}</h2>
-          <p>{company.address}</p>
+          {seller ? (
+            <Image unoptimized src="/waqia-usd/store/waqia-company.svg" width={184} height={36} alt="WAQIA" />
+          ) : (
+            <span className={s.mark} aria-hidden="true" />
+          )}
+          <h2>{seller?.company || company.name || "Shenzhen office"}</h2>
+          <p>{seller?.address || company.address}</p>
+          {seller && (
+            <p>
+              {seller.email} · {seller.phone}
+            </p>
+          )}
         </div>
         <div>
           <small>
@@ -78,6 +98,11 @@ function Document({ doc, local }: { doc: Doc; local: boolean }) {
               <td>
                 <strong>{l.name}</strong>
                 <small>{l.sku}</small>
+                {doc.kind === "quote" && productPage(l.key) && (
+                  <a className={s.productLink} href={productPage(l.key)} target="_blank" rel="noreferrer">
+                    View Product ↗
+                  </a>
+                )}
               </td>
               <td>{l.quantity}</td>
               <td>{fmt(l.unit)}</td>
@@ -128,6 +153,23 @@ function Document({ doc, local }: { doc: Doc; local: boolean }) {
           </div>
         )}
       </div>
+      {seller && (
+        <section className={s.sign}>
+          <b>Authorized Signature</b>
+          {seller.signature && (
+            // eslint-disable-next-line @next/next/no-img-element -- private inline signature, never put data URLs in image diagnostics
+            <img
+              alt="Sales manager signature"
+              width={170}
+              height={52}
+              style={{ height: "auto" }}
+              src={seller.signature}
+            />
+          )}
+          <strong>{seller.name}</strong>
+          <small>Manager Sales</small>
+        </section>
+      )}
     </article>
   );
 }
@@ -219,11 +261,13 @@ async function Content({ ctx, q }: { ctx: Awaited<ReturnType<typeof office>>; q:
           {doc.total === null && (
             <p className={s.warn}>Current prices needed. Update RMB pricing, then edit and save the draft.</p>
           )}
-          {doc.status === "draft" && (!doc.data.issuer.name || !doc.data.issuer.address) && (
-            <p className={s.warn}>
-              Complete <a href={desk + "?settings=1"}>Document settings</a>, then edit and save the draft.
-            </p>
-          )}
+          {doc.status === "draft" &&
+            !doc.data.quotationCompany &&
+            (!doc.data.issuer.name || !doc.data.issuer.address) && (
+              <p className={s.warn}>
+                Complete <a href={desk + "?settings=1"}>Document settings</a>, then edit and save the draft.
+              </p>
+            )}
         </div>
         <Actions doc={doc} />
         <Document doc={doc} local={ctx.local} />
@@ -282,6 +326,7 @@ export default async function Commerce({ searchParams }: { searchParams: Promise
             <a href="/admin">← SEN Admin</a>
             <a href="/admin/branch-customers">Shenzhen Customers</a>
             <a href="/admin/branch-customers/prices">RMB pricing</a>
+            {usdOfficeEnabled() && <a href="/admin/waqia-usd/quotations">Create USD Quotation</a>}
             <a href={desk + "?settings=1"}>Document settings</a>
           </nav>
           <div className={s.row}>

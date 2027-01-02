@@ -2,7 +2,7 @@ import "server-only";
 import { createSupabaseAdminClient } from "@/lib/supabase/admin";
 import { catalogue } from "./catalog.mjs";
 import { connected, workspace } from "../waqia/runtime.mjs";
-import { readUsdPrices } from "./price-book.mjs";
+import { readUsdPrices, publicContact } from "./price-book.mjs";
 
 export type Database = ReturnType<typeof createSupabaseAdminClient>;
 const fields = "slug,status,public_catalogue_visible,archived_at,business_category_id,category:business_categories!products_business_category_id_fkey(slug,is_active,archived_at)";
@@ -26,7 +26,10 @@ export async function loadCatalogue(db: Database) {
     if (typeof last !== "string" || !last || last === cursor) throw new Error("Invalid catalogue cursor");
     cursor = last;
   }
-  return catalogue(rows, connected(process.env) ? readUsdPrices(workspace()) : new Map());
+  if (!connected(process.env)) return catalogue(rows);
+  const dir=workspace();
+  const result=catalogue(rows,readUsdPrices(dir));
+  return {...result,contact:publicContact(dir) ?? result.contact};
 }
 
 export async function photoProduct(db: Database, slug: string) {

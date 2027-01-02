@@ -200,6 +200,12 @@ export function Editor({ products, customers, kind, customer, date, doc, copy }:
       c.key === who ||
       [c.name, c.company, c.phone, c.email].join(" ").toLowerCase().includes(filter.toLowerCase()),
   );
+  if (kind === "quote")
+    available.sort(
+      (a, b) =>
+        (a.company || a.name).localeCompare(b.company || b.name, "en", { sensitivity: "base" }) ||
+        a.name.localeCompare(b.name, "en"),
+    );
   const byKey = new Map(products.map((p) => [keyOf(p), p]));
   const used = new Set(rows.map((l) => l.key));
   const matches = products.filter(
@@ -207,6 +213,11 @@ export function Editor({ products, customers, kind, customer, date, doc, copy }:
       [p.sku, p.name, p.model].join(" ").toLowerCase().includes(search.trim().toLowerCase()) &&
       !used.has(keyOf(p)),
   );
+  if (kind === "quote")
+    matches.sort(
+      (a, b) =>
+        a.name.localeCompare(b.name, "en", { sensitivity: "base" }) || a.sku.localeCompare(b.sku, "en"),
+    );
   const lines = rows.map((r) => ({ ...r, product: byKey.get(r.key) }));
   const missing = lines.filter((l) => !l.product?.unit).length;
   const total = lines.reduce((v, l) => v + (l.product?.unit ?? 0) * Number(l.quantity), 0);
@@ -295,7 +306,7 @@ export function Editor({ products, customers, kind, customer, date, doc, copy }:
                   onChange={(e) => setSearch(e.target.value)}
                 />
                 <div className={s.picker}>
-                  {matches.slice(0, search ? 30 : 4).map((p) => (
+                  {(quote ? matches : matches.slice(0, search ? 30 : 4)).map((p) => (
                     <button
                       type="button"
                       key={keyOf(p)}

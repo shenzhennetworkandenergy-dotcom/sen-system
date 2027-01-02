@@ -259,7 +259,13 @@ function move(
   }
 }
 
-export function execute(ctx: Office, input: Command, products: Product[] = [], copy?: Copy) {
+export function execute(
+  ctx: Office,
+  input: Command,
+  products: Product[] = [],
+  copy?: Copy,
+  quotationCompany?: Snapshot["quotationCompany"],
+) {
   check(
     input &&
       typeof input.request === "string" &&
@@ -307,6 +313,10 @@ export function execute(ctx: Office, input: Command, products: Product[] = [], c
       check(buyer, "missing");
       if (doc) check(!input.original);
       const { data, total } = draft(input, buyer, rows(), getIssuer(db).info, copy);
+      if (input.kind === "quote" && quotationCompany) {
+        const { company, address, email, phone, name, signature } = quotationCompany;
+        data.quotationCompany = { company, address, email, phone, name, signature };
+      }
       if (!doc) return finish(insert(db, input.kind!, data, total, now, input.original || null));
       data.origin = doc.data.origin;
       db.prepare("UPDATE sz_documents SET snapshot=?,total=?,revision=revision+1,updated=? WHERE id=?").run(
@@ -349,7 +359,12 @@ export function execute(ctx: Office, input: Command, products: Product[] = [], c
       return finish(doc.id);
     }
     check(doc.total !== null && doc.total > 0, "price");
-    check(doc.data.issuer.name && doc.data.issuer.address, "issuer");
+    const quoteSeller = doc.kind === "quote" && doc.data.quotationCompany;
+    check(
+      (quoteSeller && quoteSeller.company && quoteSeller.address) ||
+        (doc.data.issuer.name && doc.data.issuer.address),
+      "issuer",
+    );
     const latest = rows();
     for (const line of doc.data.lines) {
       const p = latest.get(line.key);
@@ -364,7 +379,11 @@ export function execute(ctx: Office, input: Command, products: Product[] = [], c
     let sale = doc;
     if (input.op === "convert") {
       check(doc.kind === "quote" && doc.status === "accepted", "stale");
-      const id = insert(db, "sale", doc.data, doc.total, now, doc.original, doc.id);
+      // Keep the existing invoice identity and bank details. The signature is for the quote only.
+      check(doc.data.issuer.name && doc.data.issuer.address, "issuer");
+      const saleData = { ...doc.data };
+      delete saleData.quotationCompany;
+      const id = insert(db, "sale", saleData, doc.total, now, doc.original, doc.id);
       update(doc.id, "converted", null);
       sale = getDoc(db, id);
     } else check(input.op === "confirm" && doc.kind === "sale" && doc.status === "draft", "stale");

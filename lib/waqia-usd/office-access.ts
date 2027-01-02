@@ -4,6 +4,7 @@ import { shenzhenContext } from "@/lib/customers/shenzhen-server";
 import { connected, workspace } from "@/lib/waqia/runtime.mjs";
 import { activeProducts } from "@/lib/waqia/central";
 import { readUsdPrices } from "./price-book.mjs";
+import { productKey } from "./catalog.mjs";
 import type { Product } from "./office-model";
 
 export const usdOfficeEnabled = () =>
@@ -28,11 +29,16 @@ export async function pricedProducts(directory: string): Promise<Product[]> {
           id: p.id,
           product: p.product,
           sku: p.sku,
+          slug: productKey(p.slug) ? p.slug : "",
+          model: p.model,
           name: p.name,
           cents: entry.cents,
           revision: entry.revision,
         },
       ];
     })
-    .sort((a, b) => a.name.localeCompare(b.name, "en"));
+    .sort(
+      (a, b) =>
+        a.name.localeCompare(b.name, "en", { sensitivity: "base" }) || a.sku.localeCompare(b.sku, "en"),
+    );
 }

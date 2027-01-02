@@ -1,7 +1,7 @@
 import { closeSync, openSync, existsSync } from "node:fs";
 import { pathToFileURL } from "node:url";
 import { usdOfficeFile } from "../lib/customers/shenzhen-db.mjs";
-import { readUsdPrices } from "../lib/waqia-usd/price-book.mjs";
+import { readUsdPrices, attachUsd } from "../lib/waqia-usd/price-book.mjs";
 import { portalDirectory } from "../lib/waqia/runtime.mjs";
 
 // An independent register, provisioned once, never created by an HTTP request.
@@ -41,6 +41,20 @@ export function migrateUsdOffice(dir) {
       throw Error("Unknown USD office register");
     db.prepare("SELECT id,revision FROM customers LIMIT 1").get();
     db.prepare("SELECT seq,snapshot FROM quotations LIMIT 1").get();
+    // Additive and repeatable, including registers already issued by the first release.
+    attachUsd(db,dir);
+    db.exec(`BEGIN IMMEDIATE;
+      CREATE TABLE IF NOT EXISTS usd.public_contact (
+        id INTEGER PRIMARY KEY CHECK(id=1), address TEXT NOT NULL, email TEXT NOT NULL, phone TEXT NOT NULL
+      ) STRICT;
+      CREATE TABLE IF NOT EXISTS usd_company (
+        id INTEGER PRIMARY KEY CHECK(id=1), address TEXT NOT NULL, email TEXT NOT NULL,
+        phone TEXT NOT NULL, manager TEXT NOT NULL, revision INTEGER NOT NULL, actor TEXT NOT NULL
+      ) STRICT;
+      CREATE TABLE IF NOT EXISTS usd_signatures (
+        manager TEXT PRIMARY KEY, image TEXT NOT NULL, actor TEXT NOT NULL
+      ) STRICT;
+      COMMIT;`);
   } finally {
     db.close();
   }

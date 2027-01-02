@@ -23,7 +23,7 @@ const {createServerClient}=createRequire(base+"package.json")("@supabase/ssr")
 for(const dir of [base,base+"tools/waqia-connected/"])for(const name of [".env",".env.local",".env.development",".env.development.local"]){
   if(existsSync(dir+name))throw Error("Use a worktree without environment files.")
 }
-const commerce=process.argv[3]==="--commerce"
+const commerce=process.argv[3]==="--commerce" || process.argv[3]==="--usd-office"
 const enabled=process.argv[3]!=="--off"
 const usdOffice=process.argv[3]==="--usd-office"
 const catalogue=process.argv[3]==="--catalogue" || usdOffice
@@ -41,6 +41,11 @@ const users=["Central Admin","Second Admin","Employee","Han Wei 韩伟","Archive
   archived_at:i===4?new Date().toISOString():null,avatar_path:null,avatar_emoji:"S",avatar_kind:"emoji",
 }))
 Object.assign(users[3],{phone:"+86 138 0000 0003",email:"han.wei@example.test",company_name:"Futian Link · Demo",country_code:"CN"})
+if(usdOffice){
+  users[2].full_name="Alex Morgan (Sample)"
+  users.push({...users[2],id:randomUUID(),full_name:"Second Manager (Sample)",email:"other@example.test"})
+}
+const officePhotos=new Map([[sample,"195.jpg"],["00000001-aaaa-4abc-9abc-000000000167","2402.webp"]])
 const sessions=new Map()
 const encode=o=>Buffer.from(JSON.stringify(o)).toString("base64url")
 function localSession(person){
@@ -89,6 +94,11 @@ async function serve(req,res){
   }
   if(url.pathname==="/auth/v1/user"&&req.method==="GET")return person?json(session.user):end(401)
   if(url.pathname==="/auth/v1/logout"&&req.method==="POST"){sessions.delete(token);return end(204)}
+  if(usdOffice && req.method==="GET")for(const [id,file] of officePhotos){
+    const path=base+"tools/waqia-usd/local-data/photos/"+file
+    if(url.pathname==="/storage/v1/object/product-media/"+id+"/"+file && existsSync(path))
+      return res.writeHead(200,{"Content-Type":file.endsWith(".jpg")?"image/jpeg":"image/webp"}).end(readFileSync(path))
+  }
   if(usdPreview && req.method==="GET" && url.pathname==="/storage/v1/object/product-media/"+sample+"/195.jpg" && existsSync(photo))
     return res.writeHead(200,{"Content-Type":"image/jpeg"}).end(readFileSync(photo))
   if(!url.pathname.startsWith("/rest/v1/"))return end()
@@ -115,6 +125,10 @@ async function serve(req,res){
   let rows=[]
   if(usdPreview && url.pathname==="/rest/v1/product_categories")
     rows=[{id:"00000003-aaaa-4abc-9abc-000000000001",name:"Network adapters",parent_id:null,business_category_id:categories[0].id,is_active:true}]
+  if(usdOffice && url.pathname==="/rest/v1/product_media" && url.searchParams.get("select")?.includes("storage_path")){
+    const id=url.searchParams.get("product_id")?.slice(3)
+    if(officePhotos.has(id)) rows=[{storage_path:id+"/"+officePhotos.get(id),variation_id:null}]
+  }
   if(usdPreview && url.pathname==="/rest/v1/product_media" && url.searchParams.get("product_id")==="eq."+sample &&
       url.searchParams.get("select")==="storage_path" && existsSync(photo)) rows=[{storage_path:sample+"/195.jpg"}]
   if(commerce && url.pathname==="/rest/v1/quotation_requests" && url.searchParams.get("id")==="eq."+demoQuote.id)
@@ -130,7 +144,7 @@ async function serve(req,res){
     const id=url.searchParams.get("id")
     if(id?.startsWith("eq."))rows=rows.filter(p=>p.id===id.slice(3))
     const select=url.searchParams.get("select")
-    if(usdPreview && select?.includes("category:business_categories!")){
+    if((usdPreview||usdOffice) && select?.includes("category:business_categories!")){
       const slug=url.searchParams.get("slug")
       rows=rows.filter(p=>p.status==="active"&&p.public_catalogue_visible&&(!slug||(slug.startsWith("gt.")?p.slug>slug.slice(3):slug==="eq."+p.slug)))
         .map(p=>({...p,archived_at:null,brands:{name:p.id===sample?"Intel":brand.name},
@@ -209,12 +223,14 @@ if(enabled){
   if(usdOffice){
     env.SEN_WAQIA_USD_OFFICE="admin-v1"
     migrateUsdOffice(dir)
+    previewStore(46335,appPort)
+    masters.filter(p=>p.sku.startsWith("LAB-")).forEach((p,i)=>setProductUsd(dir,actor,{product:p.id,usd:String(30+i),usdRevision:"0"}))
     // Isolated copies of the approved product descriptions and USD list prices.
     for(const [id,sku,model_number,name,usd] of [
       ["00000001-aaaa-4abc-9abc-000000000167","SEN-WC-2402","AOC-STGN-i2S Rev 2.10","Supermicro AOC-STGN-i2S Rev 2.10 Dual-Port 10GbE SFP+ Server Network Adapter – Intel 82599ES PCIe 2.0 x8 NIC","42.00"],
       [sample,"SEN-INTEL-XL710-QDA2","XL710-QDA2","Intel XL710-QDA2 Dual-Port 40GbE QSFP+ Converged Network Adapter – PCIe 3.0 x8 Server NIC","98.00"]
     ]){
-      masters.push({...masters[displays.length],id,sku,model_number,name,slug:sku.toLowerCase()})
+      masters.push({...masters[displays.length],id,sku,model_number,name,slug:id===sample?"intel-xl710-qda2-dual-port-40gbe-qsfp-converged-network-adapter-pcie-3-0-x8-server-nic":"supermicro-aoc-stgn-i2s-rev-2-10-dual-port-10gbe-sfp-server-network-adapter-intel-82599es-pcie-2-0-x8-nic"})
       setProductUsd(dir,actor,{product:id,usd,usdRevision:"0"})
     }
   }
