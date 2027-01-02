@@ -21,14 +21,14 @@ export function banner(categories,esc,icon){
       <button class="pause" aria-label="Pause slideshow"></button>
     </div></section>`;
 }
-export function carousel(root,categories,{esc,icon,popup,start="",reduced}){
+export function carousel(root,categories,{esc,icon,popup,start="",reduced,paused:previousPause=false}){
   const list=scenes(categories);
   if(!list.length)return ()=>{};
   const $=s=>root.querySelector(s);
   const tabs=[...root.querySelectorAll(".track")],strip=$(".strip"),host=$(".studio");
   const pause=$(".pause"),copy=$(".copy"),stage=$(".stage"),directory=$(".directory");
   let index=Math.max(0,list.findIndex(c=>c.slug===start)),elapsed=0,prev=0,timer,closed=false;
-  let paused=reduced(),visible=false,drag=null,engine=null,loading=true,fallback=null;
+  let paused=previousPause||reduced(),visible=false,drag=null,engine=null,loading=true,fallback=null;
   const reducedMotion=matchMedia("(prefers-reduced-motion: reduce)");
   const clean=new AbortController(),options={signal:clean.signal};
   const blocked=()=>document.hidden||!visible||loading||paused||document.querySelector("dialog[open],.dropdown:not([hidden])");
@@ -71,6 +71,8 @@ export function carousel(root,categories,{esc,icon,popup,start="",reduced}){
     elapsed=0;prev=0;
     root.dataset.category=c.slug;
     root.dataset.seconds=String(c.seconds);
+    root.dataset.model=c.model;
+    root.dataset.cycles=String(c.cycles);
     applyArt(stage,c);
     copy.querySelector("a").textContent=c.label;
     root.style.setProperty("--tint",c.edge);

@@ -6,6 +6,7 @@ import { propertiesCookieHeader } from "@/lib/murshida-manzil/properties-access"
 import { accountDeletionPath } from "@/lib/auth/account-deletion";
 import { isPrivatePortalCookie } from "@/lib/auth/portals";
 import { isSenSessionCookie, senSessionCookieOptions } from "@/lib/supabase/session-cookies";
+import { usdDestination, storefrontPolicy } from "@/lib/waqia-usd/site.mjs";
 
 async function refreshSenSession(request: NextRequest, incoming: Headers) {
   let response = NextResponse.next({ request: { headers: incoming } });
@@ -41,6 +42,21 @@ export async function proxy(request: NextRequest) {
   }
   incoming.delete(ACCOUNTS_REQUEST_PATH);
   const host = incoming.get("host")?.split(":")[0].toLowerCase();
+  if (host === "waqia.sen.com.bd") {
+    const target = usdDestination(route, request.method);
+    if (!target) return new NextResponse("Not found", { status: 404 });
+    incoming.delete("cookie");
+    incoming.delete("authorization");
+    const url = request.nextUrl.clone();
+    url.pathname = target;
+    const options = { request: { headers: incoming } };
+    const response = target === route ? NextResponse.next(options) : NextResponse.rewrite(url, options);
+    response.headers.set("Content-Security-Policy", storefrontPolicy);
+    response.headers.set("X-Content-Type-Options", "nosniff");
+    response.headers.set("Referrer-Policy", "no-referrer");
+    response.headers.set("X-Frame-Options", "DENY");
+    return response;
+  }
   if (host === "shenzhenwaqia.sen.com.bd") {
     const path = request.nextUrl.pathname;
     if (!["GET", "HEAD"].includes(request.method) ||

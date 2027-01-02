@@ -1,0 +1,19 @@
+# Separate site block. Keep the Shenzhen RMB portal and SEN hosts unchanged.
+waqia.sen.com.bd {
+    encode zstd gzip
+    @visitor {
+        method GET HEAD
+        path / /shop.css /shop.mjs /showcase.css /showcase.mjs /catalog.json /api/waqia-usd /api/waqia-usd/photo/* /media/* /waqia-usd/*
+    }
+    handle @visitor {
+        reverse_proxy 127.0.0.1:13101 {
+            header_up Host waqia.sen.com.bd
+            header_up -Cookie
+            header_up -Authorization
+            header_down -Set-Cookie
+        }
+    }
+    handle {
+        respond 404
+    }
+}

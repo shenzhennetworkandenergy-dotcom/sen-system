@@ -33,6 +33,7 @@ export function localStore(path){
 }
 export function serveEditor({media,types,store,categories,port}){
   const files=slideFiles(media,true);
+  files.set("/favicon.ico",join(media,"brand/sen-official-logo.png"));
   const host="127.0.0.1",origin="http://"+host+":"+port;
   const route="/admin/website/waqia-usd";
   return createServer(async(req,res)=>{

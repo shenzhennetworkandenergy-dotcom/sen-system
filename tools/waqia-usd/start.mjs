@@ -30,7 +30,7 @@ const items=data.map(({photo,...item})=>{
 const articles = Object.fromEntries(["about","news","services","responsibility"].map(group=>[group,
   initial[group].map(a=>({title:a.title.en,body:a.body.en}))]));
 const {email,phone,address}=initial.contact;
-const store=JSON.stringify({items,articles,contact:{email,phone,address:address.en}});
+const store=JSON.stringify({items,articles,contact:{email,phone,address:address.en},reviewPrices:true});
 const template=priceSheet(items);
 export function startPreview({port=46455,categories=centralCategories(),slides=localStore(join(local,"slides.json"))}={}){
   const host="127.0.0.1";
