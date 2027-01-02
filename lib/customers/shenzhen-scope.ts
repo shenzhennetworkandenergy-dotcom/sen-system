@@ -20,6 +20,9 @@ export function centralOrigin(host: string | null, env: Record<string,string | u
   if (env.SEN_SHENZHEN_CUSTOMERS !== "central-admin") return null;
   if (env.NODE_ENV === "production" && !env.SEN_SHENZHEN_TEST_DIR &&
       (host === "www.sen.com.bd" || host === "sen.com.bd")) return "https://" + host;
+  if (env.NODE_ENV === "development" && host === "usd.localhost:46330" && env.SEN_WAQIA_USD_OFFICE === "admin-v1" &&
+      env.SEN_WAQIA_CONNECTED === "local-only" && env.NEXT_PUBLIC_SUPABASE_URL === "http://127.0.0.1:46331" &&
+      env.SEN_SHENZHEN_TEST_DIR?.includes("sen-sz-connected-")) return "http://" + host;
   if (env.NODE_ENV === "development" && host === "sen.localhost:46320" && env.SEN_WAQIA_CATALOGUE === "public-v1" &&
       env.SEN_WAQIA_CONNECTED === "local-only" && env.NEXT_PUBLIC_SUPABASE_URL === "http://127.0.0.1:46321" &&
       env.SEN_SHENZHEN_TEST_DIR?.includes("sen-sz-connected-")) return "http://" + host;
