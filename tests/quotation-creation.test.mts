@@ -50,6 +50,26 @@ test("quotation items support multiple catalogue products and commercial values"
   );
 });
 
+test("admin quotations accept up to 100 distinct product lines, independent of quantity", () => {
+  const items = Array.from({ length: 101 }, (_, i) => ({
+    product_id: "11111111-1111-4111-8111-" + String(i + 1).padStart(12, "0"),
+    quantity: 200,
+    unit_price: 101.15,
+  }));
+
+  for (const count of [50, 51, 65, 100]) {
+    const parsed = parseQuotationItems(items.slice(0, count));
+    assert.equal(parsed.length, count);
+    assert.equal(parsed.at(-1)?.lineTotal, 20230);
+  }
+  assert.throws(() => parseQuotationItems(items), /up to 100 products/);
+  assert.throws(() => parseQuotationItems([]), /at least one product/);
+  assert.throws(
+    () => parseQuotationItems([...items.slice(0, 99), items[0]]),
+    /only be added once/,
+  );
+});
+
 test("quotation item validation rejects duplicates and invalid totals", () => {
   const duplicate = {
     product_id: "11111111-1111-4111-8111-111111111111",

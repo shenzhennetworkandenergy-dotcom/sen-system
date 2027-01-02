@@ -7,6 +7,8 @@ import { billingContact, billingTitle } from "@/lib/customers/billing";
 import { DashboardShell } from "@/components/dashboard/Shell";
 import { SaleLineEditor } from "@/components/sales/SaleLineEditor";
 import { SalePaymentForm } from "@/components/sales/SalePaymentForm";
+import { DocumentBankDetails, EditBankDetailsLink } from "@/components/documents/DocumentBankDetails";
+import { readSaleBankDetails } from "@/lib/documents/bank-details";
 import { getBusinessDate } from "@/lib/accounting/cashbook";
 import { requireAnyPermission } from "@/lib/auth/permissions";
 import { WhatsappDocumentButton } from "@/components/whatsapp/WhatsappDocumentButton";
@@ -101,9 +103,10 @@ export default async function SaleDetail({
     company_name: string | null;
   };
   const employee = order.employee as { full_name: string | null; email: string };
-  const [returnTotals, delivery] = await Promise.all([
+  const [returnTotals, delivery, bank] = await Promise.all([
     getSalesReturnTotals(saleId),
     order.status !== "draft" && order.status !== "cancelled" ? saleDeliverySummary(saleId) : null,
+    order.status === "cancelled" ? null : readSaleBankDetails(saleId),
   ]);
   const outstanding = Math.max(
     Number(order.total_amount) - Number(order.paid_amount) - returnTotals.credited + returnTotals.refunded,
@@ -393,6 +396,12 @@ export default async function SaleDetail({
               <p>VAT/tax {money(order.tax_amount, order.currency)}</p>
               <b className="text-xl">Final total {money(order.total_amount, order.currency)}</b>
             </div>
+            {bank && (bank.details || profile.role === "admin") && (
+              <div className="mt-4 max-w-md space-y-2">
+                {bank.details && <DocumentBankDetails details={bank.details} />}
+                {profile.role === "admin" && <EditBankDetailsLink />}
+              </div>
+            )}
             {canEditLines ? (
               <SaleLineEditor
                 saleId={saleId}

@@ -57,6 +57,10 @@ const acceptedQuotationExpiryMigrationUrl = new URL(
   "../supabase/migrations/202611170001_accepted_quotation_sale_after_expiry.sql",
   import.meta.url,
 );
+const draftQuotationLimitMigrationUrl = new URL(
+  "../supabase/migrations/202701010001_draft_quotation_100_items.sql",
+  import.meta.url,
+);
 const outputUrl = new URL("../database/native/schema.sql", import.meta.url);
 const [
   raw,
@@ -74,6 +78,7 @@ const [
   receivablesAccountingMigration,
   personalQuickCashbookMigration,
   acceptedQuotationExpiryMigration,
+  draftQuotationLimitMigration,
 ] = await Promise.all([
   readFile(rawUrl, "utf8"),
   readFile(purchaseCarrierMigrationUrl, "utf8"),
@@ -90,6 +95,7 @@ const [
   readFile(receivablesAccountingMigrationUrl, "utf8"),
   readFile(personalQuickCashbookMigrationUrl, "utf8"),
   readFile(acceptedQuotationExpiryMigrationUrl, "utf8"),
+  readFile(draftQuotationLimitMigrationUrl, "utf8"),
 ]);
 
 const withoutAuthForeignKey = raw.replace(
@@ -117,7 +123,7 @@ const grants = `\n-- Native application service access. Browser users never rece
 
 await writeFile(
   outputUrl,
-  `${bootstrapWithExtensions}${nativeSchema.trim()}\n\n${purchaseCarrierMigration.trim()}\n\n${dailyClosingMigration.trim()}\n\n${stockOutMigration.trim()}\n\n${quotationViewOwnMigration.trim()}\n\n${quotationToSaleMigration.trim()}\n\n${stockOutReleaseQuantityMigration.trim()}\n\n${receivablesMigration.trim()}\n\n${customerReceivablesMigration.trim()}\n\n${draftQuotationEditingMigration.trim()}\n\n${nonSalesReceivablesMigration.trim()}\n\n${payrollReceivablesMigration.trim()}\n\n${receivablesAccountingMigration.trim()}\n\n${personalQuickCashbookMigration.trim()}\n\n${acceptedQuotationExpiryMigration.trim()}\n${grants}`,
+  `${bootstrapWithExtensions}${nativeSchema.trim()}\n\n${purchaseCarrierMigration.trim()}\n\n${dailyClosingMigration.trim()}\n\n${stockOutMigration.trim()}\n\n${quotationViewOwnMigration.trim()}\n\n${quotationToSaleMigration.trim()}\n\n${stockOutReleaseQuantityMigration.trim()}\n\n${receivablesMigration.trim()}\n\n${customerReceivablesMigration.trim()}\n\n${draftQuotationEditingMigration.trim()}\n\n${nonSalesReceivablesMigration.trim()}\n\n${payrollReceivablesMigration.trim()}\n\n${receivablesAccountingMigration.trim()}\n\n${personalQuickCashbookMigration.trim()}\n\n${acceptedQuotationExpiryMigration.trim()}\n\n${draftQuotationLimitMigration.trim()}\n${grants}`,
   "utf8",
 );
 console.log("Native PostgreSQL schema generated without the Supabase Auth foreign key.");

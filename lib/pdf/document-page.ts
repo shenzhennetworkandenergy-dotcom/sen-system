@@ -40,6 +40,7 @@ export async function renderLocalDocumentPdf(path: string, options: PrintOptions
       for (const image of document.querySelectorAll<HTMLImageElement>("main img")) image.loading = "eager";
     });
     await page.waitForFunction(() => document.fonts.status === "loaded"
+      && !document.querySelector('[data-quotation-pagination="pending"]')
       && Array.from(document.querySelectorAll<HTMLImageElement>("main img"))
         .every((image) => image.complete && image.naturalWidth > 0));
     const deadline = AbortSignal.timeout(15_000);

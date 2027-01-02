@@ -4,6 +4,8 @@ import {
   roundMoney,
 } from "../validation/numbers.ts";
 
+export const MAX_QUOTATION_ITEMS = 100;
+
 const uuidPattern =
   /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 
@@ -22,8 +24,8 @@ export function parseQuotationItems(value: unknown): QuotationCreateItem[] {
   if (!Array.isArray(value) || !value.length) {
     throw new Error("Choose at least one product.");
   }
-  if (value.length > 50) {
-    throw new Error("A quotation can contain up to 50 products.");
+  if (value.length > MAX_QUOTATION_ITEMS) {
+    throw new Error(`A quotation can contain up to ${MAX_QUOTATION_ITEMS} products.`);
   }
 
   const items = value.map((item, index) => {

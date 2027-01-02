@@ -1,5 +1,6 @@
 import { connection } from "next/server";
 
+import { DocumentBankDetails } from "@/components/documents/DocumentBankDetails";
 import { DashboardShell } from "@/components/dashboard/Shell";
 import { requireProfile } from "@/lib/auth/session";
 import { documentBankFields, readDocumentBankDetails } from "@/lib/documents/bank-details";
@@ -37,11 +38,11 @@ export default async function PaymentSettings({
   return (
     <DashboardShell
       admin
-      title="Payment settings"
-      subtitle="Manage payment gateways and bank details for sales documents."
+      title="Bank & Payments"
+      subtitle="Manage SEN’s default bank account and payment gateways."
     >
       {notice.success ? (
-        <p className="rounded-xl bg-emerald-50 p-4 text-emerald-950">
+        <p role="status" className="rounded-xl bg-emerald-50 p-4 text-emerald-950">
           {notice.success}
         </p>
       ) : null}
@@ -50,39 +51,50 @@ export default async function PaymentSettings({
           {notice.error ?? "Unable to load payment gateways."}
         </p>
       ) : null}
-      <p className="mt-4 rounded-xl border bg-amber-50 p-4 text-sm text-amber-950">
-        Provider credentials remain private on the server. EPS uses separate sandbox and live connections. A live payment requires an enabled live connection and a receiving Admin.
-      </p>
-      <Link href="/admin/settings/payments/eps" className="mt-4 inline-block rounded-xl border px-4 py-3 font-bold">EPS payment history & verification →</Link>
       <section id="bank-details" className="mt-5 scroll-mt-24 rounded-2xl border bg-[var(--surface)] p-5">
-        <h2 className="text-xl font-bold">Bank details on invoices and quotations</h2>
+        <h2 className="text-xl font-bold">Default bank account</h2>
         <p className="mt-1 text-sm text-[var(--muted-text)]">
-          The saved details appear beside the total on Sales Invoice and Quotation printouts and PDFs.
+          SEN quotations, sale details, sales invoices and cargo invoices use this account.
+          Reopen or refresh an existing document after saving. Previously downloaded PDFs keep the old details.
         </p>
         {bank.unavailable ? (
           <p className="mt-3 text-sm text-red-800">Unable to load bank details. Reload the page before editing.</p>
         ) : (
-          <form action={saveDocumentBankDetailsAction} className="mt-4 grid gap-4 md:grid-cols-2 lg:grid-cols-3">
-            {documentBankFields.map(({ name, label, maxLength, required }) => (
-              <label key={name} className="min-w-0 text-sm font-semibold">
-                {label}
-                <input
-                  name={name}
-                  defaultValue={bank.details?.[name] ?? ""}
-                  maxLength={maxLength}
-                  required={required}
-                  className="mt-1 w-full rounded-lg border px-3 py-2"
-                />
-              </label>
-            ))}
-            <div className="md:col-span-2 lg:col-span-3">
-              <button type="submit" className="rounded-lg bg-[var(--primary)] px-4 py-2 font-bold text-[var(--primary-foreground)]">
-                Save bank details
-              </button>
+          <div className="mt-5 grid items-start gap-6 xl:grid-cols-[minmax(0,1fr)_22rem]">
+            <form action={saveDocumentBankDetailsAction} autoComplete="off" className="grid gap-4 md:grid-cols-2">
+              {documentBankFields.map(({ name, label, maxLength, required }) => (
+                <label key={name} className="min-w-0 text-sm font-semibold">
+                  {label}{!required && <span className="font-normal text-[var(--muted-text)]"> (optional)</span>}
+                  <input
+                    type="text"
+                    name={name}
+                    defaultValue={bank.details?.[name] ?? ""}
+                    maxLength={maxLength}
+                    required={required}
+                    className="mt-1 w-full rounded-lg border px-3 py-2"
+                  />
+                </label>
+              ))}
+              <div className="md:col-span-2">
+                <button type="submit" className="rounded-lg bg-[var(--primary)] px-4 py-2 font-bold text-[var(--primary-foreground)]">
+                  Save default bank account
+                </button>
+              </div>
+            </form>
+            <div className="min-w-0">
+              <h3 className="mb-2 text-sm font-semibold">Currently saved on documents</h3>
+              {bank.details ? <DocumentBankDetails details={bank.details} /> : (
+                <p className="text-sm text-[var(--muted-text)]">No account saved yet.</p>
+              )}
             </div>
-          </form>
+          </div>
         )}
       </section>
+      <h2 className="mt-8 text-xl font-bold">Payment gateways</h2>
+      <p className="mt-4 rounded-xl border bg-amber-50 p-4 text-sm text-amber-950">
+        Provider credentials remain private on the server. EPS uses separate sandbox and live connections. A live payment requires an enabled live connection and a receiving Admin.
+      </p>
+      <Link href="/admin/settings/payments/eps" className="mt-4 inline-block rounded-xl border px-4 py-3 font-bold">EPS payment history & verification →</Link>
       <div className="mt-5 grid gap-4 lg:grid-cols-2">
         {((data ?? []) as GatewayRow[]).map((gateway) => (
           <form

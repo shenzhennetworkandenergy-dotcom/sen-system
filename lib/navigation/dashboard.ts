@@ -43,6 +43,7 @@ export const adminNavigation: DashboardNavigationItem[] = [
   {key:"ai",label:"AI Assistant",route:null,group:"Insights and System",iconKey:"ai",requiredPermission:"ai.use",implemented:false,adminVisible:true,employeeVisible:false},
   {key:"software-downloads",label:"Downloads",route:"/downloads",group:"Insights and System",iconKey:"reports",requiredPermission:null,implemented:true,adminVisible:true,employeeVisible:false},
   {key:"settings",label:"Settings",route:routes.adminDataManagement,group:"Insights and System",iconKey:"settings",requiredPermission:"settings.view",implemented:true,adminVisible:true,employeeVisible:false},
+  {key:"bank-details",label:"Bank & Payments",route:routes.adminPaymentSettings,group:"Insights and System",iconKey:"finance",requiredPermission:null,implemented:true,adminVisible:true,employeeVisible:false},
   {key:"public-website",label:"Public Website",route:routes.adminWebsite,group:"Insights and System",iconKey:"settings",requiredPermission:null,implemented:true,adminVisible:true,employeeVisible:false},
   {key:"murshida-manzil",label:"Murshida Manzil",route:routes.adminMurshidaManzil,group:"Insights and System",iconKey:"locations",requiredPermission:null,implemented:true,adminVisible:true,employeeVisible:false},
 ];

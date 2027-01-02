@@ -1,7 +1,5 @@
 import { calculateDocumentDiscounts } from "../documents/commercial-totals.ts";
 
-export const QUOTATION_PAGE_SIZE = 6;
-
 export type QuotationAmountItem = {
   quantity: number;
   target_price?: number | null;
@@ -18,18 +16,39 @@ export type QuotationStoredTotals = {
 
 const roundMoney = (value: number) => Math.round(value * 100) / 100;
 
-export function paginateQuotationItems<T>(
-  items: readonly T[],
-  pageSize = QUOTATION_PAGE_SIZE,
-): T[][] {
-  if (!items.length) {
-    return [[]];
-  }
+type QuotationSpace = { first: number; continuation: number; closing: number };
 
-  return Array.from(
-    { length: Math.ceil(items.length / pageSize) },
-    (_, index) => items.slice(index * pageSize, (index + 1) * pageSize),
-  );
+// Exclusive row ends. Only the final page needs room for bank details, totals and terms.
+export function paginateQuotationItems(
+  heights: readonly number[],
+  space: QuotationSpace,
+): number[] {
+  const ends: number[] = [];
+  let remaining = space.first;
+  for (const [index, height] of heights.entries()) {
+    const last = index === heights.length - 1;
+    const needs = height + (last ? space.closing : 0);
+    if (height > remaining || (index > 0 && needs > remaining && needs <= space.continuation)) {
+      ends.push(index);
+      remaining = space.continuation;
+    }
+    remaining -= height;
+  }
+  ends.push(heights.length);
+  // If even one row and the closing block cannot share a page, give the block its own.
+  if (heights.length && remaining < space.closing) ends.push(heights.length);
+  return ends;
+}
+
+// Start with compact rows, then restore as much of the original spacing as
+// possible without increasing the page count. This avoids a sparse last page.
+export function fitQuotationRows(heights: readonly number[], space: QuotationSpace) {
+  const compact = paginateQuotationItems(heights, space);
+  for (let padding = 4; padding > 0; padding--) {
+    const ends = paginateQuotationItems(heights.map(h => h + 2 * padding), space);
+    if (ends.length === compact.length) return { ends, padding };
+  }
+  return { ends: compact, padding: 0 };
 }
 
 export function resolveQuotationItemAmounts(item: QuotationAmountItem): {

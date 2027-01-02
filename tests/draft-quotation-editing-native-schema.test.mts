@@ -25,11 +25,16 @@ test("native schema applies the Draft quotation edit migration in exact order", 
     /customerReceivablesMigration,\s*\n\s*draftQuotationEditingMigration,/i,
   );
   const migrationPosition = schema.indexOf(migration);
+  const limitMigration = normalizeNewlines(
+    await readFile("supabase/migrations/202701010001_draft_quotation_100_items.sql", "utf8"),
+  ).trim();
+  const limitPosition = schema.indexOf(limitMigration);
   const nativeGrantsPosition = schema.indexOf(
     "-- Native application service access. Browser users never receive this role.",
   );
   assert.ok(migrationPosition >= 0, "native schema must contain the complete Draft-edit migration");
-  assert.ok(migrationPosition < nativeGrantsPosition, "Draft-edit migration must precede native grants");
+  assert.ok(migrationPosition < limitPosition, "100-item limit must follow the original function");
+  assert.ok(limitPosition < nativeGrantsPosition, "Draft-edit migrations must precede native grants");
   assert.equal(
     [...schema.matchAll(/create or replace function public\.update_draft_quotation\(/g)].length,
     1,
