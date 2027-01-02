@@ -3,7 +3,7 @@ const $=s=>document.querySelector(s);
 const main=$("#main"), mast=$("#mast"), panel=$("#panel");
 async function loadStore(){
   try{
-    const response=await fetch("/catalog.json",{signal:AbortSignal.timeout(15000)});
+    const response=await fetch("/catalog.json",{cache:"no-store",signal:AbortSignal.timeout(15000)});
     if(response.ok){
       const data=await response.json();
       if(Array.isArray(data.items)&&data.articles&&data.contact)return data;
@@ -54,7 +54,9 @@ function stored(key,max){
   }catch{return {}}
 }
 // Only the isolated price-sheet review can read browser-entered prices.
-const priceTable=()=>reviewPrices===true?stored(priceKey,9999999999):{};
+const priceTable=()=>reviewPrices===true?stored(priceKey,9999999999):
+  Object.fromEntries(items.filter(p=>Number.isSafeInteger(p.usdCents)&&p.usdCents>0&&p.usdCents<=9999999999)
+    .map(p=>[p.id,p.usdCents]));
 let prices=priceTable(),draft=stored(draftKey,9999);
 const cents=id=>Number.isSafeInteger(prices[id])&&prices[id]>0?prices[id]:0;
 const price=id=>cents(id)?money(cents(id)):"Request USD price";

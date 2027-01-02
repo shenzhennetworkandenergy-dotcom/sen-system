@@ -5,7 +5,7 @@ export const dynamic = "force-dynamic";
 export async function GET() {
   try {
     const catalog = await loadCatalogue(createSupabaseAdminClient());
-    return Response.json(catalog, { headers: { "Cache-Control": "public, max-age=30, must-revalidate" } });
+    return Response.json(catalog, { headers: { "Cache-Control": "no-store" } });
   } catch {
     return new Response(null, { status: 503, headers: { "Cache-Control": "no-store" } });
   }

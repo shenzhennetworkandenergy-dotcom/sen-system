@@ -10,7 +10,8 @@ import { setPrice } from "../../lib/waqia/connected.mjs"
 import {createServer} from "node:http"
 import {createHmac,randomBytes,randomUUID} from "node:crypto"
 import {spawn} from "node:child_process"
-import {existsSync} from "node:fs"
+import {existsSync,readFileSync} from "node:fs"
+import {previewStore} from "../waqia-usd/preview-store.mjs"
 import {fileURLToPath} from "node:url"
 import {createRequire} from "node:module"
 
@@ -24,6 +25,9 @@ for(const dir of [base,base+"tools/waqia-connected/"])for(const name of [".env",
 const commerce=process.argv[3]==="--commerce"
 const enabled=process.argv[3]!=="--off"
 const catalogue=process.argv[3]==="--catalogue"
+const usdPreview=catalogue && process.argv.includes("--usd")
+const sample="00000001-aaaa-4abc-9abc-000000000166"
+const photo=base+"tools/waqia-usd/local-data/photos/195.jpg"
 const mockPort=catalogue?46321:enabled?46301:46311, appPort=catalogue?46320:enabled?46300:46310
 const host=enabled?"sen.localhost":"sen-sz-off.localhost"
 const mock="http://127.0.0.1:"+mockPort, start="http://"+host+":"+mockPort, admin="http://"+host+":"+appPort
@@ -67,7 +71,7 @@ async function serve(req,res){
     }})
     const {error}=await client.auth.signInWithPassword({email:person.email,password:localKey})
     if(error)return end(503)
-    return res.writeHead(303,{location:admin+(enabled?"/admin/branch-customers":"/admin")}).end()
+    return res.writeHead(303,{location:admin+(usdPreview?"/admin/products/"+sample:enabled?"/admin/branch-customers":"/admin")}).end()
   }
   if(req.headers.host!==new URL(mock).host || req.headers.origin || req.headers.apikey!==appKey)return end()
   const token=(req.headers.authorization??"").replace(/^Bearer /,"")
@@ -83,6 +87,8 @@ async function serve(req,res){
   }
   if(url.pathname==="/auth/v1/user"&&req.method==="GET")return person?json(session.user):end(401)
   if(url.pathname==="/auth/v1/logout"&&req.method==="POST"){sessions.delete(token);return end(204)}
+  if(usdPreview && req.method==="GET" && url.pathname==="/storage/v1/object/product-media/"+sample+"/195.jpg" && existsSync(photo))
+    return res.writeHead(200,{"Content-Type":"image/jpeg"}).end(readFileSync(photo))
   if(!url.pathname.startsWith("/rest/v1/"))return end()
   if(url.pathname==="/rest/v1/rpc/current_sen_portal_role")return json(person?.role??null)
   if(url.pathname==="/rest/v1/rpc/admin_unviewed_work_counts")return json({orders:0,support:0,quotations:0,purchasing:0})
@@ -105,6 +111,10 @@ async function serve(req,res){
   }
   if(!["GET","HEAD"].includes(req.method)){console.error("Blocked central write",url.pathname);return end()}
   let rows=[]
+  if(usdPreview && url.pathname==="/rest/v1/product_categories")
+    rows=[{id:"00000003-aaaa-4abc-9abc-000000000001",name:"Network adapters",parent_id:null,business_category_id:categories[0].id,is_active:true}]
+  if(usdPreview && url.pathname==="/rest/v1/product_media" && url.searchParams.get("product_id")==="eq."+sample &&
+      url.searchParams.get("select")==="storage_path" && existsSync(photo)) rows=[{storage_path:sample+"/195.jpg"}]
   if(commerce && url.pathname==="/rest/v1/quotation_requests" && url.searchParams.get("id")==="eq."+demoQuote.id)
     rows=[demoQuote]
   if(commerce && url.pathname==="/rest/v1/quotation_request_items" && url.searchParams.get("quotation_id")==="eq."+demoQuote.id)
@@ -118,7 +128,13 @@ async function serve(req,res){
     const id=url.searchParams.get("id")
     if(id?.startsWith("eq."))rows=rows.filter(p=>p.id===id.slice(3))
     const select=url.searchParams.get("select")
-    if(select && select!=="*") rows=rows.map(row=>Object.fromEntries(select.split(",").map(k=>[k,row[k]])))
+    if(usdPreview && select?.includes("category:business_categories!")){
+      const slug=url.searchParams.get("slug")
+      rows=rows.filter(p=>p.status==="active"&&p.public_catalogue_visible&&(!slug||(slug.startsWith("gt.")?p.slug>slug.slice(3):slug==="eq."+p.slug)))
+        .map(p=>({...p,archived_at:null,brands:{name:p.id===sample?"Intel":brand.name},
+          category:{...categories.find(c=>c.id===p.business_category_id),is_active:true,archived_at:null}}))
+        .sort((a,b)=>a.slug.localeCompare(b.slug))
+    }else if(select && select!=="*") rows=rows.map(row=>Object.fromEntries(select.split(",").map(k=>[k,row[k]])))
   }
   if(url.pathname==="/rest/v1/product_variations"){
     const id=url.searchParams.get("product_id")
@@ -188,6 +204,14 @@ if(enabled){
   Object.assign(env,{SEN_SHENZHEN_CUSTOMERS:"central-admin",SEN_SHENZHEN_TEST_DIR:dir,SEN_WAQIA_CONNECTED:"local-only",SEN_WAQIA_CATALOG_KEY:secret()})
   const stock=makeStock(markets.find(m=>m.id==="sz"))
   const actor={user:{id:users[0].id},profile:{...users[0],accountRole:"admin"}}
+  if(usdPreview){
+    masters.push({...masters[displays.length],id:sample,sku:"SEN-INTEL-XL710-QDA2",model_number:"XL710-QDA2",
+      name:"Intel XL710-QDA2 Dual-Port 40GbE QSFP+ Converged Network Adapter – PCIe 3.0 x8 Server NIC",
+      short_description:"Dual-port 40GbE network adapter with a PCIe 3.0 x8 interface.",
+      slug:"intel-xl710-qda2-dual-port-40gbe-qsfp-converged-network-adapter-pcie-3-0-x8-server-nic"})
+    setPrice(dir,actor,{product:sample,variant:"",unit:"680",usd:"125.50",revision:"0",usdRevision:"0",available:"4",published:"1",expires:""})
+    previewStore(46325,appPort)
+  }
   if(commerce)masters.filter(p=>p.sku.startsWith("LAB-")).forEach((p,i)=>setPrice(dir,actor,{product:p.id,variant:"",unit:String(260+i*3.25),
     revision:"0",available:"500",published:"1",expires:""}))
   networking.forEach((p,i)=>setPrice(dir,actor,{product:masters[i+displays.length].id,variant:"",unit:stock[p.id].price==null?"":(stock[p.id].price/100).toFixed(2),
