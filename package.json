@@ -5,6 +5,7 @@
   "scripts": {
     "dev": "next dev",
     "build": "next build",
+    "build:waqia-usd": "node tools/waqia-usd/prepare-vendor.mjs && next build",
     "start": "next start",
     "lint": "eslint",
     "supabase:start": "supabase start",

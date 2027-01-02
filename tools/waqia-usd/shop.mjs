@@ -1,16 +1,35 @@
 import {banner,carousel} from "./showcase.mjs";
 const $=s=>document.querySelector(s);
 const main=$("#main"), mast=$("#mast"), panel=$("#panel");
-const {items,articles,contact}=await fetch('/catalog.json').then(r=>r.json());
-const esc=value=>String(value??"").replace(/[<>&"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
-async function publication(){
-  const response=await fetch("/api/waqia-usd");
-  if(!response.ok)throw Error("Category publication unavailable");
-  return (await response.json()).list;
+async function loadStore(){
+  try{
+    const response=await fetch("/catalog.json",{signal:AbortSignal.timeout(15000)});
+    if(response.ok){
+      const data=await response.json();
+      if(Array.isArray(data.items)&&data.articles&&data.contact)return data;
+    }
+  }catch{/* Keep the recovery link available when the network is interrupted. */}
+  main.innerHTML='<section class="wrap prose"><h1>Shenzhen Waqia</h1><p>Products are temporarily unavailable. Please try again in a moment.</p><a href="/" class="pill black">Try again</a></section>';
+  return null;
 }
-const fallbackCategories=()=>[...new Set(items.map(p=>p.cat))].filter(slug=>slug!=="others").map(slug=>({slug,name:slug.replaceAll("-"," ").replace(/\b\w/g,c=>c.toUpperCase())}));
-let central=await publication().catch(fallbackCategories);
-const dictionary=()=>Object.fromEntries([...central.map(c=>[c.slug,c.name]),...items.some(i=>i.cat==="others")&&!central.some(c=>c.slug==="others")?[["others","Other Products"]]:[]]);
+const store=loadStore();
+const esc=value=>String(value??"").replace(/[<>&"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+let revision="";
+async function publication(){
+  const response=await fetch("/api/waqia-usd",{cache:"no-store",signal:AbortSignal.timeout(10000),
+    headers:revision?{"If-None-Match":revision}:{}});
+  if(response.status===304)return null;
+  if(!response.ok)throw Error("Category publication unavailable");
+  const {list}=await response.json();
+  if(!Array.isArray(list)||!list.every(c=>/^[a-z0-9][a-z0-9_-]*$/i.test(c.slug)&&typeof c.name==="string"))throw Error("Invalid category");
+  revision=response.headers.get("etag")||"";
+  return list;
+}
+const [catalogData,firstPublication]=await Promise.all([store,publication().catch(()=>null)]);
+if(catalogData)openShop(catalogData);
+function openShop({items,articles,contact,reviewPrices}){
+let central=firstPublication??[];
+const dictionary=()=>Object.fromEntries([...central.map(c=>[c.slug,c.name]),...(items.some(i=>i.cat==="others")&&!central.some(c=>c.slug==="others")?[["others","Other Products"]]:[])]);
 let groups=dictionary();
 const icons={
   search:'<circle cx="10.6" cy="10.6" r="7.7"/><path d="m16.5 16.5 5.2 5.2"/>',
@@ -28,7 +47,15 @@ const icon=name=>`<svg viewBox="0 0 24 24" width="22" height="22" fill="none" st
 const productMap=new Map(items.map(p=>[p.id,p]));
 const money=cents=>"US$"+(cents/100).toLocaleString("en-US",{minimumFractionDigits:2,maximumFractionDigits:2});
 const priceKey="waqia-usd-prices-v1", draftKey="waqia-usd-draft-v1";
-let prices=JSON.parse(localStorage.getItem(priceKey)||"{}"),draft=JSON.parse(localStorage.getItem(draftKey)||"{}");
+function stored(key,max){
+  try{
+    const values=JSON.parse(localStorage.getItem(key)||"{}");
+    return Object.fromEntries(Object.entries(values).filter(([id,n])=>productMap.has(id)&&Number.isSafeInteger(n)&&n>0&&n<=max));
+  }catch{return {}}
+}
+// Only the isolated price-sheet review can read browser-entered prices.
+const priceTable=()=>reviewPrices===true?stored(priceKey,9999999999):{};
+let prices=priceTable(),draft=stored(draftKey,9999);
 const cents=id=>Number.isSafeInteger(prices[id])&&prices[id]>0?prices[id]:0;
 const price=id=>cents(id)?money(cents(id)):"Request USD price";
 const cats=()=>Object.entries(groups);
@@ -113,25 +140,35 @@ document.addEventListener("click",e=>{
   if(link.hash===location.hash&&link.hash!=="#main")window.scrollTo(0,0);
 });
 
-function photo(p){
-  return p.image?`<img src="${p.image}" alt="${esc(p.short)}" loading="lazy" decoding="async">`:
-  `<span class="missing">${icon("photo")}<small>Image pending</small></span>`;
+const placeholder=p=>`<span class="missing">${icon("photo")}<b>${esc(p.brand||"WAQIA")}</b><small>Request a product photo</small></span>`;
+function photo(p,eager=false){
+  return p.image?`<img src="${esc(p.image)}" alt="${esc(p.short)}" loading="${eager?"eager":"lazy"}" decoding="async" data-product="${esc(p.id)}">`:placeholder(p);
 }
-function cards(list){
-  return list.map(p=>`<a class="item" href="#product/${p.id}" title="${esc(p.name)}">
-    <div class="picture">${photo(p)}</div><div class="shade">
+document.addEventListener("error",e=>{
+  const img=e.target;
+  if(!(img instanceof HTMLImageElement)||!img.dataset.product)return;
+  const item=productMap.get(img.dataset.product);
+  if(!item)return;
+  item.image="";
+  const button=img.closest("button");
+  if(button)button.disabled=true;
+  img.outerHTML=placeholder(item);
+},true);
+function cards(list,featured=false){
+  return list.map((p,i)=>`<a class="item" href="#product/${p.id}" title="${esc(p.name)}">
+    <div class="picture">${photo(p,featured&&i<4)}</div><div class="shade">
     <h3>${esc(p.short)}</h3><p>${esc(p.summary)}</p>
     <span class="amount ${cents(p.id)?"priced":""}" data-price="${p.id}">${price(p.id)}</span></div></a>`).join("");
 }
 const reduce=()=>matchMedia("(prefers-reduced-motion: reduce)").matches;
 let cleanup=()=>{};
-function installSlider(){
+function installSlider(start=location.hash.split("/")[1],paused=false){
   cleanup();
-  cleanup=carousel($(".banner"),central,{esc,icon,popup,reduced:reduce,start:location.hash.split("/")[1]});
+  cleanup=carousel($(".banner"),central,{esc,icon,popup,reduced:reduce,start,paused});
 }
 function home(){
   main.innerHTML=`${banner(central,esc,icon)}
-  <section class="wrap featured"><div class="section-title"><h2>Featured Products</h2><a href="#products">View all products ${icon("next")}</a></div><div class="grid">${cards(items.slice(0,8))}</div></section>
+  <section class="wrap featured"><div class="section-title"><h2>Featured Products</h2><a href="#products">View all products ${icon("next")}</a></div><div class="grid">${cards(items.slice(0,8),true)}</div></section>
   <section class="wrap explore"><h2>Explore Waqia</h2>
     <div class="stories">${[["networking","Networking","Choosing a Wi-Fi router","news/0"],["components","Industrial components","Supplier documents","responsibility/1"],["power","Sourcing","Packaging and transport","responsibility/2"]].map(([art,label,title,url])=>`<a href="#${url}" class="story ${art}"><span>${label}</span><h3>${title}</h3><span class="pill">Learn more</span></a>`).join("")}</div>
   </section><section class="office"><div class="wrap"><h2>Our Shenzhen office</h2><a href="#contact" class="pill">Contact us</a></div></section>
@@ -151,7 +188,7 @@ function listing(query="",cat=""){
   const list=matchItems(query,cat);
   main.innerHTML=`<div class="wrap catalogue">${crumbs("Home")}
     <div class="tools"><h1>${esc(groups[cat]||"Products")}</h1>${searchBox()}</div>
-    <div class="filters"><label>Category <select aria-label="Product category"><option value="">All products</option>${cats().map(([key,name])=>`<option value="${key}" ${key===cat?"selected":""}>${name}</option>`).join("")}</select></label>
+    <div class="filters"><label>Category <select aria-label="Product category"><option value="">All products</option>${cats().map(([key,name])=>`<option value="${esc(key)}" ${key===cat?"selected":""}>${esc(name)}</option>`).join("")}</select></label>
     <span>${list.length} ${list.length===1?"product":"products"}${query?` for “${esc(query)}”`:""}</span></div>
     <div class="grid"></div>
     ${!list.length?'<div class="empty"><h2>No products found</h2><p>Check the model number or try a different category.</p><a href="#products" class="pill black">Show all products</a></div>':""}
@@ -174,7 +211,7 @@ function listing(query="",cat=""){
   while(count<list.length&&count<(history.state?.loaded||0))add();
 }
 function detail(p){
-  main.innerHTML=`<article class="wrap detail">${crumbs(groups[p.cat],"products/"+p.cat)}
+  main.innerHTML=`<article class="wrap detail">${crumbs(groups[p.cat]||"All products","products/"+p.cat)}
     <div class="view"><button class="view-photo" aria-label="Enlarge product photo" ${p.image?"":"disabled"}>${photo(p)}</button>
     <div><span class="maker">${esc(p.brand)}</span><h1>${esc(p.name)}</h1><p>${esc(p.desc)}</p>
     <strong data-price="${p.id}">${price(p.id)}</strong>
@@ -189,11 +226,15 @@ function detail(p){
     persist();location.hash="quote";
   };
 }
-function persist(){localStorage.setItem(draftKey,JSON.stringify(draft));badge()}
+function persist(){
+  try{localStorage.setItem(draftKey,JSON.stringify(draft))}
+  catch{$("#notice").textContent="This quotation will only be available while this page is open."}
+  badge();
+}
 function quote(){
   const list=Object.keys(draft).map(k=>productMap.get(k)).filter(Boolean);
   main.innerHTML=`<section class="wrap draft">${crumbs("Continue browsing","products")}<h1>USD quotation request</h1>
-  ${list.length?`<p>Local draft. You can save or print this request. No order or payment will be submitted.</p>
+  ${list.length?`<p>Print or save your request and email it to <a class="textlink" href="mailto:${esc(contact.email)}?subject=USD%20quotation%20request">${esc(contact.email)}</a> for a USD quote. No payment is taken here.</p>
   <div class="lines">${list.map(p=>`<div class="line" data-id="${p.id}"><a href="#product/${p.id}">${esc(p.name)}</a>
   <label>Qty <input aria-label="${esc(p.short)} quantity" type="number" min="1" max="9999" required step="1" value="${draft[p.id]}"></label>
   <span>${cents(p.id)?money(cents(p.id)*draft[p.id]):"Price requested"}</span><button aria-label="Remove ${esc(p.short)}">${icon("close")}</button></div>`).join("")}</div>
@@ -250,7 +291,7 @@ document.addEventListener("click",e=>{
 });
 window.addEventListener("storage",e=>{
   if(e.key===priceKey||e.key===draftKey){
-    prices=JSON.parse(localStorage.getItem(priceKey)||"{}");draft=JSON.parse(localStorage.getItem(draftKey)||"{}");
+    prices=priceTable();draft=stored(draftKey,9999);
     badge();
     if(location.hash==="#quote")quote();
     else document.querySelectorAll("[data-price]").forEach(el=>{el.textContent=price(el.dataset.price);el.classList.toggle("priced",!!cents(el.dataset.price))});
@@ -259,19 +300,26 @@ window.addEventListener("storage",e=>{
 history.scrollRestoration="manual";
 window.addEventListener("hashchange",route);route();
 
+let checking=false;
 async function updateCategories(){
-  if(document.hidden)return;
+  if(document.hidden||checking)return;
+  checking=true;
   const next=await publication().catch(()=>null);
+  checking=false;
   if(!next||JSON.stringify(next)===JSON.stringify(central))return;
+  const sameOrder=next.length===central.length&&next.every((row,i)=>row.id===central[i].id);
   central=next;groups=dictionary();searchable=makeSearch();
   const menu=document.querySelector("#menu0 .columns");
   menu.innerHTML=navs.Products();
   document.querySelector(".footgrid>div").innerHTML="<h3>Products</h3>"+categories();
   if($(".featured")){
+    const current=$(".banner");
+    const active=sameOrder?current?.dataset.category:undefined,paused=current?.classList.contains("still");
+    if(panel.querySelector(".choices"))panel.close();
     cleanup();
-    $(".banner")?.remove();
+    current?.remove();
     main.insertAdjacentHTML("afterbegin",banner(central,esc,icon));
-    installSlider();
+    installSlider(active,paused);
   }else if($(".filters")){
     const select=$(".filters select");
     const value=select.value;
@@ -280,5 +328,7 @@ async function updateCategories(){
     else if(value)$(".tools h1").textContent=groups[value];
   }
 }
-setInterval(updateCategories,60000);
+setInterval(updateCategories,15000);
+window.addEventListener("pageshow",e=>{if(e.persisted)updateCategories()});
 document.addEventListener("visibilitychange",updateCategories);
+}

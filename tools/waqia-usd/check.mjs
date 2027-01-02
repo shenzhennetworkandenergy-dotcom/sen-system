@@ -1,5 +1,5 @@
 import {chromium} from "playwright-core";
-const url="http://127.0.0.1:46455";
+const url=process.env.WAQIA_TEST_PORT==="46459"?"http://127.0.0.1:46459":"http://127.0.0.1:46455";
 const ensure=(ok,message)=>{if(!ok)throw Error(message)};
 const errors=[];
 const browserChecks=async browser=>{

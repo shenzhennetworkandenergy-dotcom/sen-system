@@ -63,7 +63,11 @@ nav{display:flex;flex:1;gap:25px;height:100%;align-items:center}
 .item:hover .shade{background:#f1f3f5}
 .amount{font-size:clamp(14px,1vw,18px);margin-top:auto;font-weight:600;color:#244f82}
 .priced{color:#12181f;font-size:clamp(17px,1.13vw,22px);font-weight:700}
-.missing{display:grid;justify-items:center;gap:13px;color:#6c7581;align-content:center}
+.missing{display:grid;place-content:center;justify-items:center;gap:10px;text-align:center;color:#586677;line-height:1.45;overflow-wrap:anywhere;background:linear-gradient(145deg,#fafbfc,#eef2f6);position:absolute;inset:0 0 3px;padding:22px}
+.missing svg{width:34px;height:34px;opacity:.65;stroke-width:1.2}
+.missing b{font-size:clamp(14px,1.4vw,22px);color:#334155}
+.missing small{font-size:12px}
+#notice:not(:empty){position:fixed;left:50%;bottom:28px;transform:translateX(-50%);background:#111;color:white;padding:14px 20px;border-radius:8px;font-size:14px;z-index:10;pointer-events:none}
 .missing svg{width:clamp(45px,5vw,84px);height:auto;stroke:#b7bdc6;stroke-width:.8px}
 .explore{border-top:1px solid #eee}
 .stories{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:24px;margin-top:36px}
@@ -115,7 +119,8 @@ select,.view input,.draft input,.prose input{padding:9px 12px;background:white;m
 .prose label{display:block}.draft form,.view form{display:flex;align-items:end;gap:20px;flex-wrap:wrap;margin-top:25px}
 .draft form label,.view label{display:grid;gap:8px;font-size:15px}
 .view{display:grid;grid-template-columns:1fr 1fr;gap:6vw;align-items:center}
-.view-photo{min-width:0;cursor:zoom-in;width:100%;display:grid;place-items:center;min-height:220px}
+.view-photo{position:relative;min-width:0;cursor:zoom-in;width:100%;display:grid;place-items:center;min-height:220px}
+.view-photo:disabled{cursor:default}.zoom{position:relative;min-height:160px}
 .view-photo img{width:100%;height:min(34vw,570px);object-fit:contain}
 .maker{display:block;text-transform:uppercase;font-size:14px;font-weight:750;margin-bottom:15px;color:#455365}
 .view h1{font-size:clamp(26px,2.1vw,39px);overflow-wrap:anywhere}

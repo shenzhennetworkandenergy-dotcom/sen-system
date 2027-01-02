@@ -1,5 +1,9 @@
-// Generate the browser modules for both previews from the locked Three.js package.
+// Stage the browser modules shared by the editor, local review and public host.
 import {copyFileSync,mkdirSync,readFileSync,writeFileSync} from "node:fs";
+import {storeFiles} from "../../lib/waqia-usd/site.mjs";
+const storefront=new URL("../../public/waqia-usd/store/",import.meta.url);
+mkdirSync(storefront,{recursive:true});
+for(const name of storeFiles)copyFileSync(new URL(name,import.meta.url),new URL(name,storefront));
 const source=new URL("./node_modules/three/",import.meta.url);
 const target=new URL("../../public/waqia-usd/vendor/",import.meta.url);
 mkdirSync(target,{recursive:true});
