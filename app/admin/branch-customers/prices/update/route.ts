@@ -28,7 +28,7 @@ export async function POST(req:Request) {
   }
   let result="saved";
   try { setPrice(directory,session,withCopy?{...input,copy:input}:input); }
-  catch(e) { result=e instanceof Error && e.message==="stale" ? "stale" : "invalid"; }
+  catch(e) { result=e instanceof Error && ["stale","stock"].includes(e.message) ? e.message : "invalid"; }
   url.searchParams.set(product?"waqia":"result",result);
   return Response.redirect(url,303);
 }

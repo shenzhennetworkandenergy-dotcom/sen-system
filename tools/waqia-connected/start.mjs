@@ -1,3 +1,4 @@
+import {migrateCommerce} from "../../scripts/migrate-shenzhen-commerce.mjs"
 import {examples} from "./catalogue-fixtures.mjs"
 // The HQ account and product master are disposable. Customer login and quotes use the actual branch store.
 import { cpSync } from "node:fs"
@@ -20,6 +21,7 @@ const {createServerClient}=createRequire(base+"package.json")("@supabase/ssr")
 for(const dir of [base,base+"tools/waqia-connected/"])for(const name of [".env",".env.local",".env.development",".env.development.local"]){
   if(existsSync(dir+name))throw Error("Use a worktree without environment files.")
 }
+const commerce=process.argv[3]==="--commerce"
 const enabled=process.argv[3]!=="--off"
 const catalogue=process.argv[3]==="--catalogue"
 const mockPort=catalogue?46321:enabled?46301:46311, appPort=catalogue?46320:enabled?46300:46310
@@ -103,6 +105,10 @@ async function serve(req,res){
   }
   if(!["GET","HEAD"].includes(req.method)){console.error("Blocked central write",url.pathname);return end()}
   let rows=[]
+  if(commerce && url.pathname==="/rest/v1/quotation_requests" && url.searchParams.get("id")==="eq."+demoQuote.id)
+    rows=[demoQuote]
+  if(commerce && url.pathname==="/rest/v1/quotation_request_items" && url.searchParams.get("quotation_id")==="eq."+demoQuote.id)
+    rows=demoQuote.quotation_request_items
   if(url.pathname==="/rest/v1/brands")rows=catalogue?[brand,{id:displays[0].brand_id,name:"AOC",is_active:true}]:[brand]
   if(url.pathname==="/rest/v1/business_categories")rows=categories.map((c,i)=>({...c,is_active:true,archived_at:null,sort_order:i,theme_color:"#0751ac"}))
   if(url.pathname==="/rest/v1/products"){
@@ -155,15 +161,35 @@ if(catalogue){
   masters.push({...displays[0],id:randomUUID(),name:"AOC private",sku:"PRIVATE-FIXTURE",public_catalogue_visible:false},
     {...displays[1],id:randomUUID(),name:"AOC inactive",sku:"INACTIVE-FIXTURE",status:"inactive"})
 }
+const demoQuote={id:"01111111-1111-4111-8111-111111111111",reference:"QT-DEMO-65",profile_id:users[3].id,
+  profiles:users[3],company_name:users[3].company_name,currency:"BDT",created_at:new Date().toISOString(),status:"draft",subject:"Local lab equipment",
+  quotation_request_items:[]}
+if(commerce){
+  const names=["Managed Ethernet Switch","Industrial PoE Injector","Fiber Media Converter","Wireless Access Point","SFP+ Transceiver","DIN Rail Power Supply","Rack Mount Patch Panel","USB Console Adapter"]
+  for(let n=1;n<=100;n++){
+    const name=names[(n-1)%names.length]+" · Series "+String(n).padStart(3,"0")
+    const sku="LAB-"+String(n).padStart(3,"0")
+    const id="00000007-aaaa-4abc-9abc-"+String(n).padStart(12,"0")
+    masters.push({...masters[0],name,sku,id,model_number:sku,slug:sku.toLowerCase()})
+    if(n<=65)demoQuote.quotation_request_items.push({id:randomUUID(),product_id:id,variation_id:null,quantity:n===1?350:n===2?160:200,
+      product_name_snapshot:name,sku_snapshot:sku,currency:"BDT",unit_price:9999,discount_amount:0,tax_amount:0})
+  }
+}
 const env={NODE_ENV:"development",NEXT_TELEMETRY_DISABLED:"1",NEXT_PUBLIC_SUPABASE_URL:mock}
 for(const k of ["Path","SystemRoot","USERPROFILE","LOCALAPPDATA","HOME","TEMP","TMP","COMSPEC","PATHEXT","APPDATA"])
   if(process.env[k])env[k]=process.env[k]
 if(enabled){
   const dir=newWorkspace()
+  if(commerce){
+    env.SEN_SZ_COMMERCE="office-v1"
+    migrateCommerce(dir,dir)
+  }
   if(catalogue)env.SEN_WAQIA_CATALOGUE="public-v1"
   Object.assign(env,{SEN_SHENZHEN_CUSTOMERS:"central-admin",SEN_SHENZHEN_TEST_DIR:dir,SEN_WAQIA_CONNECTED:"local-only",SEN_WAQIA_CATALOG_KEY:secret()})
   const stock=makeStock(markets.find(m=>m.id==="sz"))
   const actor={user:{id:users[0].id},profile:{...users[0],accountRole:"admin"}}
+  if(commerce)masters.filter(p=>p.sku.startsWith("LAB-")).forEach((p,i)=>setPrice(dir,actor,{product:p.id,variant:"",unit:String(260+i*3.25),
+    revision:"0",available:"500",published:"1",expires:""}))
   networking.forEach((p,i)=>setPrice(dir,actor,{product:masters[i+displays.length].id,variant:"",unit:stock[p.id].price==null?"":(stock[p.id].price/100).toFixed(2),
     revision:"0",available:String(stock[p.id].physical),published:"1",expires:""}))
   if(catalogue) {

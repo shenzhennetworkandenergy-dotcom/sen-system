@@ -4,6 +4,8 @@ import { notFound } from "next/navigation";
 import { connection } from "next/server";
 
 import { PrintDocumentButton } from "@/components/sales/PrintDocumentButton";
+import { showCommerce } from "@/lib/shenzhen/server";
+import { desk } from "@/lib/shenzhen/model";
 import { DocumentBankDetails, EditBankDetailsLink } from "@/components/documents/DocumentBankDetails";
 import { WhatsappDocumentButton } from "@/components/whatsapp/WhatsappDocumentButton";
 import { assertCustomerVisibleToActor } from "@/lib/customers/visibility";
@@ -405,6 +407,8 @@ export default async function QuotationDocument({
 
         <div className="mx-auto mt-4 flex max-w-[210mm] flex-wrap gap-3 print:hidden">
           <PrintDocumentButton fileName={downloadName} />
+          {context && data.currency==="BDT" && data.profile_id && await showCommerce(context) &&
+            <a className="rounded-lg bg-teal-800 px-4 py-2 font-semibold text-white" href={desk+"?copy="+id}>Copy to Shenzhen RMB Quotation</a>}
           {context?.profile.role === "admin" && <EditBankDetailsLink />}
           {canPrepareWhatsapp && <WhatsappDocumentButton document={{ kind: "quotation", id }} />}
           {!sharedCustomerId && <Link
