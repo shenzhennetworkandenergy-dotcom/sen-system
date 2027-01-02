@@ -22,9 +22,11 @@ export function parseDocumentBankDetails(value: unknown): DocumentBankDetails | 
   const details = {} as DocumentBankDetails;
   for (const { name, maxLength, required } of documentBankFields) {
     const entry = fields[name];
-    const text = typeof entry === "string" ? entry.trim() : "";
+    if (entry != null && typeof entry !== "string") return null;
+    const text = (entry ?? "").trim();
     if ((required && !text) || text.length > maxLength || /[\n\r]/.test(text)) return null;
     details[name] = name === "swift_code" ? text.toUpperCase() : text;
+    if (details[name].length > maxLength) return null;
   }
   return details;
 }
@@ -39,4 +41,12 @@ export async function readDocumentBankDetails() {
   if (error) console.error("Unable to read document bank details", { code: error.code });
 
   return { details: parseDocumentBankDetails(data?.value), unavailable: Boolean(error) };
+}
+
+// Sales for a separate issuer must never show SEN's receiving account.
+export async function readSaleBankDetails(saleId: string) {
+  const { data, error } = await createSupabaseAdminClient()
+    .from("attara_receipts").select("order_id").eq("order_id", saleId).maybeSingle();
+  if (error || data) return null;
+  return readDocumentBankDetails();
 }

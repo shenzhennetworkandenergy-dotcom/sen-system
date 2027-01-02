@@ -1,10 +1,10 @@
 import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 
-const quotation = await readFile(
+const quotation = (await Promise.all([
   "components/quotations/QuotationDocument.tsx",
-  "utf8",
-);
+  "components/quotations/QuotationPages.tsx",
+].map((file) => readFile(file, "utf8")))).join("\n");
 const newQuotation = await readFile(
   "app/admin/quotations/new/page.tsx",
   "utf8",
@@ -18,7 +18,8 @@ for (const requirement of [
   "min-h-[297mm]",
   "w-[210mm]",
   "@page { size: A4 portrait; margin: 0; }",
-  "QUOTATION_PAGE_SIZE",
+  "data-quotation-pagination",
+  "getBoundingClientRect",
   "QUOTATION",
   "Quotation for",
   "Valid until",
@@ -35,7 +36,7 @@ for (const requirement of [
   "Authorized signature",
   "Customer acceptance",
   "defaultQuotationExpiration",
-  "paginateQuotationItems",
+  "fitQuotationRows",
   "resolveQuotationDocumentPricing",
   "downloadName",
 ]) {

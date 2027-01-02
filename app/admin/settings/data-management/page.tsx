@@ -91,9 +91,9 @@ export default async function DataManagementSettingsPage({
           href={routes.adminPaymentSettings}
           className="rounded-2xl border bg-[var(--surface)] p-5"
         >
-          <h2 className="text-xl font-bold">Payment gateways</h2>
+          <h2 className="text-xl font-bold">Bank &amp; Payments</h2>
           <p className="mt-2 text-sm text-[var(--muted-text)]">
-            Configure available payment adapters and test mode.
+            Set the default SEN bank account for quotations, sales and invoices, or configure payment gateways.
           </p>
         </Link>
       </div>

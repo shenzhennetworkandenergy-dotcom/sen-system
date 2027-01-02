@@ -54,6 +54,7 @@ const expectedMigrationOrder = [
   "202608250006_receivables_accounting_phase5.sql",
   "202609200001_personal_quick_cashbook.sql",
   "202611170001_accepted_quotation_sale_after_expiry.sql",
+  "202701010001_draft_quotation_100_items.sql",
 ];
 
 function normalizeNewlines(value: string) {

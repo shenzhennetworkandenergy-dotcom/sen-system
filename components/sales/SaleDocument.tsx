@@ -5,7 +5,7 @@ import { connection } from "next/server";
 
 import { billingAddress, billingContact, billingTitle, type BillingSnapshot } from "@/lib/customers/billing";
 import { PrintDocumentButton } from "@/components/sales/PrintDocumentButton";
-import { DocumentBankDetails } from "@/components/documents/DocumentBankDetails";
+import { DocumentBankDetails, EditBankDetailsLink } from "@/components/documents/DocumentBankDetails";
 import { WhatsappDocumentButton } from "@/components/whatsapp/WhatsappDocumentButton";
 import { requireAnyPermission } from "@/lib/auth/permissions";
 import { calculateDocumentDiscounts } from "@/lib/documents/commercial-totals";
@@ -507,6 +507,7 @@ export default async function SaleDocument({
 
         <div className="mx-auto mt-4 flex max-w-[210mm] flex-wrap gap-3 print:hidden">
           <PrintDocumentButton fileName={downloadName} />
+          {isInvoice && context?.profile.role === "admin" && <EditBankDetailsLink />}
           {canSendWhatsapp && whatsappKind && <WhatsappDocumentButton document={{ kind: whatsappKind, id: documentId }} />}
           {!sharedCustomerId && <a
             href={`/admin/sales/${saleId}`}

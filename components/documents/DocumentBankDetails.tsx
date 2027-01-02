@@ -1,4 +1,14 @@
 import { documentBankFields, type DocumentBankDetails as BankDetails } from "@/lib/documents/bank-details";
+import { routes } from "@/lib/constants/routes";
+
+export function EditBankDetailsLink() {
+  return (
+    <a href={routes.adminPaymentSettings + "#bank-details"}
+      className="inline-block rounded-lg border bg-white px-4 py-2 font-semibold text-indigo-900 print:hidden">
+      Edit default bank details
+    </a>
+  );
+}
 
 export function DocumentBankDetails({ details }: { details: BankDetails }) {
   return (

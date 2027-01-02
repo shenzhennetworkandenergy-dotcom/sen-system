@@ -30,10 +30,10 @@ export async function saveDocumentBankDetailsAction(form: FormData) {
     module: "settings",
     entityType: "system_setting",
     entityId: documentBankSettingsKey,
-    description: "Bank transfer details for invoices and quotations were updated.",
+    description: "The default SEN account for quotations, sales and invoices was updated.",
   });
 
   revalidatePath(path);
-  redirect(`${path}?success=${encodeURIComponent("Bank details saved.")}`);
+  redirect(`${path}?success=${encodeURIComponent("Default bank account saved. Reopen documents to see the update.")}`);
 }
 export async function saveGatewayAction(id:string,form:FormData){await requireProfile(["admin"]);const db=createSupabaseAdminClient(),checkoutPath=String(form.get("checkout_path")??"").trim().slice(0,200);const{error}=await db.from("payment_gateways").update({enabled:form.get("enabled")==="on",test_mode:form.get("test_mode")==="on",display_order:Math.max(0,Number(form.get("display_order")??0)),public_config:{description:String(form.get("description")??"").slice(0,300),checkout_path:checkoutPath},updated_at:new Date().toISOString()}).eq("id",id);if(error)redirect("/admin/settings/payments?error=Unable%20to%20save%20gateway.");revalidatePath("/admin/settings/payments");redirect("/admin/settings/payments?success=Gateway%20saved.");}

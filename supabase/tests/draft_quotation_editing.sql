@@ -90,6 +90,8 @@ declare
   failed boolean;
   result_id uuid;
   replacement_items jsonb;
+  bulk_items jsonb;
+  line_count integer;
   unchanged_fingerprints jsonb;
 begin
   insert into auth.users(
@@ -284,6 +286,36 @@ begin
     from public.quotation_request_items i where i.quotation_id=dqe_test.quotation_id),'Canonical refresher did not calculate replacement line totals');
   perform pg_temp.assert_dqe((select subtotal=200 and discount_amount=2 and tax_amount=3 and total_amount=196
     from public.quotation_requests where id=quotation_id),'Canonical refresher did not calculate quotation totals');
+
+  -- Grow the same Draft, then verify that rejecting line 101 preserves all 100 lines.
+  with products as (
+    insert into public.products(
+      name,slug,sku,product_type,status,regular_price,sale_price,currency,
+      manage_stock,serial_tracking_required,public_catalogue_visible,created_by,updated_by
+    )
+    select 'DQE product '||n,'dqe-'||stamp||'-'||n,'DQE-'||left(stamp,10)||'-'||n,
+      'simple','active',12.50,12.50,'BDT',false,false,true,admin_id,admin_id
+    from generate_series(1,101) as n
+    returning id
+  )
+  select jsonb_agg(jsonb_build_object('product_id',id,'quantity',200,'unit_price',12.50) order by id)
+  into bulk_items from products;
+  foreach line_count in array array[65,100] loop
+    select updated_at into expected_updated_at from public.quotation_requests where id=quotation_id;
+    result_id:=pg_temp.call_dqe(owner_id,quotation_id,expected_updated_at,
+      (select jsonb_agg(value order by ordinality) from jsonb_array_elements(bulk_items)
+       with ordinality where ordinality<=line_count));
+    perform pg_temp.assert_dqe(result_id=quotation_id and
+      (select status='draft' and profile_id=customer_id and total_amount=2500*line_count-2+3
+       from public.quotation_requests where id=quotation_id) and
+      (select count(*)=line_count and count(distinct i.product_id)=line_count and sum(i.quantity)=200*line_count
+       from public.quotation_request_items i where i.quotation_id=dqe_test.quotation_id),
+      format('Draft identity, count or total is incorrect at %s products',line_count));
+  end loop;
+  perform pg_temp.expect_dqe_failure(owner_id,quotation_id,
+    (select updated_at from public.quotation_requests where id=quotation_id),
+    bulk_items,'1 to 100 items');
+
   perform pg_temp.assert_dqe(unchanged_fingerprints=jsonb_build_object(
     'customer_notifications',pg_temp.dqe_table_fingerprint('public.customer_notifications'),
     'inventory_balances',pg_temp.dqe_table_fingerprint('public.inventory_balances'),

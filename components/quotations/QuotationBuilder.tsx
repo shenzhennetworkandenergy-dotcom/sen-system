@@ -15,6 +15,7 @@ import {
   type SalePickerProduct,
 } from "@/components/sales/SaleProductPicker";
 import { customerOptionLabel, type CustomerSearchOption } from "@/lib/customers/search";
+import { MAX_QUOTATION_ITEMS } from "@/lib/quotations/create";
 import {
   calculateDraftQuotationLine,
   calculateDraftQuotationTotals,
@@ -503,13 +504,22 @@ export function QuotationBuilder({
             </article>
           ))}
         </div>
-        <button
-          type="button"
-          onClick={() => setRows((current) => [...current, emptyRow()])}
-          className="mt-4 rounded-xl border px-4 py-2.5 font-semibold"
-        >
-          + Add product
-        </button>
+        <div className="mt-4 flex flex-wrap items-center gap-3">
+          <button
+            type="button"
+            disabled={rows.length >= MAX_QUOTATION_ITEMS}
+            onClick={() => setRows((current) =>
+              current.length < MAX_QUOTATION_ITEMS ? [...current, emptyRow()] : current
+            )}
+            className="rounded-xl border px-4 py-2.5 font-semibold disabled:cursor-not-allowed disabled:opacity-50"
+          >
+            + Add product
+          </button>
+          <span role="status" className="text-sm text-[var(--muted-text)]">
+            {rows.length} of {MAX_QUOTATION_ITEMS} product rows
+            {rows.length >= MAX_QUOTATION_ITEMS && " · Limit reached"}
+          </span>
+        </div>
         <div className="mt-5 grid gap-2 rounded-xl bg-[var(--muted-surface)] p-4 text-sm sm:grid-cols-4">
           <p>Subtotal <b className="block">BDT {totals.subtotal.toFixed(2)}</b></p>
           <p>Discount <b className="block">BDT {totals.discount.toFixed(2)}</b></p>
