@@ -215,14 +215,60 @@ function listing(query="",cat=""){
   more.onclick=add;add();
   while(count<list.length&&count<(history.state?.loaded||0))add();
 }
+function productSections(p,data){
+  const facts=[...data.information];
+  if(groups[p.cat])facts.push(["Category",groups[p.cat]]);
+  const specs=data.specifications.map(([label,value])=>
+    `<tr><th scope="row">${esc(label)}</th><td>${esc(value)}</td></tr>`).join("");
+  // Only overview contains HTML, restricted to formatting tags by productDetails().
+  return `<div class="product-copy">
+    ${data.overview?`<h2>Product overview</h2><div class="product-overview">${data.overview}</div>`:""}
+    ${specs?`<h2>Technical specifications</h2><table><tbody>${specs}</tbody></table>`:""}
+    </div>
+    ${facts.length?`<aside class="product-info"><h2>Product information</h2>
+      <dl>${facts.map(([label,value])=>`<div><dt>${esc(label)}</dt><dd>${esc(value)}</dd></div>`).join("")}</dl>
+    </aside>`:""}`;
+}
+async function loadDetails(p,container,signal){
+  container.setAttribute("aria-busy","true");
+  container.innerHTML='<p role="status">Loading product details…</p>';
+  try{
+    const response=await fetch("/catalog.json?product="+encodeURIComponent(p.id),{
+      cache:"no-store",signal:AbortSignal.any([signal,AbortSignal.timeout(15000)])
+    });
+    if(!response.ok)throw Error("Product unavailable");
+    const data=await response.json();
+    if(signal.aborted)return;
+    if(data.id!==p.id)throw Error("Product mismatch");
+    container.innerHTML=productSections(p,data);
+    if(!container.textContent.trim()){
+      container.innerHTML='<p>Additional details are not available for this product.</p>';
+    }
+  }catch{
+    if(signal.aborted)return;
+    container.innerHTML='<p role="status">Product details could not be loaded. <button type="button" class="textlink">Try again</button></p>';
+    container.querySelector("button").onclick=()=>loadDetails(p,container,signal);
+  }finally{
+    container.removeAttribute("aria-busy");
+  }
+}
 function detail(p){
   main.innerHTML=`<article class="wrap detail">${crumbs(groups[p.cat]||"All products","products/"+p.cat)}
     <div class="view"><button class="view-photo" aria-label="Enlarge product photo" ${p.image?"":"disabled"}>${photo(p)}</button>
     <div><span class="maker">${esc(p.brand)}</span><h1>${esc(p.name)}</h1><p>${esc(p.desc)}</p>
     <strong data-price="${p.id}">${price(p.id)}</strong>
     <form id="request"><label>Quantity <input name="qty" type="number" step="1" min="1" max="9999" value="${draft[p.id]||1}" required></label>
-    <button class="pill black">${draft[p.id]?"Update quotation":"Add to quotation"}</button></form></div></div>
+    <button class="pill black">${draft[p.id]?"Update quotation":"Add to quotation"}</button></form>
+    <button class="details-link" aria-controls="product-details">View product details <span aria-hidden="true">↓</span></button></div></div>
+    <section id="product-details" class="product-details" tabindex="-1" aria-label="Product details"></section>
     <section class="related"><h2>Related Products</h2><div class="grid">${cards(items.filter(x=>x.cat===p.cat&&x.id!==p.id).slice(0,4))}</div></section></article>`;
+  const container=$("#product-details"),request=new AbortController();
+  cleanup=()=>request.abort();
+  $(".details-link").onclick=()=>{
+    container.focus({preventScroll:true});
+    container.scrollIntoView({block:"start"});
+  };
+  loadDetails(p,container,request.signal);
   if(!$(".related .grid").children.length)$(".related").hidden=true;
   $(".view-photo").onclick=()=>popup(esc(p.short),`<div class="zoom">${photo(p)}</div>`);
   $("#request").onsubmit=e=>{

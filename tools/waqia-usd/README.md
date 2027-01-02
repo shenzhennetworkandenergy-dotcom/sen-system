@@ -22,6 +22,12 @@ Run `node --test tools/waqia-usd/prices.test.mjs` to check price imports. With C
 
 Run `node tools/waqia-usd/showcase.check.mjs` for a 30-category browser test with simulated publications, toggles, mobile input and graphics fallback. Run `node --test tools/waqia-usd/source.test.mjs` for feed normalization checks.
 
+## Public product details
+
+Quotation links keep the existing `#product/<slug>` format. Opening one requests `/catalog.json?product=<slug>` through the same public route as the catalogue. The product must still be active, visible and in an eligible category. The listing stays compact. The detail response carries the English description with restricted formatting, structured specifications and public product information. Prices still come from the USD price book. Photos still require the existing review.
+
+For local checks, an item in the ignored snapshot can also include `sku`, `model_number`, `description`, `specifications`, `manufacturer_part_number`, `country_of_origin` and `serial_tracking_required`. To preview saved sample prices, pass `reviewPrices: false` to `startPreview` and provide each amount in `usdCents`. The default review uses the browser's price sheet. Use public sample content only.
+
 ## Category slide editor
 
 Open [Public Website](http://127.0.0.1:46456/admin/website) and choose **Waqia USD · Category slides**. The editor uses the same HTML, WebGL renderer, presets, field validation and draft transitions as the SEN routes. Select a category and change the display mode, scene, loops, seconds or English fields. Upload a reviewed product image with no people. Save a draft, then choose **Apply locally** and **View website**. A blank text field inherits the default. Restore previous undoes the last publication for that category. Reset to defaults prepares a draft that follows the SEN category again.

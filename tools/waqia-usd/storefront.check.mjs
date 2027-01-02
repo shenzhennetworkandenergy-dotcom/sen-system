@@ -132,6 +132,16 @@ try{
   await page.locator(".catalogue .item").first().click();
   await page.waitForSelector(".view");
   assert.equal(await page.innerText(".view strong"),"Request USD price");
+  const productUrl=page.url();
+  const key=new URL(productUrl).hash.slice("#product/".length);
+  const details=await (await fetch(url+"/catalog.json?product="+encodeURIComponent(key))).json();
+  assert.equal(details.id,key);
+  await page.waitForSelector('.product-details:not([aria-busy]) .product-info');
+  await page.click(".details-link");
+  assert.equal(page.url(),productUrl);
+  assert.equal(await page.locator(".product-overview").count(),details.overview?1:0);
+  assert.equal(await page.locator(".product-copy>table tr").count(),details.specifications.length);
+  assert.equal((await fetch(url+"/catalog.json?product=invalid.slug")).status,404);
   await page.fill("#request input","3");await page.click("#request button");
   await page.waitForSelector(".draft .line");
   assert.equal(await page.inputValue(".line input"),"3");
