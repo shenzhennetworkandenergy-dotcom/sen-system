@@ -6,6 +6,7 @@ import { useFormStatus } from "react-dom";
 import type { getProductOptions } from "@/lib/inventory/products";
 import { RichTextEditor } from "@/components/inventory/RichTextEditor";
 import { ProductIdentityFields } from "@/components/inventory/ProductIdentityFields";
+import { WaqiaUsdPrice } from "./WaqiaUsdPrice";
 import { ProductAttributeFields } from "@/components/inventory/ProductAttributeFields";
 import { InlineCategoryField } from "@/components/inventory/InlineCategoryField";
 import { CategorySpecificationFields } from "@/components/inventory/CategorySpecificationFields";
@@ -140,14 +141,17 @@ export function ProductForm({ action, options, product, brandPanel=false, delega
     </div><RichTextEditor name="short_description" label="Short description" defaultValue={value("short_description")} maxLength={4000}/><RichTextEditor name="description" label="Full description" defaultValue={value("description")} maxLength={20000}/></section>
     <section className="grid gap-6 lg:grid-cols-2"><div className="rounded-xl border bg-[var(--surface)] p-6"><h2 className="text-xl font-semibold">Pricing</h2><div className="mt-4 grid gap-4 sm:grid-cols-2">
       <label>Purchase cost (BDT)<input type="number" inputMode="decimal" step="0.01" min="0" name="purchase_cost" defaultValue={moneyValue("purchase_cost")} onInput={(event) => event.currentTarget.setCustomValidity("")} className={input}/></label>
-      {shenzhen && !product?.id && productType==="simple" && <fieldset className="col-span-full rounded-xl border border-blue-200 bg-blue-50 p-4 text-blue-950">
-        <legend className="font-semibold">Shenzhen Waqia · independent RMB listing</legend>
-        <div className="grid gap-4 sm:grid-cols-3">
-          <label>Shenzhen price (CNY)<input className={input} type="number" name="waqia_price" min="0.01" max="99999999.99" step="0.01" placeholder="Optional"/></label>
-          <label>Shenzhen quantity<input className={input} type="number" name="waqia_quantity" min="0" max="100000" defaultValue="0"/></label>
-          <label className="self-center"><input type="checkbox" name="waqia_publish" defaultChecked={priceOnly}/> {priceOnly?"Show RMB price on Shenzhen when entered":"Publish on Shenzhen"}</label>
+      {shenzhen && !product?.id && <fieldset className="col-span-full rounded-xl border border-blue-200 bg-blue-50 p-4 text-blue-950">
+        <legend className="font-semibold">Shenzhen Waqia · {productType==="simple"?"RMB & USD pricing":"USD pricing"}</legend>
+        <div className="grid items-end gap-4 sm:grid-cols-2">
+          {productType==="simple" && <label>Shenzhen price (CNY)<input className={input} type="number" name="waqia_price" min="0.01" max="99999999.99" step="0.01" placeholder="Optional"/></label>}
+          <WaqiaUsdPrice large/>
+          {productType==="simple" && <>
+            <label>Shenzhen quantity<input className={input} type="number" name="waqia_quantity" min="0" max="100000" defaultValue="0"/></label>
+            <label className="self-center"><input type="checkbox" name="waqia_publish" defaultChecked={priceOnly}/> {priceOnly?"Show RMB price on Shenzhen when entered":"Publish on Shenzhen"}</label>
+          </>}
         </div>
-        <p className="mt-3 text-sm">Only active, public products can appear. {priceOnly?"Leave the CNY price empty to list the product without a price. Orders require Shenzhen stock.":"Publishing with no local price allows enquiries only."}</p>
+        <p className="mt-3 text-sm">Active public products show the USD price on waqia.sen.com.bd. Leave blank for “Request USD price”. {productType==="simple"?"Shenzhen stock and visibility apply to RMB only.":"The USD price covers all variations."}</p>
       </fieldset>}
       <label>Regular price (BDT)<input type="number" inputMode="decimal" step="0.01" min="0" name="regular_price" defaultValue={moneyValue("regular_price")} onInput={(event) => event.currentTarget.setCustomValidity("")} className={input}/></label>
       <label>Sale price (BDT)<input type="number" inputMode="decimal" step="0.01" min="0" name="sale_price" defaultValue={moneyValue("sale_price")} onInput={(event) => event.currentTarget.setCustomValidity("")} className={input}/></label>

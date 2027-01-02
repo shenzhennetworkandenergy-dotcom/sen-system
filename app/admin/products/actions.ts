@@ -230,27 +230,36 @@ export async function createAttaraProduct(form: FormData) {
 export async function createProductAction(form: FormData) {
   const { profile, permissions } = await requirePermission("products.create");
   const unit=String(form.get("waqia_price")??"").trim();
+  const usd=String(form.get("usd")??"").trim();
   const available=String(form.get("waqia_quantity")||"0");
   const publish=checked(form,"waqia_publish") && (!catalogueEnabled(process.env)||Boolean(unit));
-  const branch=connected(process.env) && (unit || publish || available!=="0") ? await shenzhenContext() : null;
+  const hasRmb=Boolean(unit || publish || available!=="0");
+  const branch=connected(process.env) && (hasRmb || usd) ? await shenzhenContext() : null;
   if(branch) {
     try {
       parseFen(unit);
-      if(form.get("product_type")!=="simple" || !/^(0|[1-9]\d{0,5})$/.test(available) || Number(available)>100000)
+      if((hasRmb && form.get("product_type")!=="simple") || !/^(0|[1-9]\d{0,5})$/.test(available) || Number(available)>100000)
         throw Error("invalid");
     } catch { redirect(createErrorTarget("Check the separate Shenzhen price and quantity.")); }
+    try { parseFen(usd); }
+    catch { redirect(createErrorTarget("Enter a positive USD price with up to two decimal places, or leave it blank.")); }
   }
   let savedId: string;
   try { savedId = await saveProduct(profile.id, null, form, profile.role==="admin"||permissions.has("products.manage_identifiers")); } catch (error) { const message = error instanceof Error ? error.message : "Unknown"; console.error("Product create failed", { message }); redirect(createErrorTarget(/required|Invalid|price|JSON|Currency|already exists/i.test(message) ? message : safeProductError(message))); }
   if(branch) {
     try {
-      setPrice(workspace(),branch.session,{product:savedId,variant:"",revision:"0",unit,available,expires:"",published:publish?"1":"0"});
+      setPrice(workspace(),branch.session,{product:savedId,variant:"",revision:"0",unit,available,expires:"",published:publish?"1":"0",
+        ...(usd ? {usd,usdRevision:"0"} : {})});
     } catch {
       revalidatePath("/admin/products");
-      redirect(target(savedId,"error","Product created. Shenzhen listing was not confirmed. Review it here before retrying."));
+      redirect(target(savedId,"error","Product created. Waqia pricing was not confirmed. Review the prices here before retrying.")+"&waqia=review");
     }
   }
-  revalidatePath("/admin/products"); revalidatePath("/products"); if(form.get("submit_intent")==="save_generate") redirect(`/admin/products/${savedId}/serials/new`); redirect(target(savedId, "success", "Product created. You can now add its main and gallery images below."));
+  revalidatePath("/admin/products");
+  revalidatePath("/products");
+  if(form.get("submit_intent")==="save_generate") redirect(`/admin/products/${savedId}/serials/new`);
+  const message=branch?"Product and Waqia prices saved. You can now add images below.":"Product created. You can now add its main and gallery images below.";
+  redirect(target(savedId,"success",message)+(branch?"&waqia=review":""));
 }
 export async function updateProductAction(productId: string, form: FormData) {
   const { profile, permissions } = await requirePermission("products.edit");

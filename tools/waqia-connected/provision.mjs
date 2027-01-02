@@ -1,5 +1,6 @@
 // Both paths require exclusive creation. No upgrades or imports.
 import { portalDirectory } from "../../lib/waqia/runtime.mjs";
+import { migrateUsdPrices } from "../../scripts/migrate-waqia-usd-prices.mjs";
 import { mkdtempSync, realpathSync, mkdirSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -59,5 +60,6 @@ function initialize(dir) {
       FOREIGN KEY(site,product,variant,revision) REFERENCES price_history(site,product,variant,revision)
     ) STRICT;
   `));
+  migrateUsdPrices(dir);
   return dir;
 }

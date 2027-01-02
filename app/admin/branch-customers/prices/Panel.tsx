@@ -4,19 +4,26 @@ import { getCurrentProfile } from "@/lib/auth/session";
 import { showShenzhen } from "@/lib/customers/shenzhen-server";
 import { adminPrices, connected, productionPortal, workspace } from "@/lib/waqia/connected.mjs";
 import { activeProducts } from "@/lib/waqia/central";
+import { readUsdPrices } from "@/lib/waqia-usd/price-book.mjs";
+import { WaqiaUsdPrice } from "@/components/inventory/WaqiaUsdPrice";
+import { ReviewPrices } from "./ReviewPrices";
 
 export const pricePath="/admin/branch-customers/prices";
 export async function Panel({product,feedback,query='',page=1}:{product?:string;feedback?:string;query?:string;page?:number}) {
   if(!connected(process.env)) return null;
   const session=await getCurrentProfile();
-  if(!await showShenzhen(session)) return null;
+  if(!await showShenzhen(session)) return product && feedback==="review" ? <ReviewPrices/> : null;
   const catalogue=catalogueEnabled(process.env);
   const products=await (async()=>{
     const {items}=await activeProducts();
     const prices=adminPrices(workspace(),session);
-    return items.filter(item=>(!product||item.product===product)&&!("displayOnly" in item&&item.displayOnly)).map(item=>({...item,row:prices.get(item.product+":"+item.variant)}));
+    const dollars=readUsdPrices(workspace());
+    return items.filter(item=>!product||item.product===product).map(item=>({
+      ...item,row:prices.get(item.product+":"+item.variant),usd:dollars.get(item.product),
+      usdOnly:"displayOnly" in item && item.displayOnly,
+    }));
   })().catch(()=>null);
-  if(!products) return <p role="status">Shenzhen prices are unavailable. SEN product entry remains available.</p>;
+  if(!products) return <p role="status">Waqia prices are unavailable. SEN product entry remains available.</p>;
   const browse=catalogue&&!product;
   const hits=browse?products.filter(item=>matchesProduct(
     [item.sku,item.name,item.model,item.row?.copy?.zhName,"brand" in item?item.brand:"","part" in item?item.part:""].join(" "),query)).sort(alphabetic):products;
@@ -28,14 +35,15 @@ export async function Panel({product,feedback,query='',page=1}:{product?:string;
   const control="mt-1 block w-full rounded-lg border border-blue-200 bg-white p-2 font-medium text-slate-950";
     return <section id="waqia" className="mb-6 rounded-2xl border border-sky-200 bg-sky-50 p-5 text-slate-900">
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <h2 className="text-xl font-bold text-blue-950">Shenzhen Waqia · RMB pricing</h2>
+        <h2 className="text-xl font-bold text-blue-950">Shenzhen Waqia · RMB &amp; USD pricing</h2>
         <a href={product?pricePath:"/admin/branch-customers"+(productionPortal(process.env)?"?portal=1":"")} className="font-semibold text-blue-800 underline">
           {product?"All Shenzhen prices":"Shenzhen Customers"}</a>
       </div>
-      <p className="my-2 text-sm">Save Shenzhen prices separately. Bangladesh prices and stock stay unchanged. {catalogue?"Every active public product is listed. An empty or hidden price leaves the product visible without an amount. Orders require a current price and Shenzhen stock.":"Leave the price empty for enquiries only."}</p>
-      {feedback && <p role="status" className="my-3 rounded-xl bg-white p-3 font-semibold">
-        {feedback==="saved"?"Shenzhen listing saved.":feedback==="stock"?"Quantity cannot be lower than the reserved stock.":feedback==="stale"?"Listing changed. Review the new price before saving.":"Check price, expiry, quantity and translated text. Use one label and value per line for specifications."}</p>}
-      {!products.length && <p>Save and activate a public product and its SKU before setting a Shenzhen price.</p>}
+      <p className="my-2 text-sm">Save both prices together. The USD price appears on <strong>waqia.sen.com.bd</strong>. Clear it to show “Request USD price”.</p>
+      <p className="text-sm text-slate-600">Quantity, expiry and visibility apply to RMB only. Bangladesh prices and stock stay unchanged.</p>
+      {feedback && feedback!=="review" && <p role="status" className="my-3 rounded-xl bg-white p-3 font-semibold">
+        {feedback==="saved"?"Waqia prices saved.":feedback==="stock"?"Quantity cannot be lower than the reserved stock.":feedback==="stale"?"Listing changed. Review the new prices before saving.":feedback==="price"?"Enter positive prices with up to two decimal places, or leave them blank.":"Check prices, expiry, quantity and translated text. Use one label and value per line for specifications."}</p>}
+      {!products.length && <p>Save and activate a public product to manage Waqia prices here.</p>}
       {browse&&<div className="mt-4 flex flex-wrap items-center justify-between gap-3 text-sm">
         <form method="get" action={pricePath} className="flex flex-wrap items-center gap-2">
           <input type="search" aria-label="Search Shenzhen products" placeholder="Name, SKU, model or brand" name="q" maxLength={120} defaultValue={query}
@@ -53,21 +61,31 @@ export async function Panel({product,feedback,query='',page=1}:{product?:string;
         const row=item.row;
         return <form key={item.id} method="post" action={pricePath+"/update"}
           className="my-4 rounded-xl border border-slate-200 bg-white p-4 shadow-sm">
-          <input type="hidden" name="product" value={item.product}/><input type="hidden" name="variant" value={item.variant}/>
-          <input type="hidden" name="revision" value={row?.revision??0}/><input type="hidden" name="return" value={product?"product":browse&& (query||at>1)?"list:"+at+":"+query:"list"}/>
+          <input type="hidden" name="product" value={item.product}/>
+          <input type="hidden" name="usdRevision" value={item.usd?.revision??0}/>
+          <input type="hidden" name="return" value={product?"product":browse&& (query||at>1)?"list:"+at+":"+query:"list"}/>
           <div className="mb-3 flex flex-wrap justify-between gap-3">
             <strong>{item.sku} · {item.name}</strong>
             <a className="text-sm font-semibold text-blue-700 underline" href={"/admin/products/"+item.product}>SEN product entry</a>
           </div>
-          <div className="grid items-end gap-3 text-sm font-semibold sm:grid-cols-2 xl:grid-cols-5">
+          {item.usdOnly ? <div className="grid items-end gap-3 text-sm font-semibold sm:grid-cols-2 lg:grid-cols-3">
+            <WaqiaUsdPrice cents={item.usd?.cents}/>
+            <button className="rounded-lg bg-blue-800 p-2.5 text-white hover:bg-blue-900">Save USD price</button>
+            <p className="font-normal text-slate-600">Add an active variation to set an RMB price.</p>
+          </div> : <>
+          <input type="hidden" name="variant" value={item.variant}/>
+          <input type="hidden" name="revision" value={row?.revision??0}/>
+          {item.variant && <p className="mb-3 text-sm text-teal-900">USD applies to all variations of this product. RMB applies to this SKU.</p>}
+          <div className="grid items-end gap-3 text-sm font-semibold sm:grid-cols-2 lg:grid-cols-3 2xl:grid-cols-6">
             <label>Unit price (CNY)<input name="unit" inputMode="decimal" placeholder={catalogue?"No price shown":"Enquiry only"}
               defaultValue={row?.unit?(Number(row.unit)/100).toFixed(2):""} className={control}/></label>
+            <WaqiaUsdPrice cents={item.usd?.cents}/>
             <label>Shenzhen quantity {row?.reserved>0&&<small> · {row.reserved} reserved · {row.available-row.reserved} free</small>}<input name="available" type="number" min={Number(row?.reserved??0)} max={100000} required
               defaultValue={Number(row?.available??0)} className={control}/></label>
-            <label>Valid through · Shanghai<input name="expires" type="date" defaultValue={String(row?.expires??"")} className={control}/></label>
+            <label>RMB valid through<input name="expires" type="date" title="Shanghai time" defaultValue={String(row?.expires??"")} className={control}/></label>
             <label>{catalogue?"RMB price visibility":"Storefront"}<select name="published" defaultValue={String(row?.published??(catalogue?1:0))} className={control}>
               <option value="0">Hidden</option><option value="1">Published</option></select></label>
-            <button className="rounded-lg bg-blue-800 p-2.5 text-white hover:bg-blue-900">Save RMB price</button>
+            <button className="rounded-lg bg-blue-800 p-2.5 text-white hover:bg-blue-900">Save prices</button>
           </div>
           {catalogue && <details className="mt-4 border-t border-slate-200 pt-3">
             <summary className="cursor-pointer text-sm font-semibold text-blue-800">中文 · Chinese product details</summary>
@@ -79,6 +97,7 @@ export async function Panel({product,feedback,query='',page=1}:{product?:string;
               <label>规格参数 · Specifications<textarea rows={5} name="zhSpecs" className={control} maxLength={6000} placeholder="分辨率：2560 × 1440" defaultValue={row?.copy?.zhSpecs||""}/></label>
             </div>
           </details>}
+          </>}
         </form>;
       })}
     </section>;

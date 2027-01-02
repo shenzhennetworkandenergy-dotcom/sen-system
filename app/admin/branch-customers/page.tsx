@@ -82,7 +82,7 @@ export default async function Customers({searchParams}:{searchParams:Promise<Par
           <div className={s.actions}>
             {productionPortal(process.env) && <a className={s.add} href={customerPath+(portal?"":"?portal=1")}>{portal?"Office contacts":"Website customers"}</a>}
             {enabled() && <a className={s.add} href={desk}>RMB documents</a>}
-            {connected(process.env) && <a className={s.add} href={customerPath+"/prices"}>RMB pricing</a>}
+            {connected(process.env) && <a className={s.add} href={customerPath+"/prices"}>RMB &amp; USD pricing</a>}
             {ctx.local && <span className={s.preview}>Local preview · Sample data</span>}
             {creating||id?<a className={s.add} href={home}>← All customers</a>:portal?null:<a className={s.add} href={customerPath+"?new=1"}>+ Add customer</a>}
           </div>

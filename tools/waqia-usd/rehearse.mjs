@@ -1,12 +1,12 @@
 // Local-only production rehearsal. No real accounts, credentials or live writes.
-import {createServer,request} from "node:http";
+import {createServer} from "node:http";
 import {readFileSync,existsSync,writeFileSync} from "node:fs";
 import {join} from "node:path";
 import {fileURLToPath} from "node:url";
 import {spawn} from "node:child_process";
 import {localStore,serveEditor} from "./admin.mjs";
 import {fresh} from "../../lib/waqia-usd/state.mjs";
-import {usdDestination} from "../../lib/waqia-usd/site.mjs";
+import {previewStore} from "./preview-store.mjs";
 
 const host="127.0.0.1",port=46565,dbPort=19092,appPort=46567;
 const media=fileURLToPath(new URL("../../public/",import.meta.url));
@@ -72,16 +72,4 @@ process.on("SIGINT",()=>process.exit(0));
 process.on("SIGTERM",()=>process.exit(0));
 const types={html:"text/html; charset=utf-8",css:"text/css",js:"text/javascript",mjs:"text/javascript",png:"image/png",woff2:"font/woff2"};
 serveEditor({media,types,store,categories:async()=>snapshot,port:port+1});
-createServer((req,res)=>{
-  const path=req.url.split("?")[0];
-  if(req.headers.host!==host+":"+port||!usdDestination(path,req.method)){
-    res.writeHead(404);res.end();return;
-  }
-  const headers={host:"waqia.sen.com.bd"};
-  if(req.headers["if-none-match"])headers["if-none-match"]=req.headers["if-none-match"];
-  const proxy=request({host,port:appPort,path:req.url,method:req.method,headers},r=>{
-    res.writeHead(r.statusCode,{...r.headers,"X-Robots-Tag":"noindex, nofollow"});r.pipe(res);
-  });
-  proxy.on("error",()=>{res.writeHead(503);res.end("Local site is starting. Refresh in a few seconds.")});
-  proxy.end();
-}).listen(port,host,()=>console.log("Read-only storefront http://"+host+":"+port));
+previewStore(port,appPort);
