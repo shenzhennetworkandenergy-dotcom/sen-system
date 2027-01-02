@@ -5,7 +5,7 @@ import { readFileSync, existsSync } from "node:fs";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { join } from "node:path";
 import { initial } from "../../lib/waqia/content.mjs";
-import { storeFiles } from "../../lib/waqia-usd/site.mjs";
+import { storeFiles, storePath } from "../../lib/waqia-usd/site.mjs";
 import { priceSheet } from "./prices.mjs";
 
 import { centralCategories } from "./source.mjs";
@@ -15,7 +15,7 @@ const media=join(here,"../../public");
 const data=JSON.parse(readFileSync(join(local,"items.json"),"utf8"));
 const files=slideFiles(media);
 const types={html:"text/html; charset=utf-8",css:"text/css",js:"text/javascript",mjs:"text/javascript",svg:"image/svg+xml",webp:"image/webp",png:"image/png",jpg:"image/jpeg",jpeg:"image/jpeg",woff2:"font/woff2",avif:"image/avif"};
-for(const file of [...storeFiles,"prices.mjs","review.html","review.mjs"]) files.set("/"+file,join(here,file));
+for(const file of [...storeFiles,"prices.mjs","review.html","review.mjs"]) files.set(storePath(file),join(here,file));
 for(const file of ["manrope-latin.woff2","wireless.webp","shenzhen.webp","networking.webp","semiconductors.webp","industrial-components.webp","energy.webp","medical-equipment.webp"]) files.set("/media/"+file,join(media,"waqia/assets",file));
 files.set("/media/automation.webp",join(media,"website/automation.webp"));
 const items=data.map(({photo,...item})=>{

@@ -104,7 +104,7 @@ $("#end").innerHTML=`<div class="wrap footgrid">
 <div><h3>Products</h3>${categories()}</div><div><h3>Solutions</h3>${guides("services")}<h3>Support</h3>${support()}</div>
 <div><h3>Tech Blog</h3>${guides("news")}</div><div><h3>About Waqia</h3>${guides("about")}<a href="#contact">Contact us</a><a href="https://www.sen.com.bd/" target="_blank" rel="noopener">SEN head office ↗</a><a href="#credits">Image credits</a></div>
 </div><div class="footer-band"><div class="wrap legal">
-  <a href="#home" class="brand" aria-label="Waqia home"><img src="/waqia-on-black.svg?v=2" width="640" height="118" alt="WAQIA"></a>
+  <a href="#home" class="brand" aria-label="Waqia home"><img src="/media/waqia-on-black.svg?v=2" width="640" height="118" alt="WAQIA"></a>
   <span>© Shenzhen Waqia Trading Limited Company</span>
   <span>${icon("globe")} English &nbsp; / &nbsp; USD</span>
 </div></div>`;
