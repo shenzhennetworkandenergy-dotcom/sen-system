@@ -1,6 +1,6 @@
 @font-face{font-family:Manrope;src:url('/media/manrope-latin.woff2') format('woff2');font-weight:200 800;font-display:swap}
 *{box-sizing:border-box}
-:root{font-family:Manrope,Arial,sans-serif;color:#101115;background:#fff;--gutter:clamp(18px,1.56vw,30px);--pad:clamp(18px,1.58vw,30px);--nav:60px;--blue:#1673ee}
+:root{font-family:Manrope,Arial,sans-serif;color:#101115;background:#fff;--gutter:clamp(18px,1.56vw,30px);--pad:clamp(18px,1.58vw,30px);--nav:78px;--blue:#1673ee}
 body,h1,h2,h3,p{margin:0}body:has(dialog[open]){overflow:hidden}
 a{color:inherit;text-decoration:none}
 button,select,input{font:inherit;color:inherit}button{border:0;padding:0;background:none;cursor:pointer}
@@ -14,19 +14,22 @@ img{display:block;max-width:100%}
 h1,h2,h3{line-height:1.22;letter-spacing:-.039em}
 h2{font-size:clamp(28px,2.5vw,40px);font-weight:800}
 .wrap{width:min(81.5%,1554px);margin-inline:auto}
-#mast{position:sticky;top:0;z-index:9;background:#030303;color:white;border-bottom:1px solid #323232}
+#mast{position:sticky;top:0;z-index:9;background:#fff;color:#091c38;border-bottom:1px solid #dfe6ef}
 .bar{display:flex;align-items:center;gap:24px;width:min(calc(100% - 48px),1392px);margin:auto}
 #mast>.bar{height:calc(var(--nav) - 1px)}
-.brand{font-family:Manrope,sans-serif;font-size:21px;letter-spacing:.065em;font-weight:800;display:inline-block;transform:scaleX(1.12);transform-origin:left;-webkit-text-stroke:.35px currentColor;line-height:1;margin-right:26px}
+.brand{display:block;min-width:0}
+.brand img{width:100%;height:auto}
+#mast .brand{width:clamp(220px,18.5vw,268px);margin-right:clamp(0px,5vw - 56px,24px)}
 nav{display:flex;flex:1;gap:25px;height:100%;align-items:center}
 .navunit{height:100%;display:flex}.navunit:nth-child(4){margin-left:auto}
 .navunit>button{font-size:14px;font-weight:750;letter-spacing:-.3px;border-bottom:2px solid transparent;margin-top:2px}
-.navunit>button[aria-expanded=true]{border-color:white}
+.navunit>button[aria-expanded=true]{color:#1067e9;border-color:currentColor}
+#mast>.bar>button:hover,#mast .quote:hover{color:#1067e9}
 #mast button,#mast .quote{display:inline-flex;gap:6px;align-items:center}
 .region{font-size:13px;font-weight:650}.region svg{width:19px}
-.quote{position:relative}.quote span:not(:empty){position:absolute;right:-10px;top:-5px;padding:1px 5px;background:#1673ee;border-radius:20px;font-size:10px}
+.quote{position:relative}.quote span:not(:empty){position:absolute;right:-10px;top:-5px;padding:1px 5px;background:#1067e9;color:white;border-radius:20px;font-size:10px}
 #mast .hamburger{display:none}
-.dropdown{position:absolute;left:0;right:0;top:100%;padding:40px 0 56px;background:#090909;border-top:1px solid #333;box-shadow:0 100vh 0 100vh #0005}
+.dropdown{position:absolute;left:0;right:0;top:100%;padding:40px 0 56px;background:#090909;color:white;border-top:1px solid #333;box-shadow:0 100vh 0 100vh #0005}
 .dropdown .bar{align-items:flex-start}
 .dropdown strong{font-size:30px;min-width:22%}
 .columns{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));flex:1;gap:19px 28px}
@@ -94,7 +97,9 @@ footer{border-top:1px solid #ddd;font-size:14px}
 .footgrid h3{font-size:17px;margin-bottom:20px}
 .footgrid a+h3{margin-top:30px}
 .footgrid a,.hits>a,details a{display:block;padding:6px 0}
-.legal{display:flex;align-items:center;gap:22px;padding:28px 0;border-top:1px solid #ddd;font-size:13px}
+.footer-band{background:#030303;color:#e8f0fc}
+.legal{display:flex;align-items:center;gap:26px;padding:30px 0;font-size:13px}
+.legal .brand{width:164px;flex:none}
 .legal span:last-child{display:flex;align-items:center;gap:10px;margin-left:auto}
 .up{position:fixed;bottom:24px;right:24px;border-radius:50%;width:56px;height:56px;box-shadow:0 3px 14px #0002;background:white;display:grid;place-items:center;z-index:3}
 dialog{border:0;background:white;width:min(640px,95%);border-radius:20px;padding:30px;max-height:86dvh;color:inherit}
@@ -134,10 +139,12 @@ select,.view input,.draft input,.prose input{padding:9px 12px;background:white;m
 .line input,.view input{width:95px}
 @media(max-width:1150px){
  .bar,nav{gap:17px}.navunit>button{font-size:13px}
+ .legal{padding-right:48px;gap:18px}
  .wrap{width:89%}.grid{gap:36px 18px}.stage{height:330px}
  .shade{padding:18px}.shade h3{font-size:17px}.shade p{font-size:15px}
 }
 @media(max-width:1000px){
+ :root{--nav:70px}
  nav{display:none}#mast .hamburger{display:inline-flex}.open-search{margin-left:auto}
  .copy h1{font-size:34px}.prev{left:16px}.next{right:16px}
  .grid{grid-template-columns:repeat(3,minmax(0,1fr))}
@@ -145,9 +152,9 @@ select,.view input,.draft input,.prose input{padding:9px 12px;background:white;m
  .view{gap:24px}
 }
 @media(max-width:760px){
- :root{--nav:58px}
+ :root{--nav:64px}
  .wrap{width:calc(100% - 48px)}
- .bar{gap:17px}.brand{font-size:18px;margin-right:16px}
+ #mast .brand{width:206px}
  .stage{height:clamp(420px,72vw,510px)}
  .copy{justify-content:flex-start;align-items:center;text-align:center;transform:none;padding-top:42px;width:96%}
  .copy h1{font-size:clamp(27px,5vw,34px);line-height:1.18;letter-spacing:-.04em}
@@ -162,7 +169,7 @@ select,.view input,.draft input,.prose input{padding:9px 12px;background:white;m
  .stories{display:block;margin-top:24px}.story{padding:24px;min-height:200px;margin:16px 0 0;border-radius:18px}
  .find{padding:50px 0}.find .searchbox{font-size:14px}
  .office{padding:66px 0}
- .legal{flex-wrap:wrap}.legal span:last-child{margin-left:0}
+ .legal{flex-direction:column;align-items:flex-start;gap:14px;padding-right:44px}.legal span:last-child{margin-left:0}
  .catalogue,.prose,.draft,.detail{padding:28px 0 55px}
  .tools,.filters{flex-direction:column;align-items:flex-start}
  .tools .searchbox{width:100%;font-size:14px}
@@ -184,9 +191,13 @@ select,.view input,.draft input,.prose input{padding:9px 12px;background:white;m
  .amount{font-size:12px}.priced{font-size:15px}
  .searchbox{padding:14px}.searchbox input{font-size:13px}
 }
+@media(max-width:420px){
+ .bar .region svg{display:none}
+}
 @media(max-width:375px){
+ #mast>.bar{width:calc(100% - 24px)}
  .grid{grid-template-columns:1fr}.shade{padding:20px}.shade h3{font-size:18px}.shade p{font-size:16px}
- .amount{font-size:15px}.bar{gap:11px}.brand{font-size:16px}.bar .region svg{display:none}
+ .amount{font-size:15px}.bar{gap:11px}
  .section-title{flex-wrap:wrap}.filters label{gap:5px}.filters select{max-width:74%}
 }
 @media(prefers-reduced-motion:reduce){

@@ -65,14 +65,13 @@ const linkList=links=>links.map(([url,title])=>`<a href="#${url}">${esc(title)}<
 const categories=()=>linkList(cats().map(([k,v])=>["products/"+k,v]));
 const guides=group=>linkList(articles[group].map((a,i)=>[group+"/"+i,a.title]));
 const support=()=>linkList([["quote","Request a quote"],["contact","Contact us"],["news/2","Quotation guide"]]);
-const brand='<a href="#home" class="brand" aria-label="Waqia home">WAQIA</a>';
 const navs={
   Products:()=>`<a class="all" href="#products">All products ${icon("next")}</a>${categories()}`,
   Support:support,Solutions:()=>guides("services"),"Tech Blog":()=>guides("news"),"Sourcing":()=>guides("responsibility"),
   "About Us":()=>guides("about")+`<a href="#contact">Contact us</a>`
 };
 const nav=(name,i)=>`<div class="navunit"><button data-menu="${i}" aria-expanded="false" aria-controls="menu${i}">${name}</button><div id="menu${i}" class="dropdown" hidden><div class="bar"><strong>${name}</strong><div class="columns">${navs[name]()}</div></div></div></div>`;
-mast.innerHTML=`<div class="bar">${brand}<nav>${Object.keys(navs).map(nav).join("")}</nav><button class="open-search" aria-label="Search products">${icon("search")}</button><button class="region">${icon("globe")} USD</button><a class="quote" aria-label="Quotation list" href="#quote">${icon("sheet")}<span></span></a><button aria-label="Open menu" class="hamburger">${icon("menu")}</button></div>`;
+mast.querySelector(".bar").insertAdjacentHTML("beforeend",`<nav>${Object.keys(navs).map(nav).join("")}</nav><button class="open-search" aria-label="Search products">${icon("search")}</button><button class="region">${icon("globe")} USD</button><a class="quote" aria-label="Quotation list" href="#quote">${icon("sheet")}<span></span></a><button aria-label="Open menu" class="hamburger">${icon("menu")}</button>`);
 function badge(){
   const n=Object.keys(draft).filter(k=>productMap.has(k)).length;
   $(".quote span").textContent=n||"";
@@ -101,10 +100,14 @@ document.addEventListener("keydown",e=>{if(e.key==="Escape")closeNav()});
 $(".up").innerHTML=icon("up");
 $(".up").onclick=()=>window.scrollTo({top:0,behavior:reduce()?"instant":"smooth"});
 window.addEventListener("scroll",()=>{$(".up").hidden=scrollY<400},{passive:true});
-$("#end").innerHTML=`<div class="wrap"><div class="footgrid">
+$("#end").innerHTML=`<div class="wrap footgrid">
 <div><h3>Products</h3>${categories()}</div><div><h3>Solutions</h3>${guides("services")}<h3>Support</h3>${support()}</div>
 <div><h3>Tech Blog</h3>${guides("news")}</div><div><h3>About Waqia</h3>${guides("about")}<a href="#contact">Contact us</a><a href="https://www.sen.com.bd/" target="_blank" rel="noopener">SEN head office ↗</a><a href="#credits">Image credits</a></div>
-</div><div class="legal">${brand}<span>© Shenzhen Waqia Trading Limited Company</span><span>${icon("globe")} English &nbsp; / &nbsp; USD</span></div></div>`;
+</div><div class="footer-band"><div class="wrap legal">
+  <a href="#home" class="brand" aria-label="Waqia home"><img src="/waqia-on-black.svg?v=2" width="640" height="118" alt="WAQIA"></a>
+  <span>© Shenzhen Waqia Trading Limited Company</span>
+  <span>${icon("globe")} English &nbsp; / &nbsp; USD</span>
+</div></div>`;
 function popup(title,body) {
   closeNav();
   panel.innerHTML=`<div class="dialogtop"><h2 id="panel-title">${title}</h2><button aria-label="Close">${icon("close")}</button></div>${body}`;

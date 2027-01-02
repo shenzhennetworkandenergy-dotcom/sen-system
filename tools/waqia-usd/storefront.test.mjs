@@ -11,7 +11,8 @@ const row={id:"private-id",status:"active",public_catalogue_visible:true,archive
   currency:"BDT",available:11,private_notes:"private",storage_path:"secret",stock_status:"out_of_stock"};
 
 test("USD host has a narrow read-only allowlist",()=>{
-  for(const path of ["/","/catalog.json","/shop.mjs","/api/waqia-usd","/api/waqia-usd/photo/relay","/waqia-usd/vendor/three.module.min.js"]){
+  for(const path of ["/","/catalog.json","/shop.mjs","/api/waqia-usd","/api/waqia-usd/photo/relay","/waqia-usd/vendor/three.module.min.js",
+    "/waqia-company.svg","/waqia-on-black.svg","/waqia-icon.svg","/waqia-icon-32.png","/waqia-touch.png"]){
     assert.ok(usdDestination(path,"GET"));assert.ok(usdDestination(path,"HEAD"));
     for(const method of ["POST","PUT","PATCH","DELETE","OPTIONS"])assert.equal(usdDestination(path,method),null);
   }

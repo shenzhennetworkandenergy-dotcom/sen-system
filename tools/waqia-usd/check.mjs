@@ -21,8 +21,23 @@ const browserChecks=async browser=>{
  await page.waitForSelector(".featured .picture img");
  const count=async sel=>page.locator(sel).count();
  ensure(await count(".grid .item")===8,"Home grid");
+ await page.evaluate(()=>document.fonts.ready);
+ for(const [id,src] of [["mast","/waqia-company.svg"],["end","/waqia-on-black.svg"]]){
+   const logo=page.locator("#"+id+' a.brand[href="#home"] img');
+   ensure(await logo.evaluate(img=>new URL(img.src).pathname)===src,"Waqia logo in "+id);
+   await logo.evaluate(img=>img.decode());
+ }
+ const icons=await page.locator('link[rel="icon"],link[rel="apple-touch-icon"]').evaluateAll(links=>links.map(el=>el.href));
+ ensure(icons.some(src=>new URL(src).pathname==="/waqia-icon.svg"),"Waqia favicon");
+ await page.evaluate(urls=>Promise.all(urls.map(src=>{const img=new Image();img.src=src;return img.decode()})),icons);
  for(const [w,n] of [[320,1],[390,2],[670,2],[768,3],[1024,4],[1440,4],[1920,4]]){
     await page.setViewportSize({width:w,height:900});
+    const fits=await page.evaluate(()=>{
+      const logo=document.querySelector("#mast .brand img").getBoundingClientRect();
+      const next=document.querySelector(innerWidth>1000?"nav":".open-search").getBoundingClientRect();
+      return logo.width>140&&logo.top>=0&&logo.bottom<=document.querySelector("#mast").offsetHeight&&logo.right<next.left;
+    });
+    ensure(fits,"Header logo fit at "+w);
     const [overflow,col]=await page.evaluate(()=>[document.documentElement.scrollWidth-window.innerWidth,getComputedStyle(document.querySelector(".grid")).gridTemplateColumns.split(" ").length]);
     ensure(!overflow&&col===n,"Grid size "+w+" "+overflow+" "+col);
  }
