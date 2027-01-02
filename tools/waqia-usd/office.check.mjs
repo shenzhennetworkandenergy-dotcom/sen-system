@@ -30,9 +30,12 @@ try {
   const shot = async (name) => {
     if (!dir) return;
     await page.evaluate(async () => {
+      window.scrollTo({ top: 0, behavior: "instant" });
+      document.activeElement?.blur();
       await document.fonts.ready;
       await Promise.all([...document.querySelectorAll("main img")].map((i) => i.decode()));
     });
+    await page.waitForLoadState("networkidle", { timeout: 4000 }).catch(() => {});
     await page.screenshot({ path: resolve(dir, name + ".png"), fullPage: true, caret: "initial" });
   };
   const button = (name) => page.getByRole("button", { name, exact: true });
@@ -50,11 +53,57 @@ try {
   };
   await login();
   console.log("PASS signed-in central admin menu");
+  const editor = new URL("/admin/website/waqia-company", base).href;
+  await page.goto(editor);
+  const managers = page.getByLabel("Manager Sales", { exact: true });
+  await managers.selectOption({ label: "Alex Morgan (Sample)" });
+  await page.locator("input[type=file]:enabled").waitFor();
+  const sample = await page.evaluate(() => {
+    const canvas = document.createElement("canvas");
+    canvas.width = 500;
+    canvas.height = 130;
+    const ctx = canvas.getContext("2d");
+    ctx.fillStyle = "#283f86";
+    ctx.font = "italic bold 74px Georgia";
+    ctx.fillText("SAMPLE", 50, 90);
+    ctx.strokeStyle = "#283f86";
+    ctx.lineWidth = 4;
+    ctx.beginPath();
+    ctx.moveTo(24, 115);
+    ctx.quadraticCurveTo(250, 88, 430, 111);
+    ctx.stroke();
+    return canvas.toDataURL().split(",")[1];
+  });
+  await page
+    .locator("input[type=file]")
+    .setInputFiles({ name: "sample.png", mimeType: "image/png", buffer: Buffer.from(sample, "base64") });
+  await main.getByText("Unsaved signature change", { exact: true }).waitFor();
+  await button("Save Waqia settings").click();
+  await main.getByText(/Saved\. The contact/).waitFor();
+  await shot("Waqia-Company");
+  await managers.selectOption({ label: "Second Manager (Sample)" });
+  await main.getByText("No signature on file", { exact: true }).waitFor();
+  await page.getByLabel("Paste signature").evaluate(async (node, src) => {
+    const file = new File([Uint8Array.from(atob(src), (b) => b.charCodeAt(0))], "paste.png", {
+      type: "image/png",
+    });
+    const data = new DataTransfer();
+    data.items.add(file);
+    node.dispatchEvent(new ClipboardEvent("paste", { clipboardData: data, bubbles: true, cancelable: true }));
+  }, sample);
+  await page.getByAltText("Signature preview").waitFor();
+  page.once("dialog", (dialog) => dialog.accept());
+  console.log("PASS paste preview on second employee");
+  await managers.selectOption({ label: "Alex Morgan (Sample)" });
+  await page.getByAltText("Signature preview").waitFor();
+  console.log("PASS signature is bound to the selected employee");
+  await page.goto(base + "customers");
   await button("Save customer").waitFor();
   if (!(await main.innerText()).includes("Sample Customer")) {
     await field("company").fill("Sample Customer");
     await field("name").fill("Purchasing Team");
     await field("country").selectOption("AE");
+    await field("address").fill("Dubai");
     await field("email").fill("purchasing@example.test");
     await button("Save customer").click();
     await page.waitForURL(base + "customers?saved=*");
@@ -72,11 +121,59 @@ try {
   await importPage.close();
   console.log("PASS explicit SEN import preview without copying a customer");
   console.log("PASS UAE customer persisted in separate register");
-  const existing = main.locator("a").filter({ hasText: "WQ-USD-" });
+  for (const width of [390, 1480]) {
+    await page.setViewportSize({ width, height: 970 });
+    await page.goto(base + "quotations");
+    const add = main.locator('button[aria-label^="Add "]');
+    await add.first().waitFor();
+    const names = await add.evaluateAll((buttons) =>
+      buttons.map((b) => b.parentElement.parentElement.querySelector("b").textContent),
+    );
+    assert.ok(names.length > 100);
+    assert.deepEqual(
+      names,
+      [...names].sort((a, b) => a.localeCompare(b, "en", { sensitivity: "base" })),
+    );
+    await page.getByLabel("Find products").fill("LAB-");
+    assert.equal(await add.count(), 100);
+    await page.getByLabel("Find products").fill("");
+    assert.equal(await add.count(), names.length);
+    const dollars = (n) => "US$" + n.toFixed(2);
+    let sum = 0;
+    for (const i of [0, Math.floor(names.length / 2), names.length - 3]) {
+      const btn = add.nth(i);
+      const sku = (await btn.getAttribute("aria-label")).slice(4);
+      const price =
+        sku === "SEN-WC-2402" ? 42 : sku === "SEN-INTEL-XL710-QDA2" ? 98 : Number(sku.slice(4)) + 29;
+      await btn.click();
+      const input = page.getByLabel("Quantity for " + sku);
+      await input.fill("2");
+      const row = await input.locator("../..").innerText();
+      assert.ok(row.includes(dollars(price)) && row.includes(dollars(price * 2)), row);
+      sum += price * 2;
+    }
+    await field("freight").fill("5.50");
+    assert.ok((await main.innerText()).includes(dollars(sum + 5.5)));
+    assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1));
+    console.log("PASS", width, names.length, "products · first, middle, last · quantity and freight");
+  }
+  await page.goto(base + "customers");
+  const existing = main.locator("a").filter({ hasText: "WQ-USD-000001" });
   const existingHref = (await existing.count()) ? await existing.first().getAttribute("href") : null;
   {
-    await main.getByRole("link", { name: "Create quotation →", exact: true }).first().click();
-    await page.waitForURL(base + "quotations?customer=*");
+    await page.goto(base + "quotations");
+    const dropdown = page.getByLabel("USD customer", { exact: true });
+    await page.getByLabel("Find a USD customer").fill("Purchasing Team");
+    await dropdown.selectOption({ index: 1 });
+    assert.match(await dropdown.locator("option:checked").innerText(), /Sample Customer/);
+    await page.getByLabel("Find a USD customer").clear();
+    await dropdown.selectOption({
+      value: await dropdown
+        .locator("option")
+        .filter({ hasText: "Sample Customer" })
+        .first()
+        .getAttribute("value"),
+    });
     await button("Add SEN-WC-2402").click();
     await button("Add SEN-INTEL-XL710-QDA2").click();
     const qty = page.getByLabel("Quantity for SEN-WC-2402");
@@ -84,6 +181,18 @@ try {
     await main.getByText("US$182.00", { exact: true }).waitFor();
     await qty.fill("1");
     await main.getByText("US$140.00", { exact: true }).waitFor();
+    const valid = new Date((await field("expiry").getAttribute("min")) + "T00:00:00Z");
+    valid.setUTCDate(valid.getUTCDate() + 14);
+    await field("expiry").fill(valid.toISOString().slice(0, 10));
+    for (const [key, value] of Object.entries({
+      route: "Shenzhen to Dubai",
+      transport: "Transport to be confirmed with the buyer.",
+      packing: "Packing requirements to be agreed.",
+      payment: "Payment in USD. Method and schedule to be agreed in writing.",
+      dispatch: "Dispatch date subject to stock and order confirmation.",
+      exclusions: "Freight, import duties and local taxes are excluded.",
+    }))
+      await field(key).fill(value);
     await shot("Create-USD-Quotation");
     if (existingHref) await page.goto(new URL(existingHref, base).href);
     else await button("Save draft & preview").click();

@@ -11,7 +11,9 @@ import {
   dateLabel,
   dollars,
   maxLines,
-  issuer,
+  productUrl,
+  companyPath,
+  type Seller,
   type Customer,
   type Command,
   type Draft,
@@ -64,10 +66,21 @@ function useSave() {
   return { busy, save, error };
 }
 type Records = { customers: Customer[]; drafts: Summary[] };
-function Matches({ drafts }: { drafts: Summary[] }) {
+function Matches({ drafts: all }: { drafts: Summary[] }) {
+  const [number, setNumber] = useState("");
+  const drafts = all.filter((d) => d.number.includes(number.trim().toUpperCase()));
   return (
     <section className={s.card}>
       <h2>Saved quotations</h2>
+      {!!all.length && (
+        <input
+          type="search"
+          aria-label="Quotation number"
+          placeholder="Find by quotation number"
+          value={number}
+          onChange={(e) => setNumber(e.target.value)}
+        />
+      )}
       {!drafts.length && <p>No drafts for this selection.</p>}
       <div className={s.history}>
         {drafts.map((d) => (
@@ -265,6 +278,15 @@ function Lines({ items, change }: { items: Item[]; change?: (items: Item[]) => v
             <b>{p.name}</b>
             <small>
               {p.sku} · {dollars(p.cents)} each
+              {productUrl(p.slug) && (
+                <>
+                  {" "}
+                  ·{" "}
+                  <a href={productUrl(p.slug)} target="_blank" rel="noopener noreferrer">
+                    View Product ↗
+                  </a>
+                </>
+              )}
             </small>
           </div>
           {change ? (
@@ -309,7 +331,17 @@ export function Builder({
   products,
   initial,
   today,
-}: Records & { products: Product[]; initial?: string; today: string }) {
+  seller,
+}: Records & { seller: Seller; products: Product[]; initial?: string; today: string }) {
+  const [customerQuery, setCustomerQuery] = useState("");
+  const [freight, setFreight] = useState("");
+  const freightCents = Math.round(Number(freight) * 100);
+  const options = customers.filter((c) =>
+    [c.company, c.name, c.email, c.phone]
+      .join(" ")
+      .toLowerCase()
+      .includes(customerQuery.trim().toLowerCase()),
+  );
   const [selected, select] = useState(initial ?? ""),
     [search, filter] = useState(""),
     [items, setItems] = useState<Item[]>([]);
@@ -319,7 +351,7 @@ export function Builder({
   const matches = products.filter(
     (p) =>
       !items.some((i) => i.id === p.id) &&
-      (p.sku + " " + p.name).toLowerCase().includes(search.toLowerCase().trim()),
+      [p.sku, p.name, p.model].join(" ").toLowerCase().includes(search.toLowerCase().trim()),
   );
   const total = items.reduce((sum, p) => sum + p.cents * p.quantity, 0);
   return (
@@ -333,6 +365,16 @@ export function Builder({
           const f = new FormData(e.currentTarget);
           save({
             op: "quote",
+            sellerRevision: seller.revision,
+            terms: {
+              route: String(f.get("route")),
+              transport: String(f.get("transport")),
+              packing: String(f.get("packing")),
+              freight: freightCents,
+              payment: String(f.get("payment")),
+              dispatch: String(f.get("dispatch")),
+              exclusions: String(f.get("exclusions")),
+            },
             request: request.current,
             customerId: customer.id,
             customerRevision: customer.revision,
@@ -348,14 +390,31 @@ export function Builder({
               <h2>Customer</h2>
               <a href={customersPath}>+ Add USD customer</a>
             </div>
+            <input
+              type="search"
+              placeholder="Find a company or customer"
+              aria-label="Find a USD customer"
+              value={customerQuery}
+              onChange={(e) => {
+                setCustomerQuery(e.target.value);
+                select("");
+              }}
+              onKeyDown={(e) => {
+                if (e.key === "Enter") e.preventDefault();
+              }}
+            />
             <select
               aria-label="USD customer"
               value={selected}
               onChange={(e) => select(e.target.value)}
               required
             >
-              <option value="">Select a USD customer</option>
-              {customers.map((c) => (
+              <option value="">
+                {options.length
+                  ? "Select a USD customer · A–Z (" + options.length + ")"
+                  : "No matching customers"}
+              </option>
+              {options.map((c) => (
                 <option key={c.id} value={c.id}>
                   {c.company || c.name} · {countryName(c.country)} · {c.email || c.phone}
                 </option>
@@ -363,9 +422,7 @@ export function Builder({
             </select>
             {customer && (
               <p>
-                {[customer.name, customer.address, countryName(customer.country)]
-                  .filter(Boolean)
-                  .join(" · ")}
+                {[customer.name, customer.address, countryName(customer.country)].filter(Boolean).join(" · ")}
               </p>
             )}
           </section>
@@ -385,11 +442,13 @@ export function Builder({
               }}
             />
             <div className={s.results}>
-              {matches.slice(0, 12).map((p) => (
+              {matches.map((p) => (
                 <div key={p.id} className={s.row}>
                   <div>
                     <b>{p.name}</b>
-                    <small>{p.sku}</small>
+                    <small>
+                      {[p.sku, p.model && p.sku !== p.model ? p.model : ""].filter(Boolean).join(" · ")}
+                    </small>
                   </div>
                   <div className={s.actions}>
                     <strong>{dollars(p.cents)}</strong>
@@ -416,9 +475,7 @@ export function Builder({
                   : "No match with a USD price. Check the USD field in Products."}
               </p>
             )}
-            {matches.length > 12 && (
-              <p>Showing 12 of {matches.length}. Refine your search to find another item.</p>
-            )}
+            {!!matches.length && <small>{matches.length} available · A–Z by product name</small>}
           </section>
           <section className={s.card}>
             <h2>
@@ -427,12 +484,54 @@ export function Builder({
             <Lines items={items} change={setItems} />
             {!items.length && <p>Add products above, then set each quantity.</p>}
           </section>
+          <section className={s.card}>
+            <h2>Shipment &amp; commercial terms</h2>
+            <div className={s.columns}>
+              <label>
+                Route
+                <input name="route" maxLength={100} placeholder="Origin to destination" />
+              </label>
+              <label>
+                Freight (USD)
+                <input
+                  type="number"
+                  name="freight"
+                  min="0"
+                  max="99999999.99"
+                  step="0.01"
+                  placeholder="0.00"
+                  value={freight}
+                  onChange={(e) => setFreight(e.target.value)}
+                />
+              </label>
+              <label>
+                Transport
+                <input name="transport" maxLength={140} />
+              </label>
+              <label>
+                Packing
+                <input name="packing" maxLength={140} />
+              </label>
+            </div>
+            <label>
+              Payment
+              <input name="payment" maxLength={220} />
+            </label>
+            <label>
+              Dispatch
+              <input name="dispatch" maxLength={220} />
+            </label>
+            <label>
+              Exclusions
+              <input name="exclusions" maxLength={220} />
+            </label>
+          </section>
         </div>
         <aside className={s.card}>
           <Image unoptimized alt="WAQIA" width={185} height={37} src="/waqia-usd/store/waqia-company.svg" />
           <div className={s.total}>
-            <span>Product subtotal</span>
-            <strong>{dollars(total)}</strong>
+            <span>Total (USD)</span>
+            <strong>{dollars(total + freightCents)}</strong>
           </div>
           <div className={s.row}>
             <b>Quotation date</b>
@@ -446,6 +545,17 @@ export function Builder({
             Customer note (optional)
             <textarea rows={4} name="note" maxLength={650} placeholder="Enter agreed terms, if any" />
           </label>
+          <div>
+            <b>{seller.company}</b>
+            <small>{seller.address}</small>
+            <small>
+              {seller.email} · {seller.phone}
+            </small>
+            <Signature seller={seller} />
+            <a href={companyPath} target="_blank" rel="noopener">
+              Company &amp; signature ↗
+            </a>
+          </div>
           <p>Prices are in US dollars. Saving creates a draft and leaves stock unchanged.</p>
           {error && <p role="alert">{error}</p>}
           <button
@@ -457,6 +567,31 @@ export function Builder({
         </aside>
       </form>
       <Matches drafts={drafts.filter((d) => !selected || d.customerId === selected)} />
+    </div>
+  );
+}
+function Signature({ seller }: { seller: Seller }) {
+  return (
+    <div className={s.signature}>
+      <b>Authorized Signature</b>
+      {seller.signature ? (
+        // eslint-disable-next-line @next/next/no-img-element -- private inline signature, never put data URLs in image diagnostics
+        <img
+          width={184}
+          height={56}
+          style={{ objectFit: "contain", height: "auto", maxHeight: 65 }}
+          src={seller.signature}
+          alt="Sales manager signature"
+        />
+      ) : (
+        <small>{seller.name ? "No signature on file" : "No manager assigned"}</small>
+      )}
+      {seller.name && (
+        <>
+          <strong>{seller.name}</strong>
+          <small>Manager Sales</small>
+        </>
+      )}
     </div>
   );
 }
@@ -508,11 +643,45 @@ export function SavedQuote({ draft }: { draft: Draft }) {
         </div>
         <Lines items={draft.items} />
         <div className={s.total}>
-          <span>Product subtotal · USD</span>
+          <span>Total (USD)</span>
           <strong>{dollars(draft.total)}</strong>
         </div>
         {draft.note && <p style={{ whiteSpace: "pre-wrap" }}>{draft.note}</p>}
-        <small>{issuer} · waqia.sen.com.bd</small>
+        {draft.terms && (
+          <div className={s.columns}>
+            <div>
+              <h2>Shipment</h2>
+              <b>{draft.terms.route}</b>
+              <p>{draft.terms.transport}</p>
+              <p>{draft.terms.packing}</p>
+              <p>
+                Goods {dollars(draft.total - draft.terms.freight)} · Freight {dollars(draft.terms.freight)}
+              </p>
+            </div>
+            <div>
+              <h2>Commercial terms</h2>
+              {(["payment", "dispatch", "exclusions"] as const).map((key) => (
+                <p key={key}>
+                  <b>{key[0].toUpperCase() + key.slice(1)}</b> · {draft.terms?.[key] || "Not specified"}
+                </p>
+              ))}
+            </div>
+          </div>
+        )}
+        {draft.seller ? (
+          <div className={s.columns}>
+            <div>
+              <b>{draft.seller.company}</b>
+              <p style={{ whiteSpace: "pre-line" }}>{draft.seller.address}</p>
+              <p>
+                {draft.seller.email} · {draft.seller.phone}
+              </p>
+            </div>
+            <Signature seller={draft.seller} />
+          </div>
+        ) : (
+          <small>Shenzhen Waqia Trading Limited · waqia.sen.com.bd</small>
+        )}
       </div>
     </div>
   );

@@ -1,6 +1,7 @@
 import { selectedCustomer } from "@/lib/customers/shenzhen-server";
 import { usdContext, pricedProducts } from "@/lib/waqia-usd/office-access";
 import { saveCustomer, saveQuote, OfficeError } from "@/lib/waqia-usd/office";
+import { staff, quoteItems } from "@/lib/waqia-usd/company";
 import type { Command } from "@/lib/waqia-usd/office-model";
 
 export const runtime = "nodejs";
@@ -23,7 +24,12 @@ export async function POST(req: Request) {
     const id =
       input.op === "customer"
         ? saveCustomer(ctx, input, input.source ? (await selectedCustomer(input.source))?.id : undefined)
-        : saveQuote(ctx, input, await pricedProducts(ctx.directory));
+        : saveQuote(
+            ctx,
+            input,
+            await quoteItems(await pricedProducts(ctx.directory), input.items),
+            await staff(),
+          );
     return Response.json({ id }, { headers });
   } catch (err) {
     return Response.json(

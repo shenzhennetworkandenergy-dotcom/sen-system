@@ -1,3 +1,4 @@
+import { initial } from "../waqia/content.mjs";
 import { randomUUID } from "node:crypto";
 type Bind = string | number | null;
 type Row = Record<string, Bind>;
@@ -16,6 +17,11 @@ import { hqActor, uuid, type Session } from "../customers/shenzhen-scope.ts";
 import { attachUsd } from "./price-book.mjs";
 import {
   countryName,
+  issuer,
+  blankTerms,
+  type Seller,
+  type Employee,
+  type Company,
   maxLines,
   shanghaiDate,
   type Customer,
@@ -86,6 +92,16 @@ export function directory(ctx: Context) {
     return { customers: customers.map((c) => ({ ...c })), drafts };
   });
 }
+// Stable lookup for sales entry. Reading a reference never creates a sale or touches stock.
+export function quotationId(ctx: Context, reference: string) {
+  const match = /^WQ-USD-([0-9]{6,16})$/.exec(reference.trim().toUpperCase());
+  const seq = Number(match?.[1]);
+  if (!match || !Number.isSafeInteger(seq) || seq < 1 || numberFor(seq) !== match[0]) return null;
+  return transact(ctx, false, (db) => {
+    const id = db.prepare("SELECT id FROM quotations WHERE seq=?").get(seq)?.id;
+    return typeof id === "string" ? id : null;
+  });
+}
 export function getDraft(ctx: Context, id: string): Draft | null {
   check(uuid.test(id));
   return transact(ctx, false, (db) => {
@@ -100,9 +116,7 @@ export function getDraft(ctx: Context, id: string): Draft | null {
   });
 }
 function clean(value: unknown, size: number) {
-  check(
-    typeof value === "string" && value.length <= size && !/[\p{Cc}]/u.test(value.replace(/[\r\n]/g, "")),
-  );
+  check(typeof value === "string" && value.length <= size && !/[\p{Cc}]/u.test(value.replace(/[\r\n]/g, "")));
   return value.trim().replace(/[\t ]+/g, " ");
 }
 export function saveCustomer(
@@ -152,7 +166,84 @@ export function saveCustomer(
   });
 }
 
-export function saveQuote(ctx: Context, input: Extract<Command, { op: "quote" }>, products: Product[]) {
+const defaults: Company = {
+  address: initial.contact.address.en,
+  phone: initial.contact.phone,
+  email: initial.contact.email,
+  manager: "",
+  revision: 0,
+};
+function company(db: DatabaseSync): Company {
+  const row = db.prepare("SELECT address,email,phone,manager,revision FROM usd_company WHERE id=1").get();
+  return row ? ({ ...row } as Company) : { ...defaults };
+}
+function signature(db: DatabaseSync, manager: string) {
+  return String(db.prepare("SELECT image FROM usd_signatures WHERE manager=?").get(manager)?.image || "");
+}
+function seller(db: DatabaseSync, employees: Employee[]): Seller {
+  const data = company(db);
+  const manager = employees.find((e) => e.id === data.manager);
+  return {
+    ...data,
+    company: issuer,
+    name: manager?.name || "",
+    signature: manager ? signature(db, manager.id) : "",
+  };
+}
+export function currentSeller(ctx: Context, employees: Employee[]) {
+  return transact(ctx, false, (db) => seller(db, employees));
+}
+export function settings(ctx: Context, employees: Employee[], selected?: string) {
+  return transact(ctx, false, (db) => {
+    const info = company(db);
+    const manager = employees.find((e) => e.id === (selected ?? info.manager));
+    return { info, manager: manager?.id || "", image: manager ? signature(db, manager.id) : "" };
+  });
+}
+export function updateCompany(ctx: Context, input: Company, employees: Employee[], image?: string) {
+  return transact(
+    ctx,
+    true,
+    (db, actor) => {
+      check(company(db).revision === input.revision, "stale");
+      const address = clean(input.address, 300),
+        email = clean(input.email, 150),
+        phone = clean(input.phone, 35);
+      check(
+        address &&
+          /^[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\.[a-zA-Z]{2,}$/.test(email) &&
+          /^\+?[\d ()-]+$/.test(phone) &&
+          /^\d{6,20}$/.test(phone.replace(/\D/g, "")),
+      );
+      const manager = input.manager;
+      check(manager === "" || (uuid.test(manager) && employees.some((e) => e.id === manager)));
+      if (image !== undefined) {
+        check(manager && (!image || /^data:image\/png;base64,[A-Za-z0-9+/=]+$/.test(image)));
+        db.prepare("INSERT OR REPLACE INTO usd_signatures(manager,image,actor) VALUES(?,?,?)").run(
+          manager,
+          image,
+          actor,
+        );
+      }
+      db.prepare(
+        "INSERT OR REPLACE INTO usd_company(id,address,email,phone,manager,revision,actor) VALUES(1,?,?,?,?,?,?)",
+      ).run(address, email, phone, manager, input.revision + 1, actor);
+      db.prepare("INSERT OR REPLACE INTO usd.public_contact(id,address,email,phone) VALUES(1,?,?,?)").run(
+        address,
+        email,
+        phone,
+      );
+    },
+    true,
+  );
+}
+
+export function saveQuote(
+  ctx: Context,
+  input: Extract<Command, { op: "quote" }>,
+  products: Product[],
+  employees: Employee[] = [],
+) {
   return transact(
     ctx,
     true,
@@ -171,9 +262,9 @@ export function saveQuote(ctx: Context, input: Extract<Command, { op: "quote" }>
         check(existing.actor === actor && existing.customer === input.customerId, "stale");
         return String(existing.id);
       }
-      const customer = db
-        .prepare("SELECT " + fields + " FROM customers WHERE id=?")
-        .get(input.customerId) as Customer | undefined;
+      const customer = db.prepare("SELECT " + fields + " FROM customers WHERE id=?").get(input.customerId) as
+        | Customer
+        | undefined;
       check(customer && customer.revision === input.customerRevision, "stale");
       const day = shanghaiDate(),
         expiry = clean(input.expiry, 10),
@@ -218,7 +309,22 @@ export function saveQuote(ctx: Context, input: Extract<Command, { op: "quote" }>
         return { ...item, quantity: line.quantity };
       });
       const id = randomUUID();
-      const snapshot = JSON.stringify({ day, expiry, customer, items, note });
+      const profile = seller(db, employees);
+      if (input.sellerRevision !== undefined) check(input.sellerRevision === profile.revision, "stale");
+      const t = input.terms ?? blankTerms;
+      const terms = {
+        route: clean(t.route, 100),
+        transport: clean(t.transport, 140),
+        packing: clean(t.packing, 140),
+        freight: t.freight,
+        payment: clean(t.payment, 220),
+        dispatch: clean(t.dispatch, 220),
+        exclusions: clean(t.exclusions, 220),
+      };
+      check(Number.isSafeInteger(t.freight) && t.freight >= 0 && t.freight <= 9999999999);
+      total += t.freight;
+      check(Number.isSafeInteger(total), "overflow");
+      const snapshot = JSON.stringify({ day, expiry, customer, items, note, terms, seller: profile });
       db.prepare(
         "INSERT INTO quotations(id,customer,actor,created,request,currency,total,snapshot) VALUES(?,?,?,?,?,'USD',?,?)",
       ).run(id, customer.id, actor, new Date().toISOString(), input.request, total, snapshot);

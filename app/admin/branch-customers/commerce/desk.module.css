@@ -528,3 +528,23 @@
     font-size: 13pt;
   }
 }
+
+.productLink {
+  display: inline-block;
+  background: #eee9fd;
+  color: #4a26aa;
+  padding: 4px 8px;
+  font-size: 12px;
+  font-weight: bold;
+  margin: 5px 0 0;
+  border-radius: 4px;
+}
+.sign {
+  display: grid;
+  gap: 4px;
+  border-top: 1px solid #b6c4dd;
+  padding-top: 8px;
+  margin-top: 32px;
+  max-width: 270px;
+  break-inside: avoid;
+}

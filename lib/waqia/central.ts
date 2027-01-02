@@ -13,7 +13,7 @@ export async function activeProducts(detail="") {
   const db=createSupabaseAdminClient();
   const [categories, products]=await Promise.all([
     getBusinessCategories(),
-    db.from("products").select("id,sku,name,model_number,business_category_id,product_type,status,public_catalogue_visible")
+    db.from("products").select("id,sku,name,slug,archived_at,model_number,business_category_id,product_type,status,public_catalogue_visible")
       .eq("status","active").eq("public_catalogue_visible",true).order("sku"),
   ]);
   if(products.error) throw Error("Products unavailable");
@@ -25,7 +25,7 @@ export async function activeProducts(detail="") {
     .in("product_id",parents).eq("status","active") : {data:[],error:null};
   if(variants.error) throw Error("Variations unavailable");
   const items = visible.flatMap(p=>{
-    const shared = {product:p.id, name:String(p.name), category:p.business_category_id, model:p.model_number || ""};
+    const shared = {product:p.id,slug:p.archived_at ? "" : String(p.slug||""), name:String(p.name), category:p.business_category_id, model:p.model_number || ""};
     if(p.product_type==="simple") return [{...shared,id:p.id,variant:"",sku:String(p.sku)}];
     return (variants.data||[]).filter(v=>v.product_id===p.id && v.status==="active" && uuid.test(v.id))
       .map(v=>({...shared,id:v.id,variant:v.id,sku:String(v.sku),name:p.name+" · "+v.combination_key}));

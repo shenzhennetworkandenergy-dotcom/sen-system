@@ -17,6 +17,14 @@ export type Contact = { key: string; name: string; company: string; email: strin
 export type Line = { key: string; sku: string; name: string; unit: number | null; quantity: number };
 export type Issuer = { name: string; address: string; bank: string };
 export type Snapshot = {
+  quotationCompany?: {
+    company: string;
+    address: string;
+    email: string;
+    phone: string;
+    name: string;
+    signature: string;
+  };
   buyer: Contact;
   lines: Line[];
   discount: number;

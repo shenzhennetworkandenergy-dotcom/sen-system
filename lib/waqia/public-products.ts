@@ -23,7 +23,7 @@ export async function publicProducts(detail="") {
   const db=createSupabaseAdminClient();
   const [groups,master,brands]=await Promise.all([
     getBusinessCategories(),
-    pages((a,b)=>db.from("products").select("id,sku,name,model_number,manufacturer_part_number,business_category_id,product_type,status,public_catalogue_visible,brand_id",{count:"exact"})
+    pages((a,b)=>db.from("products").select("id,sku,name,slug,archived_at,model_number,manufacturer_part_number,business_category_id,product_type,status,public_catalogue_visible,brand_id",{count:"exact"})
       .eq("status","active").eq("public_catalogue_visible",true).order("id").range(a,b)),
     pages((a,b)=>db.from("brands").select("id,name,is_active",{count:"exact"}).eq("is_active",true).order("id").range(a,b))
   ]);
@@ -54,7 +54,7 @@ export async function publicProducts(detail="") {
         if(!sku||!baseName)continue;
         const name=baseName+(v?" · "+publicText(v.combination_key,160):"");
         const info=id===detail?await details(p.id):undefined;
-        items.push({product:p.id,id,variant,name,sku,parentSku:publicText(p.sku,120),brand:names.get(p.brand_id||"")||"",
+        items.push({product:p.id,slug:p.archived_at ? "" : String(p.slug||""),id,variant,name,sku,parentSku:publicText(p.sku,120),brand:names.get(p.brand_id||"")||"",
           category:p.business_category_id||"",model:publicText(p.model_number,160),part:publicText(p.manufacturer_part_number,120),
           displayOnly:p.product_type!=="simple"&&!variant,image:photo?"/products/media/"+photo.id:"",info});
       }

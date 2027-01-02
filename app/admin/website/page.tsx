@@ -13,6 +13,7 @@ import { bengaliDefaults, websiteAssets } from "@/lib/public-website/presentatio
 import { updateWebsiteAction } from "./actions";
 import { SubmitButton } from "./submit-button";
 import { MenuEditor } from "./menu-editor";
+import { usdOfficeEnabled } from "@/lib/waqia-usd/office-access";
 import { waqiaEditor } from "@/lib/waqia/access";
 
 export const metadata: Metadata = { title: "Public Website", robots: { index: false, follow: false } };
@@ -53,6 +54,7 @@ export default async function WebsiteControlPage({
         </form>}
         {canManageWaqia && <a className={outline} href="/admin/website/waqia">Shenzhen Waqia</a>}
         {canManageWaqia && <a className={outline} href="/admin/website/waqia-usd">Waqia USD · Category slides</a>}
+        {canManageWaqia && usdOfficeEnabled() && <a className={outline} href="/admin/website/waqia-company">Waqia · Company &amp; signature</a>}
         {websitePages.map((item) => (
           <Link key={item} href={`${routes.adminWebsite}?page=${item}`} aria-current={page === item ? "page" : undefined}
             className={page === item ? "rounded-lg bg-blue-700 px-4 py-2 text-sm font-semibold !text-white" : outline}>

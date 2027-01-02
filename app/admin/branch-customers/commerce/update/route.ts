@@ -1,4 +1,7 @@
 import { office, products, sourceQuote } from "@/lib/shenzhen/server";
+import { usdOfficeEnabled } from "@/lib/waqia-usd/office-access";
+import { currentSeller } from "@/lib/waqia-usd/office";
+import { staff } from "@/lib/waqia-usd/company";
 import { execute, CommerceError } from "@/lib/shenzhen/commerce";
 import type { Command } from "@/lib/shenzhen/model";
 
@@ -21,7 +24,11 @@ export async function POST(request: Request) {
   try {
     const master = ["save", "issue", "confirm", "convert"].includes(input.op) ? await products() : [];
     const copy = input.op === "save" && input.original ? await sourceQuote(ctx, input.original) : undefined;
-    const id = execute(ctx, input, master, copy);
+    const profile =
+      input.op === "save" && input.kind === "quote" && usdOfficeEnabled()
+        ? currentSeller({ session: ctx.session, directory: ctx.inventory }, await staff())
+        : undefined;
+    const id = execute(ctx, input, master, copy, profile);
     return Response.json({ id }, { headers });
   } catch (e) {
     const known = e instanceof CommerceError;
