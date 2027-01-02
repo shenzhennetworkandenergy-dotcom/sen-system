@@ -27,7 +27,9 @@ const rows=load("items.json").map((item,i)=>{
   if(item.photo&&/^\d+\.(?:webp|png|jpg)$/.test(item.photo))photos.set(id,item.photo);
   return {id,slug:item.id,status:"active",public_catalogue_visible:true,archived_at:null,
     business_category_id:category?.id??null,category,name:item.name,short_description:item.desc,
-    model_number:item.short,brands:{name:item.brand}};
+    sku:item.sku,model_number:item.model_number??item.short,brands:{name:item.brand},
+    description:item.description,specifications:item.specifications,manufacturer_part_number:item.manufacturer_part_number,
+    country_of_origin:item.country_of_origin,serial_tracking_required:item.serial_tracking_required};
 }).sort((a,b)=>a.slug<b.slug?-1:a.slug>b.slug?1:0);
 const db=createServer((req,res)=>{
   const url=new URL(req.url,"http://"+host);
