@@ -52,6 +52,7 @@ export default async function WebsiteControlPage({
           <button className={outline} type="submit" formAction="/admin/website/al-attara?section=withdrawals">Al Attara withdrawals</button>
         </form>}
         {canManageWaqia && <a className={outline} href="/admin/website/waqia">Shenzhen Waqia</a>}
+        {canManageWaqia && <a className={outline} href="/admin/website/waqia-usd">Waqia USD · Category slides</a>}
         {websitePages.map((item) => (
           <Link key={item} href={`${routes.adminWebsite}?page=${item}`} aria-current={page === item ? "page" : undefined}
             className={page === item ? "rounded-lg bg-blue-700 px-4 py-2 text-sm font-semibold !text-white" : outline}>
