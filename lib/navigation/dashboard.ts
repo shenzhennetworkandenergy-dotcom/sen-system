@@ -1,6 +1,6 @@
 import { routes } from "@/lib/constants/routes";
 
-export type DashboardNavigationItem = { key:string; moduleKey?:string; label:string; route:string|null; group:"Administration"|"Commerce and Customers"|"Inventory and Logistics"|"Procurement and Finance"|"Organization"|"Insights and System"|"Workspace"; iconKey:string; requiredPermission:string|null; alternativePermissions?:string[]; implemented:boolean; adminVisible:boolean; employeeVisible:boolean };
+export type DashboardNavigationItem = { key:string; moduleKey?:string; label:string; route:string|null; group:"Administration"|"Waqia USD"|"Commerce and Customers"|"Inventory and Logistics"|"Procurement and Finance"|"Organization"|"Insights and System"|"Workspace"; iconKey:string; requiredPermission:string|null; alternativePermissions?:string[]; implemented:boolean; adminVisible:boolean; employeeVisible:boolean };
 
 export const adminNavigation: DashboardNavigationItem[] = [
   {key:"overview",label:"Overview",route:routes.admin,group:"Administration",iconKey:"dashboard",requiredPermission:null,implemented:true,adminVisible:true,employeeVisible:false},

@@ -1,4 +1,6 @@
 import Image from "next/image";
+import { usdOfficeEnabled } from "@/lib/waqia-usd/office-access";
+import { customersPath, quotationPath } from "@/lib/waqia-usd/office-model";
 import { routes } from "@/lib/constants/routes";
 import { adminNavigation, visibleEmployeeNavigation } from "@/lib/navigation/dashboard";
 import { DashboardNavigation } from "@/components/dashboard/DashboardNavigation";
@@ -37,6 +39,13 @@ export async function DashboardShell({ title, subtitle, children, headingActions
       key:"shenzhen-customers", label:"Shenzhen Customers", route:customerPath, iconKey:"users",
       group:"Administration", requiredPermission:null, implemented:true, adminVisible:true, employeeVisible:false,
     });
+    if (usdOfficeEnabled()) {
+      const common = { group:"Waqia USD" as const, requiredPermission:null, implemented:true, adminVisible:true, employeeVisible:false };
+      navigation.splice(navigation.findIndex(item => item.group === "Commerce and Customers"), 0,
+        { ...common, key:"usd-customers", label:"USD Customers", route:customersPath, iconKey:"users" },
+        { ...common, key:"usd-quotation", label:"Create USD Quotation", route:quotationPath, iconKey:"quotations" },
+      );
+    }
   }
   let workCounts: Record<string, number> = {};
   try {

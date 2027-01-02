@@ -1,5 +1,13 @@
 # Waqia USD storefront review
 
+## Central admin USD customers and quotation drafts
+
+In a fresh checkout with Node 24 and no environment files, run `npm ci`, `npm ci --prefix tools/waqia-usd --ignore-scripts`, and `node tools/waqia-usd/prepare-vendor.mjs`. Use `node tools/waqia-connected/start.mjs --local --usd-office`. Open [the local demo](http://usd.localhost:46331/) in Chrome and choose **Open SEN Admin**. This creates a temporary test environment on the local machine. Each restart begins a fresh register. While it runs, use `node tools/waqia-usd/office.check.mjs --local <output-folder>` to create and verify the two-product sample and save its PDF. Unit checks run with `node --test tests/waqia-usd-office.test.mts`.
+
+The **Waqia USD** group belongs to central SEN administrators. Use **USD Customers** to create a contact or select a customer through **Import from SEN** → **Add to Waqia USD**. Review country and contact details, then confirm the copy. Changes stay in the USD register. **Create USD Quotation** reads the product master and USD price book. Reopen a saved draft to view, print or download its PDF. Drafts keep their original products, recipient and prices. Saving a draft has no inventory, invoicing, payment or email effect.
+
+For a future approved release, the USD price book must already exist. Provision the separate private `usd-office.sqlite` using `node scripts/migrate-waqia-usd-office.mjs --portal` as the portal service user from the released build, include the register in backups, and enable `SEN_WAQIA_USD_OFFICE=admin-v1` on the central SEN application only. PDF export uses the existing SEN Chromium renderer and the approved USD logo staged during the Waqia build. The public hostname has no access to the office routes.
+
 For the production build and its separate local rehearsal on ports 46565 and 46566, see the [USD site release guide](../../deploy/waqia-usd/README.md). The older review below also supports testing price sheets locally.
 
 From the SEN repository root install the isolated renderer with `npm ci --prefix tools/waqia-usd --ignore-scripts`. Start the review with `node tools/waqia-usd/start.mjs` and open [the storefront](http://127.0.0.1:46455/). The node process listens only on IPv4 loopback. Stop it with Ctrl+C.

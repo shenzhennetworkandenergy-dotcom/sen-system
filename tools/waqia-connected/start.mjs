@@ -1,11 +1,12 @@
 import {migrateCommerce} from "../../scripts/migrate-shenzhen-commerce.mjs"
+import {migrateUsdOffice} from "../../scripts/migrate-waqia-usd-office.mjs"
 import {examples} from "./catalogue-fixtures.mjs"
 // The HQ account and product master are disposable. Customer login and quotes use the actual branch store.
 import { cpSync } from "node:fs"
 import { newWorkspace } from "./provision.mjs"
 import { mailbox } from "./mailbox.mjs"
 import { categories, products, markets, makeStock } from "../branch-pilot/catalog.mjs"
-import { setPrice } from "../../lib/waqia/connected.mjs"
+import { setPrice, setProductUsd } from "../../lib/waqia/connected.mjs"
 // Disposable local services for exercising the real SEN dashboard without live credentials.
 import {createServer} from "node:http"
 import {createHmac,randomBytes,randomUUID} from "node:crypto"
@@ -24,12 +25,13 @@ for(const dir of [base,base+"tools/waqia-connected/"])for(const name of [".env",
 }
 const commerce=process.argv[3]==="--commerce"
 const enabled=process.argv[3]!=="--off"
-const catalogue=process.argv[3]==="--catalogue"
-const usdPreview=catalogue && process.argv.includes("--usd")
+const usdOffice=process.argv[3]==="--usd-office"
+const catalogue=process.argv[3]==="--catalogue" || usdOffice
+const usdPreview=catalogue && !usdOffice && process.argv.includes("--usd")
 const sample="00000001-aaaa-4abc-9abc-000000000166"
 const photo=base+"tools/waqia-usd/local-data/photos/195.jpg"
-const mockPort=catalogue?46321:enabled?46301:46311, appPort=catalogue?46320:enabled?46300:46310
-const host=enabled?"sen.localhost":"sen-sz-off.localhost"
+const mockPort=usdOffice?46331:catalogue?46321:enabled?46301:46311, appPort=usdOffice?46330:catalogue?46320:enabled?46300:46310
+const host=usdOffice?"usd.localhost":enabled?"sen.localhost":"sen-sz-off.localhost"
 const mock="http://127.0.0.1:"+mockPort, start="http://"+host+":"+mockPort, admin="http://"+host+":"+appPort
 const secret=()=>randomBytes(32).toString("hex")
 const localKey=secret(), appKey=secret(), signing=secret()
@@ -71,7 +73,7 @@ async function serve(req,res){
     }})
     const {error}=await client.auth.signInWithPassword({email:person.email,password:localKey})
     if(error)return end(503)
-    return res.writeHead(303,{location:admin+(usdPreview?"/admin/products/"+sample:enabled?"/admin/branch-customers":"/admin")}).end()
+    return res.writeHead(303,{location:admin+(usdOffice?"/admin/waqia-usd/customers":usdPreview?"/admin/products/"+sample:enabled?"/admin/branch-customers":"/admin")}).end()
   }
   if(req.headers.host!==new URL(mock).host || req.headers.origin || req.headers.apikey!==appKey)return end()
   const token=(req.headers.authorization??"").replace(/^Bearer /,"")
@@ -204,6 +206,18 @@ if(enabled){
   Object.assign(env,{SEN_SHENZHEN_CUSTOMERS:"central-admin",SEN_SHENZHEN_TEST_DIR:dir,SEN_WAQIA_CONNECTED:"local-only",SEN_WAQIA_CATALOG_KEY:secret()})
   const stock=makeStock(markets.find(m=>m.id==="sz"))
   const actor={user:{id:users[0].id},profile:{...users[0],accountRole:"admin"}}
+  if(usdOffice){
+    env.SEN_WAQIA_USD_OFFICE="admin-v1"
+    migrateUsdOffice(dir)
+    // Isolated copies of the approved product descriptions and USD list prices.
+    for(const [id,sku,model_number,name,usd] of [
+      ["00000001-aaaa-4abc-9abc-000000000167","SEN-WC-2402","AOC-STGN-i2S Rev 2.10","Supermicro AOC-STGN-i2S Rev 2.10 Dual-Port 10GbE SFP+ Server Network Adapter – Intel 82599ES PCIe 2.0 x8 NIC","42.00"],
+      [sample,"SEN-INTEL-XL710-QDA2","XL710-QDA2","Intel XL710-QDA2 Dual-Port 40GbE QSFP+ Converged Network Adapter – PCIe 3.0 x8 Server NIC","98.00"]
+    ]){
+      masters.push({...masters[displays.length],id,sku,model_number,name,slug:sku.toLowerCase()})
+      setProductUsd(dir,actor,{product:id,usd,usdRevision:"0"})
+    }
+  }
   if(usdPreview){
     masters.push({...masters[displays.length],id:sample,sku:"SEN-INTEL-XL710-QDA2",model_number:"XL710-QDA2",
       name:"Intel XL710-QDA2 Dual-Port 40GbE QSFP+ Converged Network Adapter – PCIe 3.0 x8 Server NIC",
@@ -226,7 +240,7 @@ if(enabled){
   }
   for (const asset of ["website","waqia/assets"])
     cpSync(base+"public/"+asset, shop+"public/"+asset,{recursive:true})
-  await mailbox(catalogue)
+  if(!usdOffice)await mailbox(catalogue)
 }
 const children=[]
 function launch(dir,port,extra){
@@ -237,6 +251,7 @@ function launch(dir,port,extra){
 }
 server.listen(mockPort,"127.0.0.1",()=>{
   launch(base,appPort,{NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY:appKey,SUPABASE_SECRET_KEY:appKey})
+  if(usdOffice){console.log("Waqia USD local admin",start); return}
   if(enabled)launch(shop,catalogue?46322:46302,{SEN_CUSTOMER_EMAIL_CODE_KEY:secret(),SEN_CUSTOMER_PIN_KEY:secret(),SEN_CUSTOMER_EMAIL_FROM:"local@example.test",
     SEN_CUSTOMER_EMAIL_SMTP_HOST:"127.0.0.1",SEN_CUSTOMER_EMAIL_SMTP_PORT:catalogue?"46323":"46303"})
   console.log("SEN Admin",start,"Waqia",catalogue?"http://127.0.0.1:46322/":enabled?"http://127.0.0.1:46302/":"disabled")
