@@ -34,7 +34,7 @@ export async function Panel({product,feedback,query='',page=1}:{product?:string;
       </div>
       <p className="my-2 text-sm">Save Shenzhen prices separately. Bangladesh prices and stock stay unchanged. {catalogue?"Every active public product is listed. An empty or hidden price leaves the product visible without an amount. Orders require a current price and Shenzhen stock.":"Leave the price empty for enquiries only."}</p>
       {feedback && <p role="status" className="my-3 rounded-xl bg-white p-3 font-semibold">
-        {feedback==="saved"?"Shenzhen listing saved.":feedback==="stale"?"Listing changed. Review the new price before saving.":"Check price, expiry, quantity and translated text. Use one label and value per line for specifications."}</p>}
+        {feedback==="saved"?"Shenzhen listing saved.":feedback==="stock"?"Quantity cannot be lower than the reserved stock.":feedback==="stale"?"Listing changed. Review the new price before saving.":"Check price, expiry, quantity and translated text. Use one label and value per line for specifications."}</p>}
       {!products.length && <p>Save and activate a public product and its SKU before setting a Shenzhen price.</p>}
       {browse&&<div className="mt-4 flex flex-wrap items-center justify-between gap-3 text-sm">
         <form method="get" action={pricePath} className="flex flex-wrap items-center gap-2">
@@ -62,7 +62,7 @@ export async function Panel({product,feedback,query='',page=1}:{product?:string;
           <div className="grid items-end gap-3 text-sm font-semibold sm:grid-cols-2 xl:grid-cols-5">
             <label>Unit price (CNY)<input name="unit" inputMode="decimal" placeholder={catalogue?"No price shown":"Enquiry only"}
               defaultValue={row?.unit?(Number(row.unit)/100).toFixed(2):""} className={control}/></label>
-            <label>Shenzhen quantity<input name="available" type="number" min={0} max={100000} required
+            <label>Shenzhen quantity {row?.reserved>0&&<small> · {row.reserved} reserved · {row.available-row.reserved} free</small>}<input name="available" type="number" min={Number(row?.reserved??0)} max={100000} required
               defaultValue={Number(row?.available??0)} className={control}/></label>
             <label>Valid through · Shanghai<input name="expires" type="date" defaultValue={String(row?.expires??"")} className={control}/></label>
             <label>{catalogue?"RMB price visibility":"Storefront"}<select name="published" defaultValue={String(row?.published??(catalogue?1:0))} className={control}>

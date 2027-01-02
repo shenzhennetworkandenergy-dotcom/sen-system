@@ -1,3 +1,8 @@
+const shenzhenLinks = [
+  { label:"Create RMB Quotation", subtitle:"Shenzhen · Quote in CNY",href:"/admin/branch-customers/commerce?new=quote",icon:"document",gradient:"from-[#3944a6] to-[#5265ce]",dark:false },
+  { label:"Create RMB Sale", subtitle:"Shenzhen · Reserve inventory",href:"/admin/branch-customers/commerce?new=sale",icon:"sale",gradient:"from-[#006555] to-[#098676]",dark:false },
+  { label:"RMB documents", subtitle:"Quotations, sales and invoices",href:"/admin/branch-customers/commerce",icon:"accounting",gradient:"from-[#113151] to-[#1a537c]",dark:false },
+] as const;
 const quickAccessLinks = [
   { label: "Add Product", subtitle: "Create a new product", href: "/admin/products/new", icon: "product", gradient: "from-[#0759c8] to-[#1687e5]", dark: false },
   { label: "Create Sale", subtitle: "Start a new sale", href: "/admin/sales/new", icon: "sale", gradient: "from-[#087e4e] to-[#15af67]", dark: false },
@@ -26,7 +31,10 @@ function QuickAccessIcon({ name }: { name: (typeof quickAccessLinks)[number]["ic
   return <svg aria-hidden="true" viewBox="0 0 24 24" className="h-6 w-6 shrink-0" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">{shape}</svg>;
 }
 
-export function QuickAccessSection({ showNikah = false }: { showNikah?: boolean }) {
+export function QuickAccessSection({ showNikah = false, shenzhen = false }: { showNikah?: boolean; shenzhen?:boolean }) {
+  const links = shenzhen
+    ? [...quickAccessLinks.slice(0, 3), ...shenzhenLinks, ...quickAccessLinks.slice(3)]
+    : quickAccessLinks;
   return <section aria-labelledby="quick-access-title" className="mb-3 rounded-2xl border border-sky-200 bg-[var(--surface)] p-3 shadow-sm">
     <div className="mb-3 flex flex-wrap items-center gap-2.5">
       <span aria-hidden="true" className="text-xl leading-none text-blue-600">⚡</span>
@@ -37,7 +45,7 @@ export function QuickAccessSection({ showNikah = false }: { showNikah?: boolean 
       <span className="ml-auto hidden rounded-full bg-indigo-50 px-3 py-1.5 text-xs font-semibold text-indigo-800 sm:inline-flex">Admin Shortcuts</span>
     </div>
     <div className="grid grid-cols-1 gap-2 sm:grid-cols-2 xl:grid-cols-3">
-      {quickAccessLinks.map(({ label, subtitle, href, icon, gradient, dark }) => <a key={href} href={href} target={icon === "mail" ? "_blank" : undefined} rel={icon === "mail" ? "noopener noreferrer" : undefined} className={`group flex min-h-[76px] min-w-0 items-center gap-3 rounded-xl bg-gradient-to-r ${gradient} px-4 py-3 shadow-[0_3px_9px_rgba(15,23,42,0.14)] transition-[transform,box-shadow] duration-200 hover:-translate-y-0.5 hover:shadow-[0_8px_18px_rgba(15,23,42,0.2)] focus-visible:outline-3 focus-visible:outline-offset-2 focus-visible:outline-blue-800 motion-reduce:transform-none ${dark ? "text-slate-950" : "text-white"}`}>
+      {links.map(({ label, subtitle, href, icon, gradient, dark }) => <a key={href} href={href} target={icon === "mail" ? "_blank" : undefined} rel={icon === "mail" ? "noopener noreferrer" : undefined} className={`group flex min-h-[76px] min-w-0 items-center gap-3 rounded-xl bg-gradient-to-r ${gradient} px-4 py-3 shadow-[0_3px_9px_rgba(15,23,42,0.14)] transition-[transform,box-shadow] duration-200 hover:-translate-y-0.5 hover:shadow-[0_8px_18px_rgba(15,23,42,0.2)] focus-visible:outline-3 focus-visible:outline-offset-2 focus-visible:outline-blue-800 motion-reduce:transform-none ${dark ? "text-slate-950" : "text-white"}`}>
         <span className="grid h-12 w-12 shrink-0 place-items-center rounded-full bg-white/25 ring-1 ring-white/20"><QuickAccessIcon name={icon}/></span>
         <span className="min-w-0"><span className="block text-sm font-bold leading-tight">{label}</span><span className={`mt-1 block text-xs leading-tight ${dark ? "text-slate-800" : "text-white/90"}`}>{subtitle}</span></span>
         <span aria-hidden="true" className="ml-auto grid h-8 w-8 shrink-0 place-items-center rounded-full bg-white/25 text-xl leading-none transition-transform group-hover:translate-x-0.5">→</span>

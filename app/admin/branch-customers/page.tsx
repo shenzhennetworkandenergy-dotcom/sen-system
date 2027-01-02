@@ -1,3 +1,5 @@
+import { enabled } from "@/lib/shenzhen/server";
+import { desk } from "@/lib/shenzhen/model";
 import { connected, productionPortal, workspace } from "@/lib/waqia/connected.mjs";
 import { notFound, redirect } from "next/navigation";
 import Link from "next/link";
@@ -11,7 +13,7 @@ import s from "./customers.module.css";
 
 export const dynamic="force-dynamic";
 export const runtime="nodejs";
-export const metadata={robots:{index:false,follow:false},referrer:"no-referrer" as const};
+export const metadata={robots:{index:false,follow:false},referrer:"same-origin" as const};
 
 const updatePath=(portal:boolean)=>customerPath+"/update"+(portal?"?portal=1":"");
 const path=(id:string,portal=false)=>customerPath+"?id="+id+(portal?"&portal=1":"");
@@ -79,6 +81,7 @@ export default async function Customers({searchParams}:{searchParams:Promise<Par
           <div><small>CHINA OFFICE · CNY</small><h2>{portal?"Shenzhen Waqia · Website customers":"Shenzhen Waqia"}</h2></div>
           <div className={s.actions}>
             {productionPortal(process.env) && <a className={s.add} href={customerPath+(portal?"":"?portal=1")}>{portal?"Office contacts":"Website customers"}</a>}
+            {enabled() && <a className={s.add} href={desk}>RMB documents</a>}
             {connected(process.env) && <a className={s.add} href={customerPath+"/prices"}>RMB pricing</a>}
             {ctx.local && <span className={s.preview}>Local preview · Sample data</span>}
             {creating||id?<a className={s.add} href={home}>← All customers</a>:portal?null:<a className={s.add} href={customerPath+"?new=1"}>+ Add customer</a>}
@@ -126,6 +129,11 @@ function Profile({data,businesses,offset,portal}:{portal:boolean;data:Detail;bus
         {c.sen_id && <a href={"/admin/users/"+c.sen_id} className={s.link}>View linked SEN account →</a>}
         {c.email && <p><a href={"mailto:"+encodeURIComponent(c.email).replace("%40","@")} className={s.link}>{c.email}</a></p>}
         {c.phone && <p><a href={"tel:"+c.phone} className={s.link}>{c.phone}</a></p>}
+        {enabled() && <div className={s.actions}>
+          {!c.archived && <><a className={s.link} href={desk+"?new=quote&customer="+(portal?"stock:":"main:")+c.id}>Create RMB Quotation</a>
+          <a className={s.link} href={desk+"?new=sale&customer="+(portal?"stock:":"main:")+c.id}>Create RMB Sale</a></>}
+          <a className={s.link} href={desk+"?customer="+(portal?"stock:":"main:")+c.id}>RMB history</a>
+        </div>}
         {!c.archived && <details><summary>Edit contact</summary><ContactForm portal={portal} c={c} businesses={businesses}/></details>}
         <details><summary>{c.archived?"Restore customer":"Archive customer"}</summary>
           <p>Only this Shenzhen record will change. The customer’s SEN login stays unchanged.</p>
